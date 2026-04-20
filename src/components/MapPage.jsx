@@ -403,7 +403,11 @@ function PremiumModal({ profile, onClose }) {
   const [brickReady, setBrickReady] = useState(false)
   const [paymentResult, setPaymentResult] = useState(null)
   const [pixEmail, setPixEmail] = useState(profile?.email || '')
+  const pixResultRef = useRef(null)
   const brickRef = useRef(null)
+
+  const pixCode = paymentResult?.point_of_interaction?.transaction_data?.qr_code || ''
+  const pixQrCode = paymentResult?.point_of_interaction?.transaction_data?.qr_code_base64 || ''
 
   useEffect(() => {
     let cancelled = false
@@ -516,6 +520,7 @@ function PremiumModal({ profile, onClose }) {
         setTimeout(() => window.location.reload(), 1200)
       } else {
         toast.success('Pix gerado. Pague pelo QR Code ou copia e cola.')
+        setTimeout(() => pixResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
       }
     } catch (err) {
       let detail = err?.message || 'Erro desconhecido'
@@ -529,6 +534,16 @@ function PremiumModal({ profile, onClose }) {
       toast.error(`Pix falhou: ${detail}`)
     } finally {
       setCheckingOut(false)
+    }
+  }
+
+  async function copyPixCode() {
+    if (!pixCode) return
+    try {
+      await navigator.clipboard.writeText(pixCode)
+      toast.success('Codigo Pix copiado')
+    } catch {
+      toast.error('Nao foi possivel copiar. Selecione o codigo manualmente.')
     }
   }
 
@@ -565,7 +580,7 @@ function PremiumModal({ profile, onClose }) {
         <div style={{ marginTop: 18, padding: 12, borderRadius: 14, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.18)' }}>
           <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix imediato</p>
           <p style={{ margin: '4px 0 10px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-            Gere o QR Code aqui no app. Nao depende de e-mail.
+            Gere o QR Code e conclua o pagamento pelo app do seu banco.
           </p>
           <input
             type="email"
@@ -579,25 +594,34 @@ function PremiumModal({ profile, onClose }) {
             {checkingOut ? 'Gerando...' : 'Gerar QR Code Pix'}
           </button>
         </div>
-        <p style={{ margin: '14px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', textAlign: 'center' }}>
-          Cartao de credito/debito
-        </p>
-        <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
-        {paymentResult?.point_of_interaction?.transaction_data?.qr_code_base64 && (
-          <div style={{ marginTop: 14, padding: 12, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
+
+        {pixQrCode && (
+          <div ref={pixResultRef} style={{ marginTop: 14, padding: 14, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
             <p style={{ margin: '0 0 8px', color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix gerado</p>
             <img
               alt="QR Code Pix"
-              src={`data:image/png;base64,${paymentResult.point_of_interaction.transaction_data.qr_code_base64}`}
+              src={`data:image/png;base64,${pixQrCode}`}
               style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}
             />
+            <button onClick={copyPixCode} className="btn-primary w-full" style={{ marginBottom: 10 }}>
+              Copiar codigo Pix
+            </button>
             <textarea
               readOnly
-              value={paymentResult.point_of_interaction.transaction_data.qr_code || ''}
+              value={pixCode}
               className="input-field"
               style={{ minHeight: 76, fontSize: 11 }}
             />
           </div>
+        )}
+
+        {!pixQrCode && (
+          <>
+            <p style={{ margin: '14px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', textAlign: 'center' }}>
+              Cartao de credito/debito
+            </p>
+            <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
+          </>
         )}
       </motion.div>
     </div>
