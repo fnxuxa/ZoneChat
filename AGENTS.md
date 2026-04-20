@@ -71,11 +71,10 @@ Tabelas documentadas em `src/lib/supabaseClient.js`:
 - Pessoas podem ser convidadas para grupos ativos criados pelo usuario via `group_invites`.
 - Chat 1:1 tem acoes de bloquear usuario e denunciar conversa.
 - Notificacoes in-app usam toast quando o contador de mensagens nao lidas sobe fora da aba de mensagens.
-- A tela simples de premium existe como modal de upsell e inicia o Checkout Pro.
+- A tela simples de premium existe como modal de upsell e renderiza o Payment Brick do Mercado Pago.
 - Premium inicial e passe unico de 6h por R$ 4,90 via Mercado Pago Checkout Transparente com Payment Brick.
 - `profiles.premium_until` e a fonte principal de validade do passe. Compras aprovadas somam tempo ao fim atual se ainda estiver ativo.
 - Edge Functions:
-  - `create-premium-checkout`: cria preferencia Checkout Pro.
   - `create-premium-payment`: processa o pagamento do Payment Brick.
   - `mercadopago-webhook`: valida pagamento aprovado e atualiza `premium_until`.
 
