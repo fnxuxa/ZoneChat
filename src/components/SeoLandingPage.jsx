@@ -4,16 +4,16 @@ import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search } from 'l
 import { applySeo, absoluteUrl } from '../lib/seo'
 
 const comparisons = [
-  ['Omegle', 'Conversa aleatoria pura', 'ZoneChat adiciona mapa, areas e grupos regionais.'],
-  ['Buzzr', 'Chat rapido com estranhos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
-  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas por interesse em uma mesma regiao.'],
+  ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
+  ['Buzzr', 'Chat rápido com estranhos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
+  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas por interesse em uma mesma região.'],
 ]
 
 const faqs = [
-  ['O ZoneChat e um chat anonimo?', 'Sim. Voce pode entrar como convidado, selecionar uma area e conversar sem publicar sua localizacao exata.'],
-  ['E parecido com Omegle?', 'A ideia de conversar com estranhos existe, mas o ZoneChat usa mapa e zonas temporarias para dar contexto as conversas. Nao temos afiliacao com Omegle.'],
-  ['Da para usar como chat online no celular?', 'Sim. A interface e mobile-first, com mapa, pessoas proximas, grupos regionais e mensagens em tempo real.'],
-  ['Minha localizacao real aparece?', 'Nao. O app trabalha com uma area selecionada no mapa, nao com um pin exato da sua posicao.'],
+  ['O ZoneChat é um chat anônimo?', 'Sim. Você pode entrar como convidado, selecionar uma área e conversar sem publicar sua localização exata.'],
+  ['É parecido com Omegle?', 'A ideia de conversar com estranhos existe, mas o ZoneChat usa mapa e zonas temporárias para dar contexto às conversas. Não temos afiliação com Omegle.'],
+  ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
+  ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
 
 function SeoJsonLd({ page }) {
@@ -27,10 +27,10 @@ function SeoJsonLd({ page }) {
     description: page.description,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'BRL' },
     featureList: [
-      'chat anonimo online',
+      'chat anônimo online',
       'chat com estranhos por mapa',
       'grupos regionais',
-      'zonas temporarias',
+      'zonas temporárias',
       'conversas em tempo real',
     ],
   }
@@ -99,7 +99,7 @@ export default function SeoLandingPage({ page, onStart }) {
           <span>ZoneChat</span>
         </a>
         <nav className="landing-nav__links" aria-label="Paginas de chat">
-          <a href="/chat-anonimo">Chat anonimo</a>
+          <a href="/chat-anonimo">Chat anônimo</a>
           <a href="/chat-com-estranhos">Estranhos</a>
           <a href="/omegle">Omegle</a>
           <a href="/buzzr">Buzzr</a>
@@ -145,7 +145,7 @@ export default function SeoLandingPage({ page, onStart }) {
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
             <div className="landing-keywords" aria-label="Topicos">
-              {['chat anonimo', 'chat com estranhos', 'chat online', 'alternativa ao Omegle'].map(item => (
+              {['chat anônimo', 'chat com estranhos', 'chat online', 'alternativa ao Omegle'].map(item => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -159,10 +159,10 @@ export default function SeoLandingPage({ page, onStart }) {
           </div>
           <div className="landing-feature-grid">
             {[
-              [MapPin, 'Escolha uma area', 'Selecione uma zona no mapa e encontre pessoas com areas sobrepostas.'],
-              [Shield, 'Mais privacidade', 'A conversa parte de uma regiao, nao de um ponto exato da sua localizacao.'],
-              [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer area que faca sentido.'],
-              [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem esta disponivel para conversar.'],
+              [MapPin, 'Escolha uma área', 'Selecione uma zona no mapa e encontre pessoas com áreas sobrepostas.'],
+              [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
+              [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
+              [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
             ].map(([Icon, title, text]) => (
               <article key={title} className="landing-feature">
                 <Icon size={20} />
@@ -176,7 +176,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <section className="landing-section landing-section--compare">
           <div className="landing-section__head">
             <p>Alternativas pesquisadas</p>
-            <h2>Para quem procura Omegle, Buzzr ou chat anonimo online</h2>
+            <h2>Para quem procura Omegle, Buzzr ou chat anônimo online</h2>
           </div>
           <div className="landing-compare">
             {comparisons.map(([name, oldWay, zoneWay]) => (
@@ -189,7 +189,7 @@ export default function SeoLandingPage({ page, onStart }) {
             ))}
           </div>
           <p className="landing-disclaimer">
-            ZoneChat nao e afiliado a Omegle, Buzzr ou outras marcas citadas. As comparacoes servem para explicar a categoria de chat online com estranhos.
+            ZoneChat não é afiliado a Omegle, Buzzr ou outras marcas citadas. As comparações servem para explicar a categoria de chat online com estranhos.
           </p>
         </section>
 
@@ -211,7 +211,7 @@ export default function SeoLandingPage({ page, onStart }) {
 
       <footer className="landing-footer">
         <span>ZoneChat</span>
-        <a href="/chat-anonimo">chat anonimo</a>
+        <a href="/chat-anonimo">chat anônimo</a>
         <a href="/chat-online">chat online</a>
         <a href="/chat-com-estranhos">chat com estranhos</a>
       </footer>

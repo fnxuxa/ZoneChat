@@ -382,7 +382,7 @@ function ZoneResultCard({ result, onClose, onOpenPeople, onCreateGroup }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
           <div style={{ background: 'rgba(0,212,170,0.08)', border: '1px solid rgba(0,212,170,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#00d4aa', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.peopleCount}</p>
-            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na area</p>
+            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na área</p>
           </div>
           <div style={{ background: 'rgba(55,138,221,0.08)', border: '1px solid rgba(55,138,221,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#74c0fc', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.groupCount}</p>
@@ -451,7 +451,7 @@ function PremiumModal({ profile, onClose }) {
                 } else if (data?.status === 'pending' || data?.status === 'in_process') {
                   toast.info('Pagamento pendente. O Premium libera quando aprovar.')
                 } else {
-                  toast.error('Pagamento nao aprovado')
+                  toast.error('Pagamento não aprovado')
                 }
               }).catch(async (err) => {
                 let detail = err?.message || 'Erro desconhecido'
@@ -475,7 +475,7 @@ function PremiumModal({ profile, onClose }) {
         })
       } catch (err) {
         console.error('renderBrick:', err)
-        toast.error('Nao foi possivel carregar o checkout')
+        toast.error('Não foi possível carregar o checkout')
       }
     }
 
@@ -499,7 +499,7 @@ function PremiumModal({ profile, onClose }) {
   async function createPixPayment() {
     const email = pixEmail.trim()
     if (!email || !email.includes('@')) {
-      toast.error('Informe um e-mail valido para gerar o Pix')
+      toast.error('Informe um e-mail válido para gerar o Pix')
       return
     }
 
@@ -519,7 +519,7 @@ function PremiumModal({ profile, onClose }) {
         toast.success('Premium liberado por 6h')
         setTimeout(() => window.location.reload(), 1200)
       } else {
-        toast.success('Pix gerado. Pague pelo QR Code ou copia e cola.')
+        toast.success('Pix gerado. Pague pelo QR Code ou cópia e cola.')
         setTimeout(() => pixResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
       }
     } catch (err) {
@@ -541,9 +541,9 @@ function PremiumModal({ profile, onClose }) {
     if (!pixCode) return
     try {
       await navigator.clipboard.writeText(pixCode)
-      toast.success('Codigo Pix copiado')
+      toast.success('Código Pix copiado')
     } catch {
-      toast.error('Nao foi possivel copiar. Selecione o codigo manualmente.')
+      toast.error('Não foi possível copiar. Selecione o código manualmente.')
     }
   }
 
@@ -563,8 +563,8 @@ function PremiumModal({ profile, onClose }) {
         {[
           'Trocar zona antes das 4h sem esperar',
           'Recursos premium liberados por 6h',
-          'Criar ate 5 grupos ativos',
-          'Areas e grupos maiores durante o passe',
+          'Criar até 5 grupos ativos',
+          'Áreas e grupos maiores durante o passe',
         ].map(item => (
           <div key={item} style={{ display: 'flex', gap: 9, alignItems: 'center', marginTop: 9, color: '#d8d8e4', fontFamily: 'DM Sans, sans-serif', fontSize: 13 }}>
             <span style={{ width: 7, height: 7, borderRadius: 99, background: '#00d4aa', flexShrink: 0 }} />
@@ -572,9 +572,9 @@ function PremiumModal({ profile, onClose }) {
           </div>
         ))}
         <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-          <button onClick={onClose} disabled={checkingOut} className="btn-ghost flex-1">Agora nao</button>
+          <button onClick={onClose} disabled={checkingOut} className="btn-ghost flex-1">Agora não</button>
           <button onClick={startCheckout} disabled={checkingOut} className="btn-primary flex-1">
-            {checkingOut ? 'Processando...' : brickReady ? 'Cartao abaixo' : 'Carregando...'}
+            {checkingOut ? 'Processando...' : brickReady ? 'Cartão abaixo' : 'Carregando...'}
           </button>
         </div>
         <div style={{ marginTop: 18, padding: 12, borderRadius: 14, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.18)' }}>
@@ -604,7 +604,7 @@ function PremiumModal({ profile, onClose }) {
               style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}
             />
             <button onClick={copyPixCode} className="btn-primary w-full" style={{ marginBottom: 10 }}>
-              Copiar codigo Pix
+              Copiar código Pix
             </button>
             <textarea
               readOnly
@@ -618,7 +618,7 @@ function PremiumModal({ profile, onClose }) {
         {!pixQrCode && (
           <>
             <p style={{ margin: '14px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', textAlign: 'center' }}>
-              Cartao de credito/debito
+              Cartão de crédito/débito
             </p>
             <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
           </>
@@ -977,7 +977,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
           >
             <div style={{ background: 'rgba(10,10,15,0.86)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 14, padding: '9px 12px', pointerEvents: 'auto' }}>
               <p style={{ margin: 0, fontSize: 11, lineHeight: 1.35, fontFamily: 'DM Sans, sans-serif', color: '#b8b8cc' }}>
-                Gratis: a zona fica por 4h. Voce tem 2 trocas antes de encontrar alguem; se nao achar ninguem em 15min, ganha mais 1.
+                Grátis: a zona fica por 4h. Você tem 2 trocas antes de encontrar alguém; se não achar ninguém em 15min, ganha mais 1.
               </p>
             </div>
           </motion.div>
@@ -1002,7 +1002,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
             result={zoneResult}
             onClose={() => setZoneResult(null)}
             onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
-            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a area do grupo', { duration: 2000 }) }}
+            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a área do grupo', { duration: 2000 }) }}
           />
         )}
       </AnimatePresence>

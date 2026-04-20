@@ -109,7 +109,7 @@ function MediaContent({ msg }) {
     )
   }
 
-  if (!signedUrl) return <p className="px-4 py-2 text-xs text-white/50">Midia indisponivel</p>
+  if (!signedUrl) return <p className="px-4 py-2 text-xs text-white/50">Mídia indisponível</p>
 
   if (msg.type === 'image') {
     return (
@@ -161,7 +161,7 @@ function AudioRecorder({ onRecorded, onCancel }) {
       mr.start()
       timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000)
     } catch {
-      toast.error('Permissao de microfone negada')
+      toast.error('Permissão de microfone negada')
       onCancel()
     }
   }
@@ -409,7 +409,7 @@ export default function GroupChatPage({ profile, group, onBack }) {
     const isImage = ACCEPTED_IMAGE.includes(file.type)
     const isVideo = ACCEPTED_VIDEO.includes(file.type)
     const isAudio = file.type.startsWith('audio/')
-    if (!isImage && !isVideo && !isAudio) { toast.error('Tipo nao suportado'); return }
+    if (!isImage && !isVideo && !isAudio) { toast.error('Tipo não suportado'); return }
 
     setUploading(true)
     try {

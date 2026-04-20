@@ -163,7 +163,7 @@ export default function ProfilePage({ profile, setProfile, onLogout }) {
           </div>
           {profile.is_guest && (
             <p className="text-zone-muted text-[10px] font-body border-t border-zone-border pt-2">
-              Contas convidadas podem perder dados. Crie uma conta com email para salvar seu perfil.
+              Contas convidadas podem perder dados. Crie uma conta com e-mail para salvar seu perfil.
             </p>
           )}
         </div>

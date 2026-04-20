@@ -8,7 +8,7 @@
   <rect x="650" y="150" width="320" height="160" fill="#00d4aa" opacity=".16" stroke="#00d4aa" stroke-width="3"/>
   <circle cx="390" cy="410" r="130" fill="#6c63ff" opacity=".18" stroke="#6c63ff" stroke-width="3"/>
   <text x="90" y="190" fill="#ffffff" font-family="Arial, sans-serif" font-size="72" font-weight="800">ZoneChat</text>
-  <text x="92" y="260" fill="#00d4aa" font-family="Arial, sans-serif" font-size="34" font-weight="700">chat anonimo online por mapa</text>
-  <text x="92" y="330" fill="#c5c5d6" font-family="Arial, sans-serif" font-size="30">Converse com estranhos por regioes,</text>
-  <text x="92" y="372" fill="#c5c5d6" font-family="Arial, sans-serif" font-size="30">grupos locais e zonas temporarias.</text>
+  <text x="92" y="260" fill="#00d4aa" font-family="Arial, sans-serif" font-size="34" font-weight="700">chat anônimo online por mapa</text>
+  <text x="92" y="330" fill="#c5c5d6" font-family="Arial, sans-serif" font-size="30">Converse com estranhos por regiões,</text>
+  <text x="92" y="372" fill="#c5c5d6" font-family="Arial, sans-serif" font-size="30">grupos locais e zonas temporárias.</text>
 </svg>

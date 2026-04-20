@@ -110,7 +110,7 @@ export default function App() {
     } else if (premiumStatus === 'pending') {
       toast.info('Pagamento pendente. O Premium libera quando o Mercado Pago aprovar.')
     } else if (premiumStatus === 'failure') {
-      toast.error('Pagamento nao concluido.')
+      toast.error('Pagamento não concluído.')
     }
 
     params.delete('premium_status')

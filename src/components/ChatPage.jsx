@@ -320,7 +320,7 @@ export default function ChatPage({ profile, target, onBack }) {
       toast.success(`${target.username} bloqueado`)
     } catch (err) {
       console.error('blockUser:', err)
-      toast.error('Nao foi possivel bloquear. Rode o SQL de moderacao.')
+      toast.error('Não foi possível bloquear. Rode o SQL de moderação.')
     }
   }
 
@@ -335,10 +335,10 @@ export default function ChatPage({ profile, target, onBack }) {
       })
       if (error) throw error
       setShowActions(false)
-      toast.success('Denuncia enviada')
+      toast.success('Denúncia enviada')
     } catch (err) {
       console.error('reportConversation:', err)
-      toast.error('Nao foi possivel denunciar. Rode o SQL de moderacao.')
+      toast.error('Não foi possível denunciar. Rode o SQL de moderação.')
     }
   }
 
@@ -395,7 +395,7 @@ export default function ChatPage({ profile, target, onBack }) {
   async function sendText(e) {
     e.preventDefault()
     const content = text.trim()
-    if (blocked) { toast.info('Usuario bloqueado'); return }
+    if (blocked) { toast.info('Usuário bloqueado'); return }
     if (!content || !conversationId) return
     setText('')
     const opt = {
@@ -416,7 +416,7 @@ export default function ChatPage({ profile, target, onBack }) {
 
   async function sendMedia(file) {
     if (!conversationId) return
-    if (blocked) { toast.info('Usuario bloqueado'); return }
+    if (blocked) { toast.info('Usuário bloqueado'); return }
     if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
     const isImage = ACCEPTED_IMAGE.includes(file.type)
     const isVideo = ACCEPTED_VIDEO.includes(file.type)
@@ -505,7 +505,7 @@ export default function ChatPage({ profile, target, onBack }) {
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
             >
               <Ban className="w-4 h-4 text-zone-coral" />
-              Bloquear usuario
+              Bloquear usuário
             </button>
             <button
               onClick={reportConversation}
@@ -562,7 +562,7 @@ export default function ChatPage({ profile, target, onBack }) {
       <div className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0">
         {blocked ? (
           <div className="w-full rounded-xl bg-zone-coral/10 border border-zone-coral/20 px-3 py-2 text-zone-coral text-xs font-body text-center">
-            Usuario bloqueado. Voce nao pode enviar novas mensagens.
+            Usuário bloqueado. Você não pode enviar novas mensagens.
           </div>
         ) : recording ? (
           <AudioRecorder onRecorded={handleAudioRecorded} onCancel={() => setRecording(false)} />

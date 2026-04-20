@@ -32,7 +32,7 @@ function OverlapBar({ pct, scaleLabel, scaleColor }) {
     <div className="mt-1.5">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-zone-muted text-[10px] font-body">area em comum</span>
+          <span className="text-zone-muted text-[10px] font-body">área em comum</span>
           {scaleLabel && (
             <span
               style={{
@@ -254,7 +254,7 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
       setInviteTarget(null)
     } catch (err) {
       console.error('sendInvite:', err)
-      toast.error('Nao foi possivel enviar convite. Rode o SQL de convites.')
+      toast.error('Não foi possível enviar convite. Rode o SQL de convites.')
     }
   }
 
@@ -277,7 +277,7 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
       if (status === 'accepted') onOpenGroup(invite.region_groups)
     } catch (err) {
       console.error('answerInvite:', err)
-      toast.error('Nao foi possivel responder ao convite')
+      toast.error('Não foi possível responder ao convite')
     }
   }
 
@@ -290,8 +290,8 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
           </div>
           <p className="text-zone-text text-sm font-body font-medium">
             {tab === 'people'
-              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na area`
-              : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na area`}
+              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área`
+              : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
           </p>
         </div>
         <button
@@ -330,14 +330,14 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
             </div>
             <div>
               <p className="text-zone-text text-sm font-body font-medium">Nenhuma zona selecionada</p>
-              <p className="text-zone-muted text-xs font-body mt-1">Va para o Mapa, toque na mira e arraste para selecionar sua area</p>
+              <p className="text-zone-muted text-xs font-body mt-1">Vá para o Mapa, toque na mira e arraste para selecionar sua área</p>
             </div>
           </div>
         ) : tab === 'people' ? (
           loading ? (
             <div className="flex flex-col items-center justify-center h-full gap-3">
               <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
-              <p className="text-zone-muted text-sm font-body">Calculando sobreposicoes...</p>
+              <p className="text-zone-muted text-sm font-body">Calculando sobreposições...</p>
             </div>
           ) : nearbyPeople.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
@@ -345,8 +345,8 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
                 <Zap className="w-8 h-8 text-zone-muted" />
               </div>
               <div>
-                <p className="text-zone-text text-sm font-body font-medium">Ninguem na sua area ainda</p>
-                <p className="text-zone-muted text-xs font-body mt-1">Tente uma area maior ou aguarde outros usuarios</p>
+                <p className="text-zone-text text-sm font-body font-medium">Ninguém na sua área ainda</p>
+                <p className="text-zone-muted text-xs font-body mt-1">Tente uma área maior ou aguarde outros usuários</p>
               </div>
             </div>
           ) : (
@@ -369,8 +369,8 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
               <Users className="w-8 h-8 text-zone-muted" />
             </div>
             <div>
-              <p className="text-zone-text text-sm font-body font-medium">Nenhum grupo nessa area</p>
-              <p className="text-zone-muted text-xs font-body mt-1">Crie um grupo no mapa tocando no icone azul de pessoas</p>
+              <p className="text-zone-text text-sm font-body font-medium">Nenhum grupo nessa área</p>
+              <p className="text-zone-muted text-xs font-body mt-1">Crie um grupo no mapa tocando no ícone azul de pessoas</p>
             </div>
           </div>
         ) : (
@@ -432,7 +432,7 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
                 </div>
               ) : myGroups.length === 0 ? (
                 <div className="py-6 text-center">
-                  <p className="text-zone-text text-sm font-body font-medium">Voce ainda nao tem grupo ativo</p>
+                  <p className="text-zone-text text-sm font-body font-medium">Você ainda não tem grupo ativo</p>
                   <p className="text-zone-muted text-xs font-body mt-1">Crie um grupo pelo mapa para enviar convites.</p>
                 </div>
               ) : (
