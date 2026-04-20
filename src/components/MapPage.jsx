@@ -398,10 +398,11 @@ function ZoneResultCard({ result, onClose, onOpenPeople, onCreateGroup }) {
   )
 }
 
-function PremiumModal({ onClose }) {
+function PremiumModal({ profile, onClose }) {
   const [checkingOut, setCheckingOut] = useState(false)
   const [brickReady, setBrickReady] = useState(false)
   const [paymentResult, setPaymentResult] = useState(null)
+  const [pixEmail, setPixEmail] = useState(profile?.email || '')
   const brickRef = useRef(null)
 
   useEffect(() => {
@@ -428,7 +429,6 @@ function PremiumModal({ onClose }) {
             paymentMethods: {
               creditCard: 'all',
               debitCard: 'all',
-              bankTransfer: 'all',
               maxInstallments: 1,
             },
           },
@@ -492,6 +492,46 @@ function PremiumModal({ onClose }) {
     }
   }
 
+  async function createPixPayment() {
+    const email = pixEmail.trim()
+    if (!email || !email.includes('@')) {
+      toast.error('Informe um e-mail valido para gerar o Pix')
+      return
+    }
+
+    setCheckingOut(true)
+    try {
+      const { data, error } = await supabase.functions.invoke('create-premium-payment', {
+        body: {
+          formData: {
+            payment_method_id: 'pix',
+            payer: { email },
+          },
+        },
+      })
+      if (error) throw error
+      setPaymentResult(data)
+      if (data?.status === 'approved') {
+        toast.success('Premium liberado por 6h')
+        setTimeout(() => window.location.reload(), 1200)
+      } else {
+        toast.success('Pix gerado. Pague pelo QR Code ou copia e cola.')
+      }
+    } catch (err) {
+      let detail = err?.message || 'Erro desconhecido'
+      try {
+        const context = await err.context?.json?.()
+        detail = context?.details?.message || context?.message || context?.error || detail
+        console.error('premium pix:', context)
+      } catch {
+        console.error('premium pix:', err)
+      }
+      toast.error(`Pix falhou: ${detail}`)
+    } finally {
+      setCheckingOut(false)
+    }
+  }
+
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <motion.div initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -519,9 +559,29 @@ function PremiumModal({ onClose }) {
         <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
           <button onClick={onClose} disabled={checkingOut} className="btn-ghost flex-1">Agora nao</button>
           <button onClick={startCheckout} disabled={checkingOut} className="btn-primary flex-1">
-            {checkingOut ? 'Processando...' : brickReady ? 'Pagar abaixo' : 'Carregando...'}
+            {checkingOut ? 'Processando...' : brickReady ? 'Cartao abaixo' : 'Carregando...'}
           </button>
         </div>
+        <div style={{ marginTop: 18, padding: 12, borderRadius: 14, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.18)' }}>
+          <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix imediato</p>
+          <p style={{ margin: '4px 0 10px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+            Gere o QR Code aqui no app. Nao depende de e-mail.
+          </p>
+          <input
+            type="email"
+            value={pixEmail}
+            onChange={e => setPixEmail(e.target.value)}
+            placeholder="seu@email.com"
+            className="input-field"
+            style={{ marginBottom: 10 }}
+          />
+          <button onClick={createPixPayment} disabled={checkingOut} className="btn-primary w-full">
+            {checkingOut ? 'Gerando...' : 'Gerar QR Code Pix'}
+          </button>
+        </div>
+        <p style={{ margin: '14px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', textAlign: 'center' }}>
+          Cartao de credito/debito
+        </p>
         <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
         {paymentResult?.point_of_interaction?.transaction_data?.qr_code_base64 && (
           <div style={{ marginTop: 14, padding: 12, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
@@ -924,7 +984,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
       </AnimatePresence>
 
       <AnimatePresence>
-        {showPremiumModal && <PremiumModal onClose={() => setShowPremiumModal(false)} />}
+        {showPremiumModal && <PremiumModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
       </AnimatePresence>
 
       <AnimatePresence>
