@@ -1,7 +1,7 @@
 project_id = "wscbykptsmzsemoxrzui"
 
 [functions.create-premium-payment]
-verify_jwt = true
+verify_jwt = false
 
 [functions.mercadopago-webhook]
 verify_jwt = false
