@@ -449,9 +449,16 @@ function PremiumModal({ onClose }) {
                 } else {
                   toast.error('Pagamento nao aprovado')
                 }
-              }).catch((err) => {
-                console.error('premium payment:', err)
-                toast.error('Nao foi possivel processar o pagamento')
+              }).catch(async (err) => {
+                let detail = err?.message || 'Erro desconhecido'
+                try {
+                  const context = await err.context?.json?.()
+                  detail = context?.details?.message || context?.message || context?.error || detail
+                  console.error('premium payment:', context)
+                } catch {
+                  console.error('premium payment:', err)
+                }
+                toast.error(`Pagamento falhou: ${detail}`)
                 throw err
               }).finally(() => {
                 setCheckingOut(false)
