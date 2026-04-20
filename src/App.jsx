@@ -8,8 +8,10 @@ import ConversationList from './components/ConversationList.jsx'
 import ChatPage from './components/ChatPage.jsx'
 import GroupChatPage from './components/GroupChatPage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
+import SeoLandingPage from './components/SeoLandingPage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
+import { getLandingPage, applySeo } from './lib/seo'
 
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
@@ -55,6 +57,7 @@ const TABS = [
 ]
 
 export default function App() {
+  const landingPage = getLandingPage(window.location.pathname)
   const [mode, setMode] = useState('loading')
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -92,6 +95,10 @@ export default function App() {
   useEffect(() => { tabRef.current = tab }, [tab])
 
   useEffect(() => {
+    if (landingPage && (mode === 'landing' || mode === 'login')) applySeo(landingPage)
+  }, [landingPage, mode])
+
+  useEffect(() => {
     if (!profile) return
     const params = new URLSearchParams(window.location.search)
     const premiumStatus = params.get('premium_status')
@@ -115,12 +122,12 @@ export default function App() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       if (session) loadProfile(session.user.id)
-      else setMode('login')
+      else setMode(landingPage ? 'landing' : 'login')
     })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       setSession(session)
       if (session) loadProfile(session.user.id)
-      else { setProfile(null); setMode('login') }
+      else { setProfile(null); setMode(landingPage ? 'landing' : 'login') }
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -245,6 +252,7 @@ export default function App() {
       </div>
     )
   }
+  if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
   if (mode === 'onboarding') return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />
   if (mode === 'chat' && chatTarget) return <ChatPage profile={profile} target={chatTarget} onBack={closeChat} />
