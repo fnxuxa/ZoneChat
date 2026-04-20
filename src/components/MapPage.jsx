@@ -1,0 +1,934 @@
+import { useState, useEffect, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
+import { X, Info, Move, Crosshair, Users, Crown } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
+import { toast } from 'sonner'
+import 'leaflet/dist/leaflet.css'
+
+const OVERLAP_THRESHOLD = 0.25
+const INITIAL_MAP_CENTER = [15, 0]
+const INITIAL_MAP_ZOOM = 3
+const WORLD_BOUNDS = [[-85.05112878, -180], [85.05112878, 180]]
+const HEATMAP_CELL_DEG = 18
+const HEATMAP_REFRESH_MS = 45000
+const MIN_ZONE_KM2 = 2
+const FREE_MAX_ZONE_KM2 = 650000
+const PREMIUM_MAX_ZONE_KM2 = 2500000
+const FREE_ZONE_HOURS = 4
+const PREMIUM_ZONE_HOURS = 24
+const FREE_ZONE_CHANGES_START = 2
+const NO_MATCH_BONUS_AFTER_MIN = 15
+const MIN_GROUP_KM2 = 5
+const FREE_MAX_GROUP_KM2 = 250000
+const PREMIUM_MAX_GROUP_KM2 = 1000000
+const FREE_GROUP_HOURS = 48
+const PREMIUM_GROUP_HOURS = 168
+const FREE_ACTIVE_GROUP_LIMIT = 1
+const PREMIUM_ACTIVE_GROUP_LIMIT = 5
+const GROUP_TOPICS = [
+  { id: 'geral', label: 'Geral' },
+  { id: 'eventos', label: 'Eventos' },
+  { id: 'amizade', label: 'Amizade' },
+  { id: 'ajuda', label: 'Ajuda' },
+  { id: 'compra_venda', label: 'Compra/venda' },
+  { id: 'adulto', label: '+18' },
+]
+
+function hasPremium(profile) {
+  return Boolean(
+    profile?.is_premium ||
+    profile?.plan === 'premium' ||
+    profile?.plan === 'premium_pass' ||
+    profile?.subscription_tier === 'premium' ||
+    (profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
+  )
+}
+
+function hoursFromNow(hours) {
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+}
+
+function getRemainingMs(expiresAt) {
+  if (!expiresAt) return 0
+  return Math.max(0, new Date(expiresAt).getTime() - Date.now())
+}
+
+function formatRemaining(ms) {
+  if (ms <= 0) return 'expirando'
+  const totalSeconds = Math.ceil(ms / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+}
+
+function getZoneStartedAt(zoneRecord) {
+  if (zoneRecord?.locked_at) return zoneRecord.locked_at
+  if (zoneRecord?.updated_at) return zoneRecord.updated_at
+  if (zoneRecord?.created_at) return zoneRecord.created_at
+  return new Date().toISOString()
+}
+
+function isActiveRecord(record) {
+  return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
+}
+
+function formatKm2(km2) {
+  return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil km²` : `${Math.round(km2)} km²`
+}
+
+function calcAreaKm2(bounds) {
+  const latDiff = bounds.north - bounds.south
+  const lngDiff = bounds.east - bounds.west
+  const centerLat = (bounds.north + bounds.south) / 2
+  return latDiff * 111 * lngDiff * 111 * Math.cos((centerLat * Math.PI) / 180)
+}
+
+function getScale(bounds) {
+  const km2 = calcAreaKm2(bounds)
+  if (km2 < 50)       return { label: 'Bairro',     color: '#00d4aa', km2 }
+  if (km2 < 1000)     return { label: 'Cidade',     color: '#6c63ff', km2 }
+  if (km2 < 50000)    return { label: 'Estado',     color: '#ffa94d', km2 }
+  if (km2 < 1000000)  return { label: 'País',       color: '#ff6b6b', km2 }
+  if (km2 < 10000000) return { label: 'Continente', color: '#f06595', km2 }
+  return                     { label: 'Mundo',      color: '#888780', km2 }
+}
+
+function calcOverlap(myB, oB) {
+  const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
+  const lngE = Math.min(myB.east, oB.east),   lngW = Math.max(myB.west, oB.west)
+  if (latN <= latS || lngE <= lngW) return 0
+  const inter = (latN - latS) * (lngE - lngW)
+  const myArea = (myB.north - myB.south) * (myB.east - myB.west)
+  return myArea > 0 ? inter / myArea : 0
+}
+
+function validateBoundsSize(bounds, type, profile) {
+  const km2 = calcAreaKm2(bounds)
+  const premium = hasPremium(profile)
+  const min = type === 'group' ? MIN_GROUP_KM2 : MIN_ZONE_KM2
+  const max = type === 'group'
+    ? (premium ? PREMIUM_MAX_GROUP_KM2 : FREE_MAX_GROUP_KM2)
+    : (premium ? PREMIUM_MAX_ZONE_KM2 : FREE_MAX_ZONE_KM2)
+
+  if (km2 < min) {
+    return {
+      ok: false,
+      message: `Área muito pequena. Selecione pelo menos ${formatKm2(min)}.`,
+    }
+  }
+
+  if (km2 > max) {
+    return {
+      ok: false,
+      message: `Área muito grande (${formatKm2(km2)}). Limite ${premium ? 'premium' : 'grátis'}: ${formatKm2(max)}.`,
+    }
+  }
+
+  return { ok: true, km2 }
+}
+
+// Força Leaflet a recalcular tamanho após montar
+function MapFit() {
+  const map = useMap()
+  useEffect(() => {
+    const fit = () => {
+      map.invalidateSize()
+      // Ajusta zoom para cobrir toda a largura da tela
+      map.fitBounds(WORLD_BOUNDS, { padding: [0, 0], animate: false })
+      map.panInsideBounds(WORLD_BOUNDS, { animate: false })
+    }
+    const t1 = setTimeout(fit, 50)
+    const t2 = setTimeout(fit, 300)
+    window.addEventListener('resize', fit)
+    return () => { clearTimeout(t1); clearTimeout(t2); window.removeEventListener('resize', fit) }
+  }, [map])
+  return null
+}
+
+function SelectionLayer({ active, onSelectionDone }) {
+  const map = useMap()
+  const startRef = useRef(null)
+  const [start, setStart] = useState(null)
+  const [current, setCurrent] = useState(null)
+
+  function finish(s, end) {
+    const latDiff = Math.abs(s.lat - end.lat)
+    const lngDiff = Math.abs(s.lng - end.lng)
+    if (latDiff > 0.005 && lngDiff > 0.005) {
+      onSelectionDone({ north: Math.max(s.lat, end.lat), south: Math.min(s.lat, end.lat), east: Math.max(s.lng, end.lng), west: Math.min(s.lng, end.lng) })
+    } else {
+      toast.info('Arraste um pouco mais para criar a área')
+    }
+  }
+
+  useMapEvents({
+    mousedown(e) {
+      if (!active || e.originalEvent.button !== 0) return
+      map.dragging.disable()
+      startRef.current = e.latlng; setStart(e.latlng); setCurrent(e.latlng)
+    },
+    mousemove(e) { if (!active || !startRef.current) return; setCurrent(e.latlng) },
+    mouseup(e) {
+      if (!active || !startRef.current) return
+      map.dragging.enable()
+      finish(startRef.current, e.latlng)
+      startRef.current = null; setStart(null); setCurrent(null)
+    },
+    touchstart(e) {
+      if (!active) return
+      e.originalEvent.preventDefault()
+      map.dragging.disable(); map.touchZoom.disable()
+      const t = e.originalEvent.touches[0]
+      const pt = map.containerPointToLatLng([t.clientX, t.clientY])
+      startRef.current = pt; setStart(pt); setCurrent(pt)
+    },
+    touchmove(e) {
+      if (!active || !startRef.current) return
+      e.originalEvent.preventDefault()
+      const t = e.originalEvent.touches[0]
+      setCurrent(map.containerPointToLatLng([t.clientX, t.clientY]))
+    },
+    touchend(e) {
+      if (!active || !startRef.current) return
+      map.dragging.enable(); map.touchZoom.enable()
+      const t = e.originalEvent.changedTouches[0]
+      finish(startRef.current, map.containerPointToLatLng([t.clientX, t.clientY]))
+      startRef.current = null; setStart(null); setCurrent(null)
+    },
+  })
+
+  if (!start || !current) return null
+  return (
+    <Rectangle
+      bounds={[[Math.min(start.lat, current.lat), Math.min(start.lng, current.lng)], [Math.max(start.lat, current.lat), Math.max(start.lng, current.lng)]]}
+      pathOptions={{ color: '#6c63ff', weight: 2, fillColor: '#6c63ff', fillOpacity: 0.15 }}
+    />
+  )
+}
+
+function NavGuard({ active }) {
+  const map = useMap()
+  useEffect(() => {
+    if (active) { map.dragging.enable(); map.touchZoom.enable(); map.scrollWheelZoom.enable() }
+  }, [active, map])
+  return null
+}
+
+function MyZoneLayer({ zone }) {
+  if (!zone) return null
+  return <Rectangle bounds={[[zone.south, zone.west], [zone.north, zone.east]]} pathOptions={{ color: '#00d4aa', weight: 2, dashArray: '6 3', fillColor: '#00d4aa', fillOpacity: 0.08 }} />
+}
+
+function HeatmapLayer({ zones }) {
+  if (!zones.length) return null
+
+  const cells = zones.reduce((acc, zone) => {
+    const bounds = zone.bounds
+    if (!bounds) return acc
+    const lat = (bounds.north + bounds.south) / 2
+    const lng = (bounds.east + bounds.west) / 2
+    const cellLat = Math.floor(lat / HEATMAP_CELL_DEG) * HEATMAP_CELL_DEG + HEATMAP_CELL_DEG / 2
+    const cellLng = Math.floor(lng / HEATMAP_CELL_DEG) * HEATMAP_CELL_DEG + HEATMAP_CELL_DEG / 2
+    const key = `${cellLat}:${cellLng}`
+    acc[key] = acc[key] || { lat: cellLat, lng: cellLng, count: 0 }
+    acc[key].count += 1
+    return acc
+  }, {})
+
+  const maxCount = Math.max(...Object.values(cells).map(cell => cell.count))
+
+  return (
+    <>
+      {Object.values(cells).map(cell => {
+        const intensity = cell.count / maxCount
+        return (
+          <Circle
+            key={`${cell.lat}-${cell.lng}`}
+            center={[cell.lat, cell.lng]}
+            radius={220000 + intensity * 620000}
+            interactive={false}
+            pathOptions={{
+              stroke: false,
+              fillColor: intensity > 0.66 ? '#6c63ff' : intensity > 0.33 ? '#00d4aa' : '#74c0fc',
+              fillOpacity: 0.04 + intensity * 0.12,
+            }}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+function ModeControls({ mode, onChange }) {
+  const btn = (id, Icon, activeColor, activeBorder, title) => (
+    <motion.button
+      whileTap={{ scale: 0.9 }}
+      onClick={() => onChange(id)}
+      title={title}
+      style={{
+        width: 46, height: 46, borderRadius: 14, border: '1px solid',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: mode === id ? activeColor : '#1a1a26',
+        borderColor: mode === id ? activeBorder : '#2a2a3d',
+        color: mode === id ? '#fff' : '#7a7a9a',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+        cursor: 'pointer',
+      }}
+    >
+      <Icon size={19} />
+    </motion.button>
+  )
+
+  return (
+    <div style={{ position: 'absolute', bottom: 20, right: 16, zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      {btn('navigate', Move,      '#00d4aa', '#006655', 'Navegar')}
+      {btn('select',   Crosshair, '#6c63ff', '#3d3880', 'Minha área')}
+      {btn('group',    Users,     '#378ADD', '#185FA5', 'Criar grupo')}
+      <span style={{ fontSize: 9, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: mode === 'select' ? '#6c63ff' : mode === 'group' ? '#378ADD' : '#00d4aa' }}>
+        {mode === 'select' ? 'Área' : mode === 'group' ? 'Grupo' : 'Navegar'}
+      </span>
+    </div>
+  )
+}
+
+function CreateGroupModal({ bounds, onConfirm, onCancel }) {
+  const [name, setName] = useState('')
+  const [maxMembers, setMaxMembers] = useState(50)
+  const [topic, setTopic] = useState('geral')
+  const scale = getScale(bounds)
+
+  return (
+    <div style={{ position: 'absolute', inset: 0, zIndex: 2000, background: 'rgba(10,10,15,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <motion.div initial={{ opacity: 0, scale: 0.95, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        style={{ background: '#1a1a26', border: '1px solid #2a2a3d', borderRadius: 20, padding: 24, width: '100%', maxWidth: 340 }}>
+        <h2 style={{ fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 17, color: '#e8e8f0', marginBottom: 4 }}>Criar grupo</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
+          <div style={{ background: scale.color + '20', border: `1px solid ${scale.color}50`, borderRadius: 99, padding: '3px 10px', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: scale.color }}>
+            {scale.label}
+          </div>
+          <span style={{ fontSize: 11, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif' }}>
+            ~{scale.km2 < 1000 ? Math.round(scale.km2) + ' km²' : Math.round(scale.km2 / 1000) + 'k km²'}
+          </span>
+        </div>
+        <div style={{ marginBottom: 14 }}>
+          <label style={{ fontSize: 12, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif', display: 'block', marginBottom: 6 }}>Nome do grupo</label>
+          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={`Grupo de ${scale.label}`} maxLength={40} autoFocus className="input-field" />
+        </div>
+        <div style={{ marginBottom: 14 }}>
+          <label style={{ fontSize: 12, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif', display: 'block', marginBottom: 8 }}>Tag</label>
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+            {GROUP_TOPICS.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTopic(t.id)}
+                style={{
+                  border: `1px solid ${topic === t.id ? '#378ADD' : '#2a2a3d'}`,
+                  background: topic === t.id ? 'rgba(55,138,221,0.18)' : 'rgba(255,255,255,0.03)',
+                  color: topic === t.id ? '#74c0fc' : '#9a9ab0',
+                  borderRadius: 999,
+                  padding: '5px 9px',
+                  fontSize: 11,
+                  fontFamily: 'DM Sans, sans-serif',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{ marginBottom: 20 }}>
+          <label style={{ fontSize: 12, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif', display: 'block', marginBottom: 6 }}>
+            Limite: <strong style={{ color: '#e8e8f0' }}>{maxMembers}</strong> membros
+          </label>
+          <input type="range" min={10} max={100} step={10} value={maxMembers} onChange={e => setMaxMembers(Number(e.target.value))} style={{ width: '100%' }} />
+        </div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={onCancel} className="btn-ghost flex-1">Cancelar</button>
+          <button onClick={() => onConfirm({ name: name.trim() || `Grupo de ${scale.label}`, maxMembers, scale: scale.label.toLowerCase(), topic })} className="btn-primary flex-1">Criar</button>
+        </div>
+      </motion.div>
+    </div>
+  )
+}
+
+function ZoneResultCard({ result, onClose, onOpenPeople, onCreateGroup }) {
+  if (!result) return null
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: '-50%', y: 16 }}
+      animate={{ opacity: 1, x: '-50%', y: 0 }}
+      exit={{ opacity: 0, x: '-50%', y: 16 }}
+      style={{ position: 'absolute', left: '50%', bottom: 86, zIndex: 1100, width: 'calc(100% - 32px)', maxWidth: 380 }}
+    >
+      <div style={{ background: 'rgba(26,26,38,0.98)', border: '1px solid #2a2a3d', borderRadius: 18, padding: 14, boxShadow: '0 16px 50px rgba(0,0,0,0.45)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
+          <div>
+            <p style={{ margin: 0, color: '#e8e8f0', fontSize: 14, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Zona pronta</p>
+            <p style={{ margin: '3px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+              {result.scaleLabel} · {result.expiresLabel}
+            </p>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2 }}>
+            <X size={15} />
+          </button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
+          <div style={{ background: 'rgba(0,212,170,0.08)', border: '1px solid rgba(0,212,170,0.18)', borderRadius: 12, padding: 10 }}>
+            <p style={{ margin: 0, color: '#00d4aa', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.peopleCount}</p>
+            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na area</p>
+          </div>
+          <div style={{ background: 'rgba(55,138,221,0.08)', border: '1px solid rgba(55,138,221,0.18)', borderRadius: 12, padding: 10 }}>
+            <p style={{ margin: 0, color: '#74c0fc', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.groupCount}</p>
+            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>grupos cruzando</p>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button onClick={onOpenPeople} className="btn-primary flex-1">Ver pessoas</button>
+          <button onClick={onCreateGroup} className="btn-ghost flex-1">Criar grupo</button>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+function PremiumModal({ onClose }) {
+  const [checkingOut, setCheckingOut] = useState(false)
+  const [brickReady, setBrickReady] = useState(false)
+  const [paymentResult, setPaymentResult] = useState(null)
+  const brickRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function renderBrick() {
+      const publicKey = getMercadoPagoPublicKey()
+      if (!publicKey) {
+        toast.error('Configure VITE_MERCADO_PAGO_PUBLIC_KEY no .env')
+        return
+      }
+
+      try {
+        const MercadoPago = await loadMercadoPagoSdk()
+        if (cancelled) return
+        const mp = new MercadoPago(publicKey, { locale: 'pt-BR' })
+        const bricksBuilder = mp.bricks()
+        brickRef.current = await bricksBuilder.create('payment', 'premium-payment-brick', {
+          initialization: {
+            amount: 4.9,
+          },
+          customization: {
+            visual: { style: { theme: 'dark' } },
+            paymentMethods: {
+              creditCard: 'all',
+              debitCard: 'all',
+              bankTransfer: 'all',
+              maxInstallments: 1,
+            },
+          },
+          callbacks: {
+            onReady: () => setBrickReady(true),
+            onSubmit: ({ formData }) => {
+              setCheckingOut(true)
+              return supabase.functions.invoke('create-premium-payment', {
+                body: { formData },
+              }).then(({ data, error }) => {
+                if (error) throw error
+                setPaymentResult(data)
+                if (data?.status === 'approved') {
+                  toast.success('Premium liberado por 6h')
+                  setTimeout(() => window.location.reload(), 1200)
+                } else if (data?.status === 'pending' || data?.status === 'in_process') {
+                  toast.info('Pagamento pendente. O Premium libera quando aprovar.')
+                } else {
+                  toast.error('Pagamento nao aprovado')
+                }
+              }).catch((err) => {
+                console.error('premium payment:', err)
+                toast.error('Nao foi possivel processar o pagamento')
+                throw err
+              }).finally(() => {
+                setCheckingOut(false)
+              })
+            },
+            onError: (error) => {
+              console.error('payment brick error:', error)
+            },
+          },
+        })
+      } catch (err) {
+        console.error('renderBrick:', err)
+        toast.error('Nao foi possivel carregar o checkout')
+      }
+    }
+
+    renderBrick()
+    return () => {
+      cancelled = true
+      brickRef.current?.unmount?.()
+      brickRef.current = null
+    }
+  }, [])
+
+  async function startCheckout() {
+    try {
+      const target = document.getElementById('premium-payment-brick')
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } catch (err) {
+      console.error('startCheckout:', err)
+    }
+  }
+
+  return (
+    <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <motion.div initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        style={{ width: '100%', maxWidth: 420, maxHeight: '88dvh', overflowY: 'auto', background: '#1a1a26', border: '1px solid #2a2a3d', borderRadius: 20, padding: 22 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 12, background: 'rgba(255,169,77,0.12)', border: '1px solid rgba(255,169,77,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Crown size={18} color="#ffa94d" />
+          </div>
+          <div>
+            <h2 style={{ margin: 0, color: '#e8e8f0', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 17 }}>Premium 6h - R$ 4,90</h2>
+            <p style={{ margin: 0, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif', fontSize: 11 }}>Checkout transparente no ZoneChat.</p>
+          </div>
+        </div>
+        {[
+          'Trocar zona antes das 4h sem esperar',
+          'Recursos premium liberados por 6h',
+          'Criar ate 5 grupos ativos',
+          'Areas e grupos maiores durante o passe',
+        ].map(item => (
+          <div key={item} style={{ display: 'flex', gap: 9, alignItems: 'center', marginTop: 9, color: '#d8d8e4', fontFamily: 'DM Sans, sans-serif', fontSize: 13 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#00d4aa', flexShrink: 0 }} />
+            {item}
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+          <button onClick={onClose} disabled={checkingOut} className="btn-ghost flex-1">Agora nao</button>
+          <button onClick={startCheckout} disabled={checkingOut} className="btn-primary flex-1">
+            {checkingOut ? 'Processando...' : brickReady ? 'Pagar abaixo' : 'Carregando...'}
+          </button>
+        </div>
+        <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
+        {paymentResult?.point_of_interaction?.transaction_data?.qr_code_base64 && (
+          <div style={{ marginTop: 14, padding: 12, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
+            <p style={{ margin: '0 0 8px', color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix gerado</p>
+            <img
+              alt="QR Code Pix"
+              src={`data:image/png;base64,${paymentResult.point_of_interaction.transaction_data.qr_code_base64}`}
+              style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}
+            />
+            <textarea
+              readOnly
+              value={paymentResult.point_of_interaction.transaction_data.qr_code || ''}
+              className="input-field"
+              style={{ minHeight: 76, fontSize: 11 }}
+            />
+          </div>
+        )}
+      </motion.div>
+    </div>
+  )
+}
+
+export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, onOpenPeople }) {
+  const [mapMode, setMapMode] = useState('navigate')
+  const [showTip, setShowTip] = useState(true)
+  const [loadingZone, setLoadingZone] = useState(false)
+  const [pendingGroupBounds, setPendingGroupBounds] = useState(null)
+  const [zoneResult, setZoneResult] = useState(null)
+  const [showPremiumModal, setShowPremiumModal] = useState(false)
+  const [heatmapZones, setHeatmapZones] = useState([])
+  const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
+  const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
+  const [freeChangesLeft, setFreeChangesLeft] = useState(FREE_ZONE_CHANGES_START)
+  const [hasZoneMatches, setHasZoneMatches] = useState(false)
+  const [now, setNow] = useState(Date.now())
+  const isSelecting = mapMode === 'select' || mapMode === 'group'
+  const zoneRemainingMs = myZoneExpiresAt ? Math.max(0, new Date(myZoneExpiresAt).getTime() - now) : 0
+  const zoneAgeMs = myZoneStartedAt ? Math.max(0, now - new Date(myZoneStartedAt).getTime()) : 0
+  const canEarnNoMatchChange = Boolean(myZone && !hasZoneMatches && zoneAgeMs >= NO_MATCH_BONUS_AFTER_MIN * 60 * 1000)
+  const availableFreeChanges = hasPremium(profile) ? Infinity : freeChangesLeft + (canEarnNoMatchChange && freeChangesLeft === 0 ? 1 : 0)
+  const zoneLocked = Boolean(myZone && zoneRemainingMs > 0 && !hasPremium(profile) && availableFreeChanges <= 0)
+
+  useEffect(() => {
+    loadMyZone()
+    loadHeatmapZones()
+    const interval = setInterval(loadHeatmapZones, HEATMAP_REFRESH_MS)
+    const channel = supabase
+      .channel('map:zones-heatmap')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'zones' }, loadHeatmapZones)
+      .subscribe()
+    return () => {
+      clearInterval(interval)
+      channel.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    if (myZone && !hasZoneMatches && freeChangesLeft === 0 && canEarnNoMatchChange) {
+      setFreeChangesLeft(1)
+      supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id)
+      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.')
+    }
+  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id])
+
+  async function loadMyZone() {
+    const { data } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).maybeSingle()
+    if (data && isActiveRecord(data)) {
+      setMyZone(data.bounds)
+      setMyZoneExpiresAt(data.expires_at || null)
+      setMyZoneStartedAt(getZoneStartedAt(data))
+      setFreeChangesLeft(Number.isFinite(data.free_changes_left) ? data.free_changes_left : FREE_ZONE_CHANGES_START)
+      setHasZoneMatches(Boolean(data.has_matches))
+      fetchNearby(data.bounds)
+    }
+    else if (data) {
+      await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+      setMyZone(null)
+      setMyZoneExpiresAt(null)
+      setMyZoneStartedAt(null)
+      setFreeChangesLeft(FREE_ZONE_CHANGES_START)
+      setHasZoneMatches(false)
+    }
+  }
+
+  async function loadHeatmapZones() {
+    let { data, error } = await supabase
+      .from('zones')
+      .select('user_id, bounds, expires_at, is_active')
+      .eq('is_active', true)
+    if (error && String(error.message || '').includes('expires_at')) {
+      ;({ data } = await supabase
+        .from('zones')
+        .select('user_id, bounds, is_active')
+        .eq('is_active', true))
+    }
+    if (data) setHeatmapZones(data.filter(isActiveRecord))
+  }
+
+  async function handleSelectionDone(bounds) {
+    setShowTip(false)
+    if (mapMode === 'select' && zoneLocked) {
+      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      setShowPremiumModal(true)
+      setMapMode('navigate')
+      return
+    }
+    const validation = validateBoundsSize(bounds, mapMode === 'group' ? 'group' : 'zone', profile)
+    if (!validation.ok) {
+      toast.error(validation.message)
+      return
+    }
+    if (mapMode === 'group') { setPendingGroupBounds(bounds); return }
+    setMapMode('navigate')
+    setLoadingZone(true)
+    const scale = getScale(bounds)
+    const isChangingActiveZone = Boolean(myZone && zoneRemainingMs > 0)
+    const usingFreeChange = isChangingActiveZone && !hasPremium(profile)
+    const nextFreeChangesLeft = usingFreeChange ? Math.max(0, availableFreeChanges - 1) : FREE_ZONE_CHANGES_START
+    const startedAt = new Date().toISOString()
+    const zonePayload = {
+      user_id: profile.id,
+      bounds,
+      center_lat: (bounds.north + bounds.south) / 2,
+      center_lng: (bounds.east + bounds.west) / 2,
+      is_active: true,
+      updated_at: new Date().toISOString(),
+      expires_at: hoursFromNow(hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS),
+      locked_at: startedAt,
+      free_changes_left: nextFreeChangesLeft,
+      has_matches: false,
+    }
+    let { error } = await supabase.from('zones').upsert(zonePayload, { onConflict: 'user_id' })
+    if (error && ['expires_at', 'locked_at', 'free_changes_left', 'has_matches'].some(col => String(error.message || '').includes(col))) {
+      const { expires_at, locked_at, free_changes_left, has_matches, ...fallbackPayload } = zonePayload
+      ;({ error } = await supabase.from('zones').upsert(
+        fallbackPayload,
+        { onConflict: 'user_id' }
+      ))
+    }
+    setLoadingZone(false)
+    if (error) { toast.error('Erro: ' + error.message); return }
+    setMyZone(bounds)
+    setMyZoneExpiresAt(zonePayload.expires_at)
+    setMyZoneStartedAt(startedAt)
+    setFreeChangesLeft(nextFreeChangesLeft)
+    setHasZoneMatches(false)
+    toast.success(`Zona selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
+    const matched = await fetchNearby(bounds)
+    const groupCount = await fetchGroupCount(bounds)
+    setZoneResult({
+      peopleCount: matched?.length || 0,
+      groupCount,
+      scaleLabel: scale.label,
+      expiresLabel: hasPremium(profile) ? '24h ativa' : '4h ativa',
+    })
+    loadHeatmapZones()
+  }
+
+  async function fetchNearby(myBounds) {
+    try {
+      let { data: zones, error } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id)
+      if (error && String(error.message || '').includes('expires_at')) {
+        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id))
+      }
+      if (!zones) return []
+      const matched = zones.filter(z => isActiveRecord(z) && z.profiles && z.bounds).map(z => {
+        const overlap = calcOverlap(myBounds, z.bounds)
+        const scale = getScale(z.bounds)
+        return { ...z.profiles, overlap, scaleLabel: scale.label, scaleColor: scale.color }
+      }).filter(p => p.overlap >= OVERLAP_THRESHOLD).sort((a, b) => b.overlap - a.overlap)
+      setNearbyPeople(matched)
+      const matchedAnyone = matched.length > 0
+      setHasZoneMatches(matchedAnyone)
+      if (matchedAnyone) {
+        setFreeChangesLeft(0)
+        supabase.from('zones').update({ has_matches: true, free_changes_left: 0 }).eq('user_id', profile.id)
+      }
+      return matched
+    } catch (err) {
+      console.error('fetchNearby:', err)
+      return []
+    }
+  }
+
+  async function fetchGroupCount(bounds) {
+    try {
+      const { data } = await supabase
+        .from('region_groups')
+        .select('id, bounds, expires_at, is_active')
+        .eq('is_active', true)
+      if (!data) return 0
+      return data.filter(g => {
+        if (!isActiveRecord(g) || !g.bounds) return false
+        const latN = Math.min(bounds.north, g.bounds.north)
+        const latS = Math.max(bounds.south, g.bounds.south)
+        const lngE = Math.min(bounds.east, g.bounds.east)
+        const lngW = Math.max(bounds.west, g.bounds.west)
+        return latN > latS && lngE > lngW
+      }).length
+    } catch (err) {
+      console.error('fetchGroupCount:', err)
+      return 0
+    }
+  }
+
+  async function createGroup({ name, maxMembers, scale, topic }) {
+    try {
+      const bounds = pendingGroupBounds
+      const validation = validateBoundsSize(bounds, 'group', profile)
+      if (!validation.ok) {
+        toast.error(validation.message)
+        return
+      }
+
+      const premium = hasPremium(profile)
+      let { data: myGroups, error: groupCountError } = await supabase
+        .from('region_groups')
+        .select('id, expires_at, is_active')
+        .eq('creator_id', profile.id)
+        .eq('is_active', true)
+      if (groupCountError && String(groupCountError.message || '').includes('expires_at')) {
+        ;({ data: myGroups } = await supabase
+          .from('region_groups')
+          .select('id, is_active')
+          .eq('creator_id', profile.id)
+          .eq('is_active', true))
+      }
+      const activeGroupCount = (myGroups || []).filter(isActiveRecord).length
+      const groupLimit = premium ? PREMIUM_ACTIVE_GROUP_LIMIT : FREE_ACTIVE_GROUP_LIMIT
+      if (activeGroupCount >= groupLimit) {
+        toast.error(`Limite de grupos ativos atingido (${groupLimit}).`)
+        return
+      }
+
+      const groupPayload = {
+        name,
+        creator_id: profile.id,
+        bounds,
+        scale,
+        topic,
+        max_members: maxMembers,
+        member_count: 1,
+        is_active: true,
+        expires_at: hoursFromNow(premium ? PREMIUM_GROUP_HOURS : FREE_GROUP_HOURS),
+        last_activity_at: new Date().toISOString(),
+      }
+      let { data: group, error } = await supabase.from('region_groups')
+        .insert(groupPayload)
+        .select('id').single()
+      if (error && (String(error.message || '').includes('expires_at') || String(error.message || '').includes('last_activity_at') || String(error.message || '').includes('topic'))) {
+        const { expires_at, last_activity_at, topic: _topic, ...fallbackPayload } = groupPayload
+        ;({ data: group, error } = await supabase.from('region_groups')
+          .insert(fallbackPayload)
+          .select('id').single())
+      }
+      if (error) throw error
+      await supabase.from('region_group_members').insert({ group_id: group.id, user_id: profile.id })
+      setPendingGroupBounds(null); setMapMode('navigate')
+      toast.success(`Grupo "${name}" criado por ${premium ? PREMIUM_GROUP_HOURS : FREE_GROUP_HOURS}h!`)
+    } catch (err) { toast.error('Erro ao criar grupo') }
+  }
+
+  async function clearZone() {
+    if (zoneLocked) {
+      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      setShowPremiumModal(true)
+      return
+    }
+    await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+    setMyZone(null); setMyZoneExpiresAt(null); setMyZoneStartedAt(null); setFreeChangesLeft(FREE_ZONE_CHANGES_START); setHasZoneMatches(false); setNearbyPeople([])
+    setZoneResult(null)
+    toast.success('Zona removida')
+  }
+
+  function handleModeChange(newMode) {
+    if (newMode === 'select' && zoneLocked) {
+      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      setShowPremiumModal(true)
+      return
+    }
+    setMapMode(newMode)
+    if (newMode === 'select') {
+      const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
+      toast.info(`Arraste para definir sua área${suffix}`, { duration: 2500 })
+    }
+    if (newMode === 'group') toast.info('Arraste para definir a área do grupo', { duration: 2000 })
+  }
+
+  return (
+    <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
+      <MapContainer
+        center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
+        style={{ width: '100%', height: '100%' }}
+        zoomControl={false}
+        worldCopyJump={false}
+        maxBounds={WORLD_BOUNDS}
+        maxBoundsViscosity={1}
+      >
+        <TileLayer
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://carto.com/">CARTO</a>'
+          subdomains="abcd"
+          bounds={WORLD_BOUNDS}
+          noWrap={true}
+        />
+        <MapFit />
+        <NavGuard active={mapMode === 'navigate'} />
+        <HeatmapLayer zones={heatmapZones} />
+        <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} />
+        <MyZoneLayer zone={myZone} />
+      </MapContainer>
+
+      {/* Zona ativa */}
+      <AnimatePresence>
+        {myZone && (
+          <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
+            style={{ position: 'absolute', top: 12, left: '50%', zIndex: 1000, pointerEvents: 'none' }}>
+            <div style={{ background: 'rgba(0,212,170,0.12)', border: '1px solid rgba(0,212,170,0.35)', borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+              <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa' }} className="online-dot" />
+              <span style={{ fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#00d4aa' }}>Zona ativa</span>
+              {(() => { const s = getScale(myZone); return <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: '1px 8px' }}>{s.label}</span> })()}
+              {myZoneExpiresAt && (
+                <span style={{ fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: '1px 7px' }}>
+                  {zoneRemainingMs > 0 ? formatRemaining(zoneRemainingMs) : 'liberada'}
+                </span>
+              )}
+              {!hasPremium(profile) && zoneRemainingMs > 0 && (
+                <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: availableFreeChanges > 0 ? '#74c0fc' : '#7a7a9a', background: 'rgba(116,192,252,0.12)', borderRadius: 99, padding: '1px 7px' }}>
+                  {availableFreeChanges > 0 ? `${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''}` : 'travada'}
+                </span>
+              )}
+              <button onClick={clearZone} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,212,170,0.6)', padding: 0, display: 'flex' }}><X size={11} /></button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Dica inicial */}
+      <AnimatePresence>
+        {showTip && !myZone && (
+          <motion.div initial={{ opacity: 0, x: '-50%', y: 8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: 8 }}
+            style={{ position: 'absolute', bottom: 80, left: '50%', zIndex: 1000, width: 'calc(100% - 32px)', maxWidth: 340, pointerEvents: 'none' }}>
+            <div style={{ width: '100%', maxWidth: 340, background: 'rgba(26,26,38,0.97)', border: '1px solid #2a2a3d', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', pointerEvents: 'auto' }}>
+              <Info size={17} color="#6c63ff" style={{ flexShrink: 0 }} />
+              <div style={{ flex: 1 }}>
+                <p style={{ margin: 0, fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>Selecione sua área</p>
+                <p style={{ margin: '2px 0 0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', color: '#7a7a9a' }}>
+                  Mira <span style={{ color: '#6c63ff' }}>roxa</span> = zona pessoal · Mira <span style={{ color: '#378ADD' }}>azul</span> = criar grupo
+                </p>
+              </div>
+              <button onClick={() => setShowTip(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', padding: 0, display: 'flex' }}><X size={15} /></button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showTip && !myZone && (
+          <motion.div
+            initial={{ opacity: 0, x: '-50%', y: 8 }}
+            animate={{ opacity: 1, x: '-50%', y: 0 }}
+            exit={{ opacity: 0, x: '-50%', y: 8 }}
+            style={{ position: 'absolute', bottom: 150, left: '50%', zIndex: 1000, width: 'calc(100% - 32px)', maxWidth: 340, pointerEvents: 'none' }}
+          >
+            <div style={{ background: 'rgba(10,10,15,0.86)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 14, padding: '9px 12px', pointerEvents: 'auto' }}>
+              <p style={{ margin: 0, fontSize: 11, lineHeight: 1.35, fontFamily: 'DM Sans, sans-serif', color: '#b8b8cc' }}>
+                Gratis: a zona fica por 4h. Voce tem 2 trocas antes de encontrar alguem; se nao achar ninguem em 15min, ganha mais 1.
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Loading */}
+      {loadingZone && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(10,10,15,0.5)' }}>
+          <div style={{ background: '#1a1a26', border: '1px solid #2a2a3d', borderRadius: 14, padding: '12px 22px', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+            <span style={{ fontSize: 13, fontFamily: 'DM Sans, sans-serif', color: '#e8e8f0' }}>Salvando...</span>
+          </div>
+        </div>
+      )}
+
+      <ModeControls mode={mapMode} onChange={handleModeChange} />
+
+      <AnimatePresence>
+        {zoneResult && (
+          <ZoneResultCard
+            result={zoneResult}
+            onClose={() => setZoneResult(null)}
+            onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
+            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a area do grupo', { duration: 2000 }) }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showPremiumModal && <PremiumModal onClose={() => setShowPremiumModal(false)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {pendingGroupBounds && (
+          <CreateGroupModal
+            bounds={pendingGroupBounds}
+            onConfirm={createGroup}
+            onCancel={() => { setPendingGroupBounds(null); setMapMode('navigate') }}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

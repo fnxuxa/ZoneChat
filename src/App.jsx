@@ -1,0 +1,385 @@
+import { useState, useEffect, useRef } from 'react'
+import { supabase } from './lib/supabaseClient'
+import LoginPage from './components/LoginPage.jsx'
+import OnboardingFlow from './components/OnboardingFlow.jsx'
+import MapPage from './components/MapPage.jsx'
+import PeoplePage from './components/PeoplePage.jsx'
+import ConversationList from './components/ConversationList.jsx'
+import ChatPage from './components/ChatPage.jsx'
+import GroupChatPage from './components/GroupChatPage.jsx'
+import ProfilePage from './components/ProfilePage.jsx'
+import { LogOut } from 'lucide-react'
+import { toast } from 'sonner'
+
+const OVERLAP_THRESHOLD = 0.25
+const UNREAD_POLL_MS = 10000
+
+function isActiveRecord(record) {
+  return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
+}
+
+function IconMap({ active }) {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
+      <path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+    </svg>
+  )
+}
+function IconPeople({ active }) {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
+      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100 8 4 4 0 000-8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+    </svg>
+  )
+}
+function IconChat({ active }) {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
+      <path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+    </svg>
+  )
+}
+function IconProfile({ active }) {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 10-16 0" />
+    </svg>
+  )
+}
+
+const TABS = [
+  { id: 'map',     label: 'Mapa',      Icon: IconMap },
+  { id: 'people',  label: 'Pessoas',   Icon: IconPeople },
+  { id: 'convs',   label: 'Mensagens', Icon: IconChat },
+  { id: 'profile', label: 'Perfil',    Icon: IconProfile },
+]
+
+export default function App() {
+  const [mode, setMode] = useState('loading')
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [chatTarget, setChatTarget] = useState(null)
+  const [groupTarget, setGroupTarget] = useState(null)
+  const [tab, setTab] = useState('map')
+
+  const [myZone, setMyZone] = useState(null)
+  const [nearbyPeople, setNearbyPeople] = useState([])
+  const [loadingPeople, setLoadingPeople] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [onlineCount, setOnlineCount] = useState(0)
+
+  const profileRef = useRef(null)
+  const tabRef = useRef('map')
+  const unreadReadyRef = useRef(false)
+  const lastUnreadRef = useRef(0)
+
+  useEffect(() => { profileRef.current = profile }, [profile])
+  useEffect(() => { tabRef.current = tab }, [tab])
+
+  useEffect(() => {
+    if (!profile) return
+    const params = new URLSearchParams(window.location.search)
+    const premiumStatus = params.get('premium_status')
+    if (!premiumStatus) return
+
+    if (premiumStatus === 'success') {
+      toast.success('Pagamento recebido. Liberando Premium...')
+      setTimeout(() => loadProfile(profile.id), 2500)
+    } else if (premiumStatus === 'pending') {
+      toast.info('Pagamento pendente. O Premium libera quando o Mercado Pago aprovar.')
+    } else if (premiumStatus === 'failure') {
+      toast.error('Pagamento nao concluido.')
+    }
+
+    params.delete('premium_status')
+    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`
+    window.history.replaceState({}, '', next)
+  }, [profile?.id])
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session)
+      if (session) loadProfile(session.user.id)
+      else setMode('login')
+    })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
+      setSession(session)
+      if (session) loadProfile(session.user.id)
+      else { setProfile(null); setMode('login') }
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!profile) return
+    fetchUnread()
+    const u = setInterval(fetchUnread, UNREAD_POLL_MS)
+    return () => { clearInterval(u) }
+  }, [profile])
+
+  useEffect(() => {
+    if (!profile) return
+    const channel = supabase.channel('presence:online', {
+      config: { presence: { key: profile.id } },
+    })
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        setOnlineCount(Object.keys(channel.presenceState()).length)
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({
+            user_id: profile.id,
+            username: profile.username,
+            online_at: new Date().toISOString(),
+          })
+        }
+      })
+    return () => {
+      channel.untrack()
+      channel.unsubscribe()
+    }
+  }, [profile])
+
+  useEffect(() => {
+    if (tab === 'convs') {
+      setUnreadCount(0)
+      lastUnreadRef.current = 0
+    }
+  }, [tab])
+
+  async function fetchUnread() {
+    const prof = profileRef.current
+    if (!prof || tabRef.current === 'convs') return
+    try {
+      const { data: convs } = await supabase
+        .from('conversations').select('id')
+        .or(`user_a.eq.${prof.id},user_b.eq.${prof.id}`)
+      if (!convs?.length) {
+        setUnreadCount(0)
+        lastUnreadRef.current = 0
+        unreadReadyRef.current = true
+        return
+      }
+      const { count } = await supabase
+        .from('messages').select('id', { count: 'exact', head: true })
+        .in('conversation_id', convs.map(c => c.id))
+        .neq('sender_id', prof.id)
+        .not('read_by', 'cs', `{"${prof.id}"}`)
+      const nextCount = count || 0
+      if (unreadReadyRef.current && nextCount > lastUnreadRef.current) {
+        toast.info('Nova mensagem recebida')
+      }
+      unreadReadyRef.current = true
+      lastUnreadRef.current = nextCount
+      setUnreadCount(nextCount)
+    } catch { }
+  }
+
+  async function loadProfile(userId) {
+    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
+    if (data) { setProfile(data); setMode('app') }
+    else setMode('onboarding')
+  }
+
+  function openChat(target) { setChatTarget(target); setMode('chat') }
+  function openGroup(group) { setGroupTarget(group); setMode('group') }
+  function closeChat() { setChatTarget(null); setMode('app'); setTimeout(fetchUnread, 800) }
+  function closeGroup() { setGroupTarget(null); setMode('app') }
+
+  async function refreshPeople() {
+    if (!myZone || !profile) return
+    setLoadingPeople(true)
+    try {
+      let { data: zones, error } = await supabase
+        .from('zones')
+        .select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)')
+        .eq('is_active', true).neq('user_id', profile.id)
+      if (error && String(error.message || '').includes('expires_at')) {
+        ;({ data: zones } = await supabase
+          .from('zones')
+          .select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)')
+          .eq('is_active', true).neq('user_id', profile.id))
+      }
+      if (!zones) return
+      const matched = zones
+        .filter(z => isActiveRecord(z) && z.profiles && z.bounds)
+        .map(z => {
+          const myB = myZone, oB = z.bounds
+          const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
+          const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
+          if (latN <= latS || lngE <= lngW) return null
+          const inter = (latN - latS) * (lngE - lngW)
+          const myArea = (myB.north - myB.south) * (myB.east - myB.west)
+          const overlap = myArea > 0 ? inter / myArea : 0
+          const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
+          const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
+          const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
+          return overlap >= OVERLAP_THRESHOLD ? { ...z.profiles, overlap, scaleLabel, scaleColor: scaleColors[scaleLabel] } : null
+        })
+        .filter(Boolean).sort((a, b) => b.overlap - a.overlap)
+      setNearbyPeople(matched)
+    } finally { setLoadingPeople(false) }
+  }
+
+  // ── Telas fullscreen (sem header/nav) ─────────────────────
+  if (mode === 'loading') {
+    return (
+      <div className="min-h-screen bg-zone-bg flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+  if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
+  if (mode === 'onboarding') return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />
+  if (mode === 'chat' && chatTarget) return <ChatPage profile={profile} target={chatTarget} onBack={closeChat} />
+  if (mode === 'group' && groupTarget) return <GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />
+
+  // ── App principal: header + conteúdo + bottom nav ─────────
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#0a0a0f' }}>
+
+      {/* ── Header fixo ── */}
+      <div style={{
+        flexShrink: 0, height: 52,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '0 16px',
+        background: 'rgba(10,10,15,0.95)',
+        borderBottom: '1px solid #2a2a3d',
+        zIndex: 50,
+      }}>
+        {/* Avatar + nome */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {profile && (
+            <>
+              <div style={{
+                width: 28, height: 28, borderRadius: 8,
+                background: profile.avatar_url ? 'transparent' : profile.avatar_color,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 11, fontWeight: 700, fontFamily: 'Syne, sans-serif', color: '#fff',
+                overflow: 'hidden',
+              }}>
+                {profile.avatar_url
+                  ? <img src={profile.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : profile.username[0].toUpperCase()}
+              </div>
+              <span style={{ fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>
+                {profile.username}
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Título */}
+        <span style={{ fontSize: 15, fontFamily: 'Syne, sans-serif', fontWeight: 700, color: '#e8e8f0', letterSpacing: '-0.3px' }}>
+          ZoneChat
+        </span>
+
+        {/* Online + logout */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {tab === 'map' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', animation: 'pulse 2s infinite' }} />
+              <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#00d4aa', fontWeight: 500 }}>
+                {onlineCount} online
+              </span>
+            </div>
+          )}
+          <button
+            onClick={() => supabase.auth.signOut()}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', padding: 4, display: 'flex' }}
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* ── Conteúdo das abas ── */}
+      <div style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
+
+        {/* Mapa — sempre montado, só esconde visualmente */}
+        <div style={{
+          position: 'absolute', inset: 0,
+          visibility: tab === 'map' ? 'visible' : 'hidden',
+          pointerEvents: tab === 'map' ? 'auto' : 'none',
+        }}>
+          <MapPage
+            profile={profile}
+            myZone={myZone}
+            setMyZone={setMyZone}
+            setNearbyPeople={setNearbyPeople}
+            onOpenPeople={() => setTab('people')}
+          />
+        </div>
+
+        {/* Pessoas */}
+        {tab === 'people' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <PeoplePage
+              profile={profile} myZone={myZone}
+              nearbyPeople={nearbyPeople} loading={loadingPeople}
+              onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
+            />
+          </div>
+        )}
+
+        {/* Mensagens */}
+        {tab === 'convs' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <ConversationList profile={profile} onOpenChat={openChat} onBack={() => setTab('map')} />
+          </div>
+        )}
+
+        {/* Perfil */}
+        {tab === 'profile' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <ProfilePage profile={profile} setProfile={setProfile} onLogout={() => supabase.auth.signOut()} />
+          </div>
+        )}
+      </div>
+
+      {/* ── Bottom Nav ── */}
+      <div style={{
+        flexShrink: 0,
+        display: 'flex', alignItems: 'stretch',
+        borderTop: '1px solid #2a2a3d',
+        background: 'rgba(10,10,15,0.95)',
+      }}>
+        {TABS.map(({ id, label, Icon }) => {
+          const active = tab === id
+          const badge = id === 'people' ? nearbyPeople.length : id === 'convs' ? unreadCount : 0
+          return (
+            <button
+              key={id}
+              onClick={() => { setTab(id); if (id === 'people' && myZone) refreshPeople() }}
+              style={{
+                flex: 1, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center', gap: 4,
+                padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
+                color: active ? '#6c63ff' : '#7a7a9a',
+                transition: 'color 0.15s',
+              }}
+            >
+              <div style={{ position: 'relative' }}>
+                <Icon active={active} />
+                {badge > 0 && (
+                  <div style={{
+                    position: 'absolute', top: -6, right: -8,
+                    minWidth: 16, height: 16, background: '#ff6b6b',
+                    borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    padding: '0 4px',
+                  }}>
+                    <span style={{ fontSize: 9, color: '#fff', fontFamily: 'DM Mono, monospace', fontWeight: 700, lineHeight: 1 }}>
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500 }}>{label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,355 @@
+import { createClient } from '@supabase/supabase-js'
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  realtime: { params: { eventsPerSecond: 10 } },
+})
+
+/*
+  ============================================================
+  SUPABASE — SQL GRUPOS (rode no SQL Editor)
+  Rode isso ALÉM do SQL anterior já existente
+  ============================================================
+
+  -- ── Tabela de grupos de região ──────────────────────────
+
+  create table region_groups (
+    id uuid default uuid_generate_v4() primary key,
+    name text not null,
+    creator_id uuid references profiles(id) on delete cascade,
+    bounds jsonb not null,
+    -- { north, south, east, west }
+    scale text not null default 'unknown',
+    -- 'neighborhood' | 'city' | 'state' | 'country' | 'continent' | 'world'
+    topic text not null default 'geral',
+    member_count int default 1,
+    max_members int default 100,
+    is_active boolean default true,
+    expires_at timestamptz,
+    last_activity_at timestamptz default now(),
+    created_at timestamptz default now()
+  );
+
+  -- ── Membros dos grupos ────────────────────────────────────
+
+  create table region_group_members (
+    id uuid default uuid_generate_v4() primary key,
+    group_id uuid references region_groups(id) on delete cascade,
+    user_id uuid references profiles(id) on delete cascade,
+    joined_at timestamptz default now(),
+    unique(group_id, user_id)
+  );
+
+  -- ── Mensagens de grupo ────────────────────────────────────
+
+  create table group_messages (
+    id uuid default uuid_generate_v4() primary key,
+    group_id uuid references region_groups(id) on delete cascade,
+    sender_id uuid references profiles(id) on delete cascade,
+    content text not null default '',
+    type text not null default 'text'
+      check (type in ('text', 'image', 'audio', 'video')),
+    media_url text,
+    created_at timestamptz default now()
+  );
+
+  create table group_invites (
+    id uuid default uuid_generate_v4() primary key,
+    group_id uuid references region_groups(id) on delete cascade,
+    inviter_id uuid references profiles(id) on delete cascade,
+    invitee_id uuid references profiles(id) on delete cascade,
+    status text not null default 'pending'
+      check (status in ('pending', 'accepted', 'declined')),
+    created_at timestamptz default now(),
+    updated_at timestamptz default now(),
+    unique(group_id, invitee_id)
+  );
+
+  create table blocks (
+    id uuid default uuid_generate_v4() primary key,
+    blocker_id uuid references profiles(id) on delete cascade,
+    blocked_id uuid references profiles(id) on delete cascade,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now(),
+    unique(blocker_id, blocked_id)
+  );
+
+  create table reports (
+    id uuid default uuid_generate_v4() primary key,
+    reporter_id uuid references profiles(id) on delete cascade,
+    reported_user_id uuid references profiles(id) on delete set null,
+    conversation_id uuid references conversations(id) on delete set null,
+    group_id uuid references region_groups(id) on delete set null,
+    message_id uuid,
+    reason text not null default 'other',
+    status text not null default 'open',
+    created_at timestamptz default now()
+  );
+
+  create table premium_orders (
+    id uuid primary key,
+    user_id uuid references profiles(id) on delete cascade,
+    provider text not null default 'mercadopago',
+    product_id text not null,
+    hours int not null default 6,
+    amount numeric(10,2) not null,
+    currency text not null default 'BRL',
+    status text not null default 'created',
+    external_reference text unique,
+    preference_id text,
+    provider_payment_id text,
+    raw jsonb,
+    granted_at timestamptz,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now()
+  );
+
+  -- ── Índices ───────────────────────────────────────────────
+
+  create index group_messages_group_idx on group_messages(group_id, created_at desc);
+  create index group_messages_created_idx on group_messages(created_at);
+  create index region_groups_active_idx on region_groups(is_active) where is_active = true;
+  create index group_invites_invitee_idx on group_invites(invitee_id, status);
+  create index blocks_blocker_idx on blocks(blocker_id);
+  create index reports_status_idx on reports(status, created_at desc);
+  create index premium_orders_user_idx on premium_orders(user_id, created_at desc);
+  create index premium_orders_payment_idx on premium_orders(provider_payment_id);
+
+  -- ── RLS ──────────────────────────────────────────────────
+
+  alter table region_groups enable row level security;
+  alter table region_group_members enable row level security;
+  alter table group_messages enable row level security;
+  alter table group_invites enable row level security;
+  alter table blocks enable row level security;
+  alter table reports enable row level security;
+  alter table premium_orders enable row level security;
+
+  -- Grupos: leitura pública, escrita autenticada
+  create policy "groups_read" on region_groups for select using (is_active = true and (expires_at is null or expires_at > now()));
+  create policy "groups_insert" on region_groups for insert with check (auth.uid() is not null);
+  create policy "groups_update_creator" on region_groups for update using (auth.uid() = creator_id);
+
+  -- Membros
+  create policy "members_read" on region_group_members for select using (true);
+  create policy "members_write" on region_group_members for all using (auth.uid() = user_id);
+
+  -- Mensagens de grupo: só membros
+  create policy "group_messages_read" on group_messages for select
+    using (
+      exists (
+        select 1 from region_group_members m
+        where m.group_id = group_messages.group_id
+        and m.user_id = auth.uid()
+      )
+    );
+
+  create policy "group_messages_insert" on group_messages for insert
+    with check (
+      auth.uid() = sender_id
+      and exists (
+        select 1 from region_group_members m
+        where m.group_id = group_messages.group_id
+        and m.user_id = auth.uid()
+      )
+    );
+
+  create policy "group_invites_read" on group_invites for select
+    using (auth.uid() = inviter_id or auth.uid() = invitee_id);
+  create policy "group_invites_insert" on group_invites for insert
+    with check (
+      auth.uid() = inviter_id
+      and exists (
+        select 1 from region_groups g
+        where g.id = group_invites.group_id
+        and g.creator_id = auth.uid()
+      )
+    );
+  create policy "group_invites_update_invitee" on group_invites for update
+    using (auth.uid() = invitee_id);
+
+  create policy "blocks_own" on blocks for all
+    using (auth.uid() = blocker_id)
+    with check (auth.uid() = blocker_id);
+
+  create policy "reports_insert" on reports for insert
+    with check (auth.uid() = reporter_id);
+  create policy "reports_read_own" on reports for select
+    using (auth.uid() = reporter_id);
+
+  create policy "premium_orders_read_own" on premium_orders for select
+    using (auth.uid() = user_id);
+
+  -- ── Realtime ─────────────────────────────────────────────
+
+  alter publication supabase_realtime add table group_messages;
+  alter publication supabase_realtime add table region_group_members;
+
+  -- ── Cron: apagar mensagens de grupo com mais de 48h ───────
+
+  select cron.schedule(
+    'delete-old-group-messages',
+    '0 * * * *',
+    $$ delete from group_messages where created_at < now() - interval '48 hours' $$
+  );
+
+  -- ── Função para atualizar member_count automaticamente ────
+
+  create or replace function update_group_member_count()
+  returns trigger as $$
+  begin
+    update region_groups
+    set member_count = (
+      select count(*) from region_group_members where group_id = coalesce(new.group_id, old.group_id)
+    )
+    where id = coalesce(new.group_id, old.group_id);
+    return coalesce(new, old);
+  end;
+  $$ language plpgsql;
+
+  create trigger trg_group_member_count
+  after insert or delete on region_group_members
+  for each row execute function update_group_member_count();
+
+  ============================================================
+
+  ============================================================
+  SQL ORIGINAL — rode isso primeiro se ainda não rodou
+  ============================================================
+
+  create extension if not exists "uuid-ossp";
+  create extension if not exists pg_cron;
+
+  create table profiles (
+    id uuid references auth.users on delete cascade primary key,
+    username text unique not null,
+    gender text check (gender in ('male', 'female', 'other')),
+    age_confirmed boolean default false,
+    is_guest boolean default false,
+    avatar_color text default '#6c63ff',
+    avatar_url text,
+    is_premium boolean default false,
+    plan text default 'free',
+    premium_until timestamptz,
+    created_at timestamptz default now()
+  );
+
+  create table zones (
+    id uuid default uuid_generate_v4() primary key,
+    user_id uuid references profiles(id) on delete cascade unique,
+    bounds jsonb not null,
+    center_lat float,
+    center_lng float,
+    is_active boolean default true,
+    expires_at timestamptz,
+    locked_at timestamptz,
+    free_changes_left int default 2,
+    has_matches boolean default false,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now()
+  );
+
+  create table conversations (
+    id uuid default uuid_generate_v4() primary key,
+    user_a uuid references profiles(id) on delete cascade,
+    user_b uuid references profiles(id) on delete cascade,
+    created_at timestamptz default now(),
+    unique(user_a, user_b)
+  );
+
+  create table messages (
+    id uuid default uuid_generate_v4() primary key,
+    conversation_id uuid references conversations(id) on delete cascade,
+    sender_id uuid references profiles(id) on delete cascade,
+    content text not null default '',
+    type text not null default 'text'
+      check (type in ('text', 'image', 'audio', 'video')),
+    media_url text,
+    read_by uuid[] default '{}',
+    created_at timestamptz default now()
+  );
+
+  create index messages_conversation_idx on messages(conversation_id, created_at desc);
+  create index messages_created_idx on messages(created_at);
+  create index zones_active_idx on zones(is_active) where is_active = true;
+
+  alter table profiles enable row level security;
+  alter table zones enable row level security;
+  alter table conversations enable row level security;
+  alter table messages enable row level security;
+
+  create policy "profiles_read_all" on profiles for select using (true);
+  create policy "profiles_own_write" on profiles for all using (auth.uid() = id);
+  create policy "zones_read_active" on zones for select using (is_active = true and (expires_at is null or expires_at > now()));
+  create policy "zones_own_write" on zones for all using (auth.uid() = user_id);
+  create policy "conversations_participant" on conversations for all
+    using (auth.uid() = user_a or auth.uid() = user_b);
+  create policy "messages_participant" on messages for all
+    using (
+      exists (
+        select 1 from conversations c
+        where c.id = messages.conversation_id
+          and (c.user_a = auth.uid() or c.user_b = auth.uid())
+      )
+    );
+
+  alter publication supabase_realtime add table messages;
+  alter publication supabase_realtime add table zones;
+
+  select cron.schedule(
+    'delete-old-messages',
+    '0 * * * *',
+    $$ delete from messages where created_at < now() - interval '48 hours' $$
+  );
+
+  select cron.schedule(
+    'expire-old-zones',
+    '0,10,20,30,40,50 * * * *',
+    $$ update zones set is_active = false where is_active = true and expires_at is not null and expires_at < now() $$
+  );
+
+  select cron.schedule(
+    'expire-old-region-groups',
+    '0,10,20,30,40,50 * * * *',
+    $$ update region_groups set is_active = false where is_active = true and expires_at is not null and expires_at < now() $$
+  );
+
+  -- Storage bucket media (criar manualmente ou via SQL)
+  insert into storage.buckets (id, name, public) values ('media', 'media', false)
+  on conflict do nothing;
+
+  create policy "media_chat_read" on storage.objects
+    for select using (
+      bucket_id = 'media'
+      and (
+        (storage.foldername(name))[1] = 'avatars'
+        or exists (
+          select 1 from conversations c
+          where (storage.foldername(name))[1] = 'chats'
+          and c.id::text = (storage.foldername(name))[2]
+          and (c.user_a = auth.uid() or c.user_b = auth.uid())
+        )
+        or exists (
+          select 1 from region_group_members m
+          where (storage.foldername(name))[1] = 'groups'
+          and m.group_id::text = (storage.foldername(name))[2]
+          and m.user_id = auth.uid()
+        )
+        or exists (
+          select 1 from conversations c
+          where c.id::text = (storage.foldername(name))[2]
+          and (c.user_a = auth.uid() or c.user_b = auth.uid())
+        )
+      )
+    );
+
+  create policy "media_insert_auth" on storage.objects
+    for insert with check (bucket_id = 'media' and auth.uid() is not null);
+
+  create policy "media_delete_own" on storage.objects
+    for delete using (bucket_id = 'media' and owner::uuid = auth.uid());
+
+  ============================================================
+*/

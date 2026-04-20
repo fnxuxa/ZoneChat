@@ -1,0 +1,618 @@
+import { useState, useEffect, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { toast } from 'sonner'
+
+const MAX_FILE_MB = 50
+const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
+const SIGNED_URL_TTL = 3600 // 1 hora em segundos
+
+// Cache de signed URLs para não regenerar toda hora
+const signedUrlCache = new Map() // path → { url, expiresAt }
+
+async function getSignedUrl(path) {
+  if (!path) return null
+
+  // Extrai o path relativo da URL completa se vier como URL pública antiga
+  let storagePath = path
+  if (path.includes('/storage/v1/object/')) {
+    const match = path.match(/\/object\/(?:public|sign)\/media\/(.+?)(?:\?|$)/)
+    if (match) storagePath = match[1]
+  }
+
+  const cached = signedUrlCache.get(storagePath)
+  const now = Date.now()
+  if (cached && cached.expiresAt > now + 60000) return cached.url // ainda válida por > 1min
+
+  try {
+    const { data, error } = await supabase.storage
+      .from('media')
+      .createSignedUrl(storagePath, SIGNED_URL_TTL)
+    if (error || !data?.signedUrl) return null
+    signedUrlCache.set(storagePath, { url: data.signedUrl, expiresAt: now + SIGNED_URL_TTL * 1000 })
+    return data.signedUrl
+  } catch {
+    return null
+  }
+}
+
+// ─── Audio player ─────────────────────────────────────────────────────────────
+function AudioPlayer({ url }) {
+  const [playing, setPlaying] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const audioRef = useRef(null)
+
+  function toggle() {
+    if (!audioRef.current) return
+    if (playing) audioRef.current.pause()
+    else audioRef.current.play()
+    setPlaying(!playing)
+  }
+
+  return (
+    <div className="flex items-center gap-2 min-w-[160px]">
+      <audio
+        ref={audioRef}
+        src={url}
+        onTimeUpdate={() => {
+          const a = audioRef.current
+          if (a && a.duration) setProgress((a.currentTime / a.duration) * 100)
+        }}
+        onEnded={() => { setPlaying(false); setProgress(0) }}
+      />
+      <button onClick={toggle} className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0">
+        {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+      </button>
+      <div className="flex-1 h-1 bg-white/20 rounded-full overflow-hidden">
+        <div className="h-full bg-white/80 rounded-full transition-all" style={{ width: `${Math.round(progress)}%` }} />
+      </div>
+    </div>
+  )
+}
+
+// ─── Mídia com signed URL ─────────────────────────────────────────────────────
+function MediaContent({ msg }) {
+  const [signedUrl, setSignedUrl] = useState(null)
+  const [loadingUrl, setLoadingUrl] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoadingUrl(true)
+      const url = await getSignedUrl(msg.media_url)
+      if (!cancelled) { setSignedUrl(url); setLoadingUrl(false) }
+    }
+    if (msg.media_url) load()
+    return () => { cancelled = true }
+  }, [msg.media_url])
+
+  if (loadingUrl) {
+    return (
+      <div className="flex items-center justify-center p-4">
+        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (!signedUrl) {
+    return <p className="px-4 py-2 text-xs text-white/50">Mídia indisponível</p>
+  }
+
+  if (msg.type === 'image') {
+    return (
+      <img
+        src={signedUrl}
+        alt="imagem"
+        className="max-w-full max-h-64 object-cover cursor-pointer block"
+        onClick={() => window.open(signedUrl, '_blank')}
+      />
+    )
+  }
+
+  if (msg.type === 'video') {
+    return <video src={signedUrl} controls className="max-w-full max-h-64 block" />
+  }
+
+  if (msg.type === 'audio') {
+    return (
+      <div className="px-4 py-2.5">
+        <AudioPlayer url={signedUrl} />
+      </div>
+    )
+  }
+
+  return null
+}
+
+// ─── Bubble de mensagem ───────────────────────────────────────────────────────
+function MsgBubble({ msg, isMe }) {
+  const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const isMedia = msg.type === 'image' || msg.type === 'video' || msg.type === 'audio'
+  const bubbleColor = isMe
+    ? 'bg-zone-accent text-white rounded-br-md'
+    : 'bg-zone-card border border-zone-border text-zone-text rounded-bl-md'
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      className={`flex ${isMe ? 'justify-end' : 'justify-start'} mb-2`}
+    >
+      <div className={`max-w-[78%] rounded-2xl overflow-hidden ${bubbleColor}`}>
+        {isMedia ? (
+          <MediaContent msg={msg} />
+        ) : (
+          <div className="px-4 py-2.5">
+            <p className="text-sm font-body leading-relaxed break-words">{msg.content}</p>
+          </div>
+        )}
+        <div className={`px-3 pb-2 text-[10px] text-right ${isMe ? 'text-white/60' : 'text-zone-muted'}`}>
+          {time}{msg._optimistic ? ' ·' : ''}
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+// ─── Gravador de áudio ────────────────────────────────────────────────────────
+function AudioRecorder({ onRecorded, onCancel }) {
+  const [seconds, setSeconds] = useState(0)
+  const mediaRef = useRef(null)
+  const chunksRef = useRef([])
+  const timerRef = useRef(null)
+
+  useEffect(() => {
+    start()
+    return () => { clearInterval(timerRef.current) }
+  }, [])
+
+  async function start() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mr = new MediaRecorder(stream)
+      mediaRef.current = mr
+      chunksRef.current = []
+      mr.ondataavailable = e => chunksRef.current.push(e.data)
+      mr.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        stream.getTracks().forEach(t => t.stop())
+        onRecorded(blob)
+      }
+      mr.start()
+      timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000)
+    } catch {
+      toast.error('Permissão de microfone negada')
+      onCancel()
+    }
+  }
+
+  function finish() {
+    clearInterval(timerRef.current)
+    if (mediaRef.current?.state === 'recording') mediaRef.current.stop()
+  }
+
+  function cancel() {
+    clearInterval(timerRef.current)
+    if (mediaRef.current?.state === 'recording') {
+      mediaRef.current.ondataavailable = null
+      mediaRef.current.onstop = null
+      mediaRef.current.stop()
+    }
+    onCancel()
+  }
+
+  const fmt = s => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`
+
+  return (
+    <div className="flex items-center gap-3 flex-1 bg-zone-coral/10 border border-zone-coral/30 rounded-xl px-3 py-2">
+      <div className="w-2 h-2 bg-zone-coral rounded-full animate-pulse flex-shrink-0" />
+      <span className="text-zone-coral text-sm font-mono font-medium flex-1">{fmt(seconds)}</span>
+      <button onClick={cancel} className="p-1 text-zone-muted hover:text-zone-text">
+        <X className="w-4 h-4" />
+      </button>
+      <button onClick={finish} className="bg-zone-coral text-white rounded-lg px-3 py-1.5 text-xs font-body font-medium">
+        Enviar
+      </button>
+    </div>
+  )
+}
+
+// ─── Chat principal ───────────────────────────────────────────────────────────
+export default function ChatPage({ profile, target, onBack }) {
+  const [messages, setMessages] = useState([])
+  const [text, setText] = useState('')
+  const [conversationId, setConversationId] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [showActions, setShowActions] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const bottomRef = useRef(null)
+  const inputRef = useRef(null)
+  const fileRef = useRef(null)
+  const channelRef = useRef(null)
+
+  useEffect(() => {
+    initConversation()
+    return () => { channelRef.current?.unsubscribe() }
+  }, [target.id])
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  async function initConversation() {
+    setLoading(true)
+    try {
+      const userA = profile.id < target.id ? profile.id : target.id
+      const userB = profile.id < target.id ? target.id : profile.id
+
+      let { data: conv } = await supabase
+        .from('conversations')
+        .select('id')
+        .eq('user_a', userA)
+        .eq('user_b', userB)
+        .maybeSingle()
+
+      if (!conv) {
+        const { data: newConv, error } = await supabase
+          .from('conversations')
+          .insert({ user_a: userA, user_b: userB })
+          .select('id')
+          .maybeSingle()
+
+        if (error && error.code !== '23505') throw error
+
+        if (!newConv) {
+          const { data: existing } = await supabase
+            .from('conversations')
+            .select('id')
+            .eq('user_a', userA)
+            .eq('user_b', userB)
+            .maybeSingle()
+          conv = existing
+        } else {
+          conv = newConv
+        }
+      }
+
+      if (!conv) throw new Error('Não foi possível criar a conversa')
+
+      setConversationId(conv.id)
+      await loadBlockState()
+      await loadMessages(conv.id)
+      await markAllRead(conv.id)
+      subscribeRealtime(conv.id)
+    } catch (err) {
+      console.error('initConversation error:', err)
+      toast.error('Erro ao abrir conversa')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadBlockState() {
+    try {
+      const { data } = await supabase
+        .from('blocks')
+        .select('id')
+        .eq('blocker_id', profile.id)
+        .eq('blocked_id', target.id)
+        .maybeSingle()
+      setBlocked(Boolean(data))
+    } catch {
+      setBlocked(false)
+    }
+  }
+
+  async function blockUser() {
+    try {
+      const { error } = await supabase.from('blocks').upsert({
+        blocker_id: profile.id,
+        blocked_id: target.id,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'blocker_id,blocked_id' })
+      if (error) throw error
+      setBlocked(true)
+      setShowActions(false)
+      toast.success(`${target.username} bloqueado`)
+    } catch (err) {
+      console.error('blockUser:', err)
+      toast.error('Nao foi possivel bloquear. Rode o SQL de moderacao.')
+    }
+  }
+
+  async function reportConversation() {
+    try {
+      const { error } = await supabase.from('reports').insert({
+        reporter_id: profile.id,
+        reported_user_id: target.id,
+        conversation_id: conversationId,
+        reason: 'chat',
+        status: 'open',
+      })
+      if (error) throw error
+      setShowActions(false)
+      toast.success('Denuncia enviada')
+    } catch (err) {
+      console.error('reportConversation:', err)
+      toast.error('Nao foi possivel denunciar. Rode o SQL de moderacao.')
+    }
+  }
+
+  async function loadMessages(convId) {
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', convId)
+      .order('created_at', { ascending: true })
+      .limit(100)
+    if (data) setMessages(data)
+  }
+
+  async function markAllRead(convId) {
+    const { data: unread } = await supabase
+      .from('messages')
+      .select('id, read_by')
+      .eq('conversation_id', convId)
+      .neq('sender_id', profile.id)
+    if (!unread?.length) return
+    await Promise.all(
+      unread
+        .filter(m => !m.read_by?.includes(profile.id))
+        .map(m => supabase.from('messages')
+          .update({ read_by: [...(m.read_by || []), profile.id] })
+          .eq('id', m.id))
+    )
+  }
+
+  function subscribeRealtime(convId) {
+    channelRef.current = supabase
+      .channel(`chat:${convId}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'messages',
+        filter: `conversation_id=eq.${convId}`,
+      }, async (payload) => {
+        const newMsg = payload.new
+        setMessages(prev => {
+          const filtered = prev.filter(m =>
+            !(m._optimistic && m.content === newMsg.content && m.sender_id === newMsg.sender_id)
+          )
+          if (filtered.find(m => m.id === newMsg.id)) return filtered
+          return [...filtered, newMsg]
+        })
+        if (newMsg.sender_id !== profile.id) {
+          await supabase.from('messages')
+            .update({ read_by: [profile.id] })
+            .eq('id', newMsg.id)
+        }
+      })
+      .subscribe()
+  }
+
+  async function sendText(e) {
+    e.preventDefault()
+    const content = text.trim()
+    if (blocked) { toast.info('Usuario bloqueado'); return }
+    if (!content || !conversationId) return
+    setText('')
+    const opt = {
+      id: `opt-${Date.now()}`, _optimistic: true,
+      conversation_id: conversationId, sender_id: profile.id,
+      content, type: 'text', created_at: new Date().toISOString(),
+    }
+    setMessages(prev => [...prev, opt])
+    const { error } = await supabase.from('messages').insert({
+      conversation_id: conversationId, sender_id: profile.id, content, type: 'text',
+    })
+    if (error) {
+      setMessages(prev => prev.filter(m => m.id !== opt.id))
+      toast.error('Erro ao enviar')
+    }
+    inputRef.current?.focus()
+  }
+
+  async function sendMedia(file) {
+    if (!conversationId) return
+    if (blocked) { toast.info('Usuario bloqueado'); return }
+    if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
+    const isImage = ACCEPTED_IMAGE.includes(file.type)
+    const isVideo = ACCEPTED_VIDEO.includes(file.type)
+    const isAudio = file.type.startsWith('audio/')
+    if (!isImage && !isVideo && !isAudio) { toast.error('Tipo não suportado'); return }
+
+    setUploading(true)
+    try {
+      const ext = file.name?.split('.').pop() || 'webm'
+      // Salva o PATH relativo — não a URL pública
+      const storagePath = `chats/${conversationId}/${Date.now()}.${ext}`
+
+      const { error: upErr } = await supabase.storage
+        .from('media')
+        .upload(storagePath, file, { contentType: file.type })
+      if (upErr) throw upErr
+
+      const type = isImage ? 'image' : isVideo ? 'video' : 'audio'
+
+      // Salva o path no banco, não a URL — signed URL é gerada na leitura
+      await supabase.from('messages').insert({
+        conversation_id: conversationId,
+        sender_id: profile.id,
+        content: '',
+        type,
+        media_url: storagePath, // path relativo, ex: "chats/uuid/123.jpg"
+      })
+    } catch (err) {
+      console.error('sendMedia error:', err)
+      toast.error('Erro ao enviar arquivo: ' + (err.message || ''))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files?.[0]
+    if (file) sendMedia(file)
+    e.target.value = ''
+  }
+
+  async function handleAudioRecorded(blob) {
+    setRecording(false)
+    await sendMedia(new File([blob], `audio_${Date.now()}.webm`, { type: 'audio/webm' }))
+  }
+
+  const initials = target.username?.slice(0, 2).toUpperCase() || '??'
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-zone-bg relative">
+      {/* Header */}
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
+        <button onClick={onBack} className="p-1.5 text-zone-muted hover:text-zone-text transition-colors">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="relative flex-shrink-0">
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-display font-bold text-white"
+            style={{ background: target.avatar_color || '#6c63ff' }}
+          >
+            {initials}
+          </div>
+          <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-zone-teal rounded-full border-2 border-zone-bg online-dot" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-zone-text text-sm font-body font-medium truncate">{target.username}</p>
+          <p className="text-zone-muted text-[10px] font-body flex items-center gap-1">
+            <MapPin className="w-3 h-3" /> Área em comum · msgs por 48h
+          </p>
+        </div>
+        <button onClick={() => setShowActions(v => !v)} className="p-2 text-zone-muted hover:text-zone-text">
+          <MoreVertical className="w-4 h-4" />
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {showActions && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="absolute right-3 top-14 z-50 w-56 bg-zone-card border border-zone-border rounded-2xl p-2 shadow-2xl"
+          >
+            <button
+              onClick={blockUser}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
+            >
+              <Ban className="w-4 h-4 text-zone-coral" />
+              Bloquear usuario
+            </button>
+            <button
+              onClick={reportConversation}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
+            >
+              <Flag className="w-4 h-4 text-zone-amber" />
+              Denunciar conversa
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mensagens */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+        {loading ? (
+          <div className="flex items-center justify-center h-full">
+            <div className="w-6 h-6 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center text-xl font-display font-bold text-white"
+              style={{ background: target.avatar_color || '#6c63ff' }}
+            >
+              {initials}
+            </div>
+            <p className="text-zone-text text-sm font-body font-medium">{target.username}</p>
+            <p className="text-zone-muted text-xs font-body">Mande uma mensagem, foto ou áudio!</p>
+          </div>
+        ) : (
+          <>
+            {messages.map(msg => (
+              <MsgBubble key={msg.id} msg={msg} isMe={msg.sender_id === profile.id} />
+            ))}
+            <div ref={bottomRef} />
+          </>
+        )}
+      </div>
+
+      {/* Upload progress */}
+      <AnimatePresence>
+        {uploading && (
+          <motion.div
+            initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }}
+            className="px-4 py-2 bg-zone-surface border-t border-zone-border flex items-center gap-2 flex-shrink-0"
+          >
+            <div className="w-4 h-4 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+            <p className="text-zone-muted text-xs font-body">Enviando arquivo...</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Input */}
+      <div className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0">
+        {blocked ? (
+          <div className="w-full rounded-xl bg-zone-coral/10 border border-zone-coral/20 px-3 py-2 text-zone-coral text-xs font-body text-center">
+            Usuario bloqueado. Voce nao pode enviar novas mensagens.
+          </div>
+        ) : recording ? (
+          <AudioRecorder onRecorded={handleAudioRecorded} onCancel={() => setRecording(false)} />
+        ) : (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,video/mp4,video/webm,video/quicktime"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="p-2 text-zone-muted hover:text-zone-accent transition-colors flex-shrink-0"
+              title="Foto ou vídeo"
+            >
+              <Image className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => setRecording(true)}
+              disabled={uploading}
+              className="p-2 text-zone-muted hover:text-zone-accent transition-colors flex-shrink-0"
+              title="Gravar áudio"
+            >
+              <Mic className="w-5 h-5" />
+            </button>
+            <form onSubmit={sendText} className="flex items-center gap-2 flex-1">
+              <input
+                ref={inputRef}
+                type="text"
+                value={text}
+                onChange={e => setText(e.target.value)}
+                placeholder="Mensagem..."
+                maxLength={500}
+                className="input-field flex-1"
+                autoComplete="off"
+              />
+              <button
+                type="submit"
+                disabled={!text.trim() || uploading}
+                className="w-10 h-10 bg-zone-accent hover:bg-zone-accent/80 disabled:opacity-30 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 flex-shrink-0"
+              >
+                <Send className="w-4 h-4 text-white" />
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

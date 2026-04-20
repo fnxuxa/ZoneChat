@@ -1,0 +1,461 @@
+import { useState, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { toast } from 'sonner'
+
+function isActiveRecord(record) {
+  return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
+}
+
+const TOPIC_LABELS = {
+  geral: 'Geral',
+  eventos: 'Eventos',
+  amizade: 'Amizade',
+  ajuda: 'Ajuda',
+  compra_venda: 'Compra/venda',
+  adulto: '+18',
+}
+
+const SCALE_COLORS = {
+  Bairro: '#00d4aa',
+  Cidade: '#6c63ff',
+  Estado: '#ffa94d',
+  Pais: '#ff6b6b',
+  Continente: '#f06595',
+  Mundo: '#888780',
+}
+
+function OverlapBar({ pct, scaleLabel, scaleColor }) {
+  const color = scaleColor || (pct >= 0.8 ? '#00d4aa' : pct >= 0.5 ? '#6c63ff' : '#ffa94d')
+  return (
+    <div className="mt-1.5">
+      <div className="flex items-center justify-between mb-1">
+        <div className="flex items-center gap-1.5">
+          <span className="text-zone-muted text-[10px] font-body">area em comum</span>
+          {scaleLabel && (
+            <span
+              style={{
+                fontSize: 9,
+                fontFamily: 'DM Sans, sans-serif',
+                fontWeight: 500,
+                background: (scaleColor || '#6c63ff') + '25',
+                color: scaleColor || '#6c63ff',
+                borderRadius: 99,
+                padding: '1px 5px',
+              }}
+            >
+              {scaleLabel}
+            </span>
+          )}
+        </div>
+        <span className="font-mono text-[10px] font-medium" style={{ color }}>
+          {Math.round(pct * 100)}%
+        </span>
+      </div>
+      <div className="h-1 bg-zone-surface rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{ width: `${Math.round(pct * 100)}%`, background: color }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function PersonCard({ person, onChat, onInvite }) {
+  const initials = person.username?.slice(0, 2).toUpperCase() || '??'
+  const genderLabel = person.gender === 'male' ? 'H' : person.gender === 'female' ? 'M' : '-'
+  const scaleColor = SCALE_COLORS[person.scaleLabel] || person.scaleColor || '#7a7a9a'
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex items-center gap-3 p-3 rounded-xl bg-zone-surface border border-zone-border hover:border-zone-ghost transition-all duration-200"
+    >
+      <div className="relative flex-shrink-0">
+        <div
+          className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
+          style={{ background: person.avatar_color || '#6c63ff' }}
+        >
+          {initials}
+        </div>
+        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-zone-teal rounded-full border-2 border-zone-card online-dot" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
+          <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
+        </div>
+        <OverlapBar pct={person.overlap} scaleLabel={person.scaleLabel} scaleColor={scaleColor} />
+      </div>
+      <div className="flex items-center gap-1.5 flex-shrink-0">
+        <button
+          onClick={() => onInvite(person)}
+          className="w-9 h-9 bg-zone-surface hover:bg-zone-card border border-zone-border rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95"
+          title="Convidar para grupo"
+        >
+          <Send className="w-4 h-4 text-zone-muted" />
+        </button>
+        <button
+          onClick={() => onChat(person)}
+          className="w-9 h-9 bg-zone-accent/10 hover:bg-zone-accent/20 border border-zone-accent/30 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95"
+          title="Abrir chat"
+        >
+          <MessageCircle className="w-4 h-4 text-zone-accent" />
+        </button>
+      </div>
+    </motion.div>
+  )
+}
+
+function GroupCard({ group, onOpenGroup }) {
+  const normalizedScale = group.scale ? group.scale.charAt(0).toUpperCase() + group.scale.slice(1) : 'Mundo'
+  const scaleColor = SCALE_COLORS[normalizedScale] || '#7a7a9a'
+  const pct = Math.round((group.member_count / group.max_members) * 100)
+  const isFull = group.member_count >= group.max_members
+
+  return (
+    <motion.button
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      onClick={() => onOpenGroup(group)}
+      className="w-full flex items-center gap-3 p-3 rounded-xl bg-zone-surface border border-zone-border hover:border-zone-ghost transition-all duration-200 text-left"
+    >
+      <div
+        className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+        style={{ background: scaleColor + '20', border: `1px solid ${scaleColor}40` }}
+      >
+        <Users className="w-5 h-5" style={{ color: scaleColor }} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 mb-1">
+          <span className="text-zone-text text-sm font-body font-medium truncate">{group.name}</span>
+          <span
+            style={{
+              fontSize: 9,
+              fontFamily: 'DM Sans, sans-serif',
+              fontWeight: 500,
+              background: scaleColor + '25',
+              color: scaleColor,
+              borderRadius: 99,
+              padding: '1px 5px',
+              flexShrink: 0,
+            }}
+          >
+            {group.scale}
+          </span>
+          <span className="text-[9px] font-body font-semibold text-[#74c0fc] bg-[#378ADD]/10 border border-[#378ADD]/20 rounded-full px-1.5 py-0.5 flex-shrink-0">
+            {TOPIC_LABELS[group.topic] || TOPIC_LABELS.geral}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex-1 h-1 bg-zone-card rounded-full overflow-hidden">
+            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: isFull ? '#ff6b6b' : scaleColor }} />
+          </div>
+          <span className="text-zone-muted text-[10px] font-mono flex-shrink-0">
+            {group.member_count}/{group.max_members}
+          </span>
+        </div>
+      </div>
+      <ChevronRight className="w-4 h-4 text-zone-muted flex-shrink-0" />
+    </motion.button>
+  )
+}
+
+export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup }) {
+  const [tab, setTab] = useState('people')
+  const [groups, setGroups] = useState([])
+  const [loadingGroups, setLoadingGroups] = useState(false)
+  const [inviteTarget, setInviteTarget] = useState(null)
+  const [myGroups, setMyGroups] = useState([])
+  const [loadingInvites, setLoadingInvites] = useState(false)
+  const [pendingInvites, setPendingInvites] = useState([])
+
+  useEffect(() => {
+    if (tab === 'groups' && myZone) {
+      fetchGroups()
+      fetchInvites()
+    }
+  }, [tab, myZone])
+
+  async function fetchGroups() {
+    if (!myZone) return
+    setLoadingGroups(true)
+    try {
+      const { data } = await supabase
+        .from('region_groups')
+        .select('*')
+        .eq('is_active', true)
+        .order('member_count', { ascending: false })
+
+      const filtered = (data || []).filter(g => {
+        if (!isActiveRecord(g) || !g.bounds) return false
+        const latN = Math.min(myZone.north, g.bounds.north)
+        const latS = Math.max(myZone.south, g.bounds.south)
+        const lngE = Math.min(myZone.east, g.bounds.east)
+        const lngW = Math.max(myZone.west, g.bounds.west)
+        return latN > latS && lngE > lngW
+      })
+      setGroups(filtered)
+    } catch (err) {
+      console.error('fetchGroups:', err)
+    } finally {
+      setLoadingGroups(false)
+    }
+  }
+
+  async function fetchInvites() {
+    try {
+      const { data } = await supabase
+        .from('group_invites')
+        .select('id, group_id, inviter_id, status, region_groups(*)')
+        .eq('invitee_id', profile.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+      setPendingInvites((data || []).filter(invite => invite.region_groups && isActiveRecord(invite.region_groups)))
+    } catch {
+      setPendingInvites([])
+    }
+  }
+
+  async function openInvite(person) {
+    setInviteTarget(person)
+    setLoadingInvites(true)
+    try {
+      const { data } = await supabase
+        .from('region_groups')
+        .select('id, name, topic, member_count, max_members, expires_at, is_active')
+        .eq('creator_id', profile.id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+      setMyGroups((data || []).filter(isActiveRecord))
+    } catch (err) {
+      console.error('openInvite:', err)
+      setMyGroups([])
+    } finally {
+      setLoadingInvites(false)
+    }
+  }
+
+  async function sendInvite(group) {
+    if (!inviteTarget) return
+    try {
+      const { error } = await supabase.from('group_invites').upsert({
+        group_id: group.id,
+        inviter_id: profile.id,
+        invitee_id: inviteTarget.id,
+        status: 'pending',
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'group_id,invitee_id' })
+      if (error) throw error
+      toast.success(`Convite enviado para ${inviteTarget.username}`)
+      setInviteTarget(null)
+    } catch (err) {
+      console.error('sendInvite:', err)
+      toast.error('Nao foi possivel enviar convite. Rode o SQL de convites.')
+    }
+  }
+
+  async function answerInvite(invite, status) {
+    try {
+      if (status === 'accepted') {
+        const { error: memberError } = await supabase
+          .from('region_group_members')
+          .upsert({ group_id: invite.group_id, user_id: profile.id }, { onConflict: 'group_id,user_id' })
+        if (memberError) throw memberError
+      }
+      const { error } = await supabase
+        .from('group_invites')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', invite.id)
+      if (error) throw error
+      toast.success(status === 'accepted' ? 'Convite aceito' : 'Convite recusado')
+      fetchInvites()
+      fetchGroups()
+      if (status === 'accepted') onOpenGroup(invite.region_groups)
+    } catch (err) {
+      console.error('answerInvite:', err)
+      toast.error('Nao foi possivel responder ao convite')
+    }
+  }
+
+  return (
+    <div className="h-full flex flex-col bg-zone-bg">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 bg-zone-accent/10 border border-zone-accent/20 rounded-lg flex items-center justify-center">
+            <Users className="w-3.5 h-3.5 text-zone-accent" />
+          </div>
+          <p className="text-zone-text text-sm font-body font-medium">
+            {tab === 'people'
+              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na area`
+              : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na area`}
+          </p>
+        </div>
+        <button
+          onClick={() => tab === 'people' ? onRefresh() : fetchGroups()}
+          disabled={loading || loadingGroups}
+          className="p-2 text-zone-muted hover:text-zone-text transition-colors"
+        >
+          <RefreshCw className={`w-4 h-4 ${(loading || loadingGroups) ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      <div className="flex bg-zone-surface border-b border-zone-border flex-shrink-0">
+        {[
+          { id: 'people', label: 'Pessoas' },
+          { id: 'groups', label: 'Grupos' },
+        ].map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 py-2.5 text-xs font-body font-medium transition-all duration-200 border-b-2 ${
+              tab === t.id
+                ? 'text-zone-accent border-zone-accent'
+                : 'text-zone-muted border-transparent hover:text-zone-text'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4">
+        {!myZone ? (
+          <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
+            <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
+              <MapPin className="w-8 h-8 text-zone-muted" />
+            </div>
+            <div>
+              <p className="text-zone-text text-sm font-body font-medium">Nenhuma zona selecionada</p>
+              <p className="text-zone-muted text-xs font-body mt-1">Va para o Mapa, toque na mira e arraste para selecionar sua area</p>
+            </div>
+          </div>
+        ) : tab === 'people' ? (
+          loading ? (
+            <div className="flex flex-col items-center justify-center h-full gap-3">
+              <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+              <p className="text-zone-muted text-sm font-body">Calculando sobreposicoes...</p>
+            </div>
+          ) : nearbyPeople.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
+              <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
+                <Zap className="w-8 h-8 text-zone-muted" />
+              </div>
+              <div>
+                <p className="text-zone-text text-sm font-body font-medium">Ninguem na sua area ainda</p>
+                <p className="text-zone-muted text-xs font-body mt-1">Tente uma area maior ou aguarde outros usuarios</p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {nearbyPeople.map((person, i) => (
+                <motion.div key={person.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+                  <PersonCard person={person} onChat={onOpenChat} onInvite={openInvite} />
+                </motion.div>
+              ))}
+            </div>
+          )
+        ) : loadingGroups ? (
+          <div className="flex flex-col items-center justify-center h-full gap-3">
+            <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+            <p className="text-zone-muted text-sm font-body">Buscando grupos...</p>
+          </div>
+        ) : groups.length === 0 && pendingInvites.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
+            <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
+              <Users className="w-8 h-8 text-zone-muted" />
+            </div>
+            <div>
+              <p className="text-zone-text text-sm font-body font-medium">Nenhum grupo nessa area</p>
+              <p className="text-zone-muted text-xs font-body mt-1">Crie um grupo no mapa tocando no icone azul de pessoas</p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {pendingInvites.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-zone-muted text-[11px] font-body font-semibold uppercase tracking-wide px-1">Convites pendentes</p>
+                {pendingInvites.map(invite => (
+                  <div key={invite.id} className="p-3 rounded-xl bg-zone-accent/10 border border-zone-accent/20">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-zone-text text-sm font-body font-medium truncate">{invite.region_groups.name}</p>
+                        <p className="text-zone-muted text-[11px] font-body">
+                          {TOPIC_LABELS[invite.region_groups.topic] || 'Geral'} - {invite.region_groups.member_count}/{invite.region_groups.max_members}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <button onClick={() => answerInvite(invite, 'declined')} className="px-2.5 py-1.5 rounded-lg text-xs font-body text-zone-muted border border-zone-border">Recusar</button>
+                        <button onClick={() => answerInvite(invite, 'accepted')} className="px-2.5 py-1.5 rounded-lg text-xs font-body text-white bg-zone-accent">Entrar</button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {groups.map((group, i) => (
+              <motion.div key={group.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+                <GroupCard group={group} onOpenGroup={onOpenGroup} />
+              </motion.div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {inviteTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ y: 18, scale: 0.98 }}
+              animate={{ y: 0, scale: 1 }}
+              exit={{ y: 18, scale: 0.98 }}
+              className="w-full max-w-sm bg-zone-card border border-zone-border rounded-2xl p-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div>
+                  <p className="text-zone-text text-sm font-body font-semibold">Convidar para grupo</p>
+                  <p className="text-zone-muted text-xs font-body mt-0.5">{inviteTarget.username}</p>
+                </div>
+                <button onClick={() => setInviteTarget(null)} className="text-zone-muted hover:text-zone-text px-1">x</button>
+              </div>
+              {loadingInvites ? (
+                <div className="py-8 flex items-center justify-center">
+                  <div className="w-6 h-6 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : myGroups.length === 0 ? (
+                <div className="py-6 text-center">
+                  <p className="text-zone-text text-sm font-body font-medium">Voce ainda nao tem grupo ativo</p>
+                  <p className="text-zone-muted text-xs font-body mt-1">Crie um grupo pelo mapa para enviar convites.</p>
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {myGroups.map(group => (
+                    <button
+                      key={group.id}
+                      onClick={() => sendInvite(group)}
+                      className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-zone-surface border border-zone-border text-left hover:border-[#378ADD]/50 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-zone-text text-sm font-body font-medium truncate">{group.name}</p>
+                        <p className="text-zone-muted text-[11px] font-body">{TOPIC_LABELS[group.topic] || 'Geral'} - {group.member_count}/{group.max_members}</p>
+                      </div>
+                      <Send className="w-4 h-4 text-[#74c0fc] flex-shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
