@@ -3,9 +3,17 @@ import { createClient } from '@supabase/supabase-js'
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+export const supabaseConfigError = !SUPABASE_URL || !SUPABASE_ANON_KEY
+  ? 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no ambiente do deploy.'
+  : null
+
+export const supabase = createClient(
+  SUPABASE_URL || 'https://missing-env.supabase.co',
+  SUPABASE_ANON_KEY || 'missing-anon-key',
+  {
   realtime: { params: { eventsPerSecond: 10 } },
-})
+  },
+)
 
 /*
   ============================================================

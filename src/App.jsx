@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { supabase } from './lib/supabaseClient'
+import { supabase, supabaseConfigError } from './lib/supabaseClient'
 import LoginPage from './components/LoginPage.jsx'
 import OnboardingFlow from './components/OnboardingFlow.jsx'
 import MapPage from './components/MapPage.jsx'
@@ -72,6 +72,21 @@ export default function App() {
   const tabRef = useRef('map')
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
+
+  if (supabaseConfigError) {
+    return (
+      <div className="min-h-screen bg-zone-bg flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-zone-card border border-zone-border rounded-2xl p-5 text-center">
+          <p className="text-zone-text text-base font-body font-semibold">Configuração ausente</p>
+          <p className="text-zone-muted text-sm font-body mt-2">{supabaseConfigError}</p>
+          <div className="mt-4 text-left bg-zone-surface border border-zone-border rounded-xl p-3">
+            <p className="text-zone-muted text-xs font-mono">VITE_SUPABASE_URL</p>
+            <p className="text-zone-muted text-xs font-mono mt-1">VITE_SUPABASE_ANON_KEY</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   useEffect(() => { profileRef.current = profile }, [profile])
   useEffect(() => { tabRef.current = tab }, [tab])
