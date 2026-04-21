@@ -29,8 +29,8 @@ function fmtDate(value) {
   }).format(new Date(value))
 }
 
-function initials(name = '?') {
-  return name.slice(0, 2).toUpperCase()
+function initials(name) {
+  return String(name || '?').slice(0, 2).toUpperCase()
 }
 
 function areaCenter(bounds) {
@@ -87,6 +87,7 @@ function AccessDenied({ profile }) {
 
 export default function StaffPage({ profile }) {
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [reports, setReports] = useState([])
   const [profiles, setProfiles] = useState([])
   const [zones, setZones] = useState([])
@@ -147,6 +148,7 @@ export default function StaffPage({ profile }) {
 
   async function loadData() {
     setLoading(true)
+    setLoadError('')
     try {
       const [reportsResult, profilesResult, zonesResult] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
@@ -205,6 +207,7 @@ export default function StaffPage({ profile }) {
       }
     } catch (err) {
       console.error('staff load:', err)
+      setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
       toast.error('Não foi possível carregar o staff. Confira o SQL e as políticas RLS.')
     } finally {
       setLoading(false)
@@ -329,6 +332,12 @@ export default function StaffPage({ profile }) {
           </div>
 
           <div className="staff-list">
+            {loadError && (
+              <div className="staff-error">
+                <strong>Erro ao carregar dados</strong>
+                <span>{loadError}</span>
+              </div>
+            )}
             {reports.length === 0 ? (
               <div className="staff-empty">Nenhuma denúncia encontrada.</div>
             ) : reports.map(report => {
@@ -421,7 +430,7 @@ export default function StaffPage({ profile }) {
             </div>
           </div>
           <div className="staff-users">
-            {profiles.map(user => (
+            {profiles.filter(Boolean).map(user => (
               <article key={user.id} className="staff-user">
                 <div className="staff-avatar" style={{ background: user.avatar_color || '#6c63ff' }}>
                   {initials(user.username)}
