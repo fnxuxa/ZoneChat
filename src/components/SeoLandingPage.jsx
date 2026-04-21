@@ -155,7 +155,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <section className="landing-section landing-section--features">
           <div className="landing-section__head">
             <p>Por que usar</p>
-            <h2>Chat com estranhos, mas com contexto</h2>
+            <h2>Chat com anônimos, mas com contexto</h2>
           </div>
           <div className="landing-feature-grid">
             {[
