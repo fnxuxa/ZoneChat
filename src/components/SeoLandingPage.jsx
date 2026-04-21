@@ -5,13 +5,14 @@ import { applySeo, absoluteUrl } from '../lib/seo'
 
 const comparisons = [
   ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
-  ['Buzzr', 'Chat rápido com estranhos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
-  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas por interesse em uma mesma região.'],
+  ['Buzzr', 'Chat rápido com desconhecidos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
+  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas que querem conversar na mesma região.'],
 ]
 
 const faqs = [
   ['O ZoneChat é um chat anônimo?', 'Sim. Você pode entrar como convidado, selecionar uma área e conversar sem publicar sua localização exata.'],
   ['É parecido com Omegle?', 'A ideia de conversar com estranhos existe, mas o ZoneChat usa mapa e zonas temporárias para dar contexto às conversas. Não temos afiliação com Omegle.'],
+  ['Dá para conversar com desconhecidos?', 'Sim. O ZoneChat foi feito para conversar com desconhecidos online, mas com o contexto de uma área escolhida no mapa.'],
   ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
@@ -28,6 +29,8 @@ function SeoJsonLd({ page }) {
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'BRL' },
     featureList: [
       'chat anônimo online',
+      'chat com desconhecidos por mapa',
+      'conversar com desconhecidos',
       'chat com estranhos por mapa',
       'grupos regionais',
       'zonas temporárias',
@@ -100,6 +103,7 @@ export default function SeoLandingPage({ page, onStart }) {
         </a>
         <nav className="landing-nav__links" aria-label="Paginas de chat">
           <a href="/chat-anonimo">Chat anônimo</a>
+          <a href="/chat-com-desconhecidos">Desconhecidos</a>
           <a href="/chat-com-estranhos">Estranhos</a>
           <a href="/omegle">Omegle</a>
           <a href="/buzzr">Buzzr</a>
@@ -146,7 +150,7 @@ export default function SeoLandingPage({ page, onStart }) {
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
             <div className="landing-keywords" aria-label="Topicos">
-              {['chat anônimo', 'chat com estranhos', 'chat online', 'alternativa ao Omegle'].map(item => (
+              {['chat anônimo', 'chat com desconhecidos', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map(item => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -156,7 +160,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <section className="landing-section landing-section--features">
           <div className="landing-section__head">
             <p>Por que usar</p>
-            <h2>Chat com anônimos, mas com contexto</h2>
+            <h2>Chat com anônimos e desconhecidos, mas com contexto</h2>
           </div>
           <div className="landing-feature-grid">
             {[
@@ -190,7 +194,7 @@ export default function SeoLandingPage({ page, onStart }) {
             ))}
           </div>
           <p className="landing-disclaimer">
-            ZoneChat não é afiliado a Omegle, Buzzr ou outras marcas citadas. As comparações servem para explicar a categoria de chat online com estranhos.
+            ZoneChat não é afiliado a Omegle, Buzzr ou outras marcas citadas. As comparações servem para explicar a categoria de chat online com desconhecidos.
           </p>
         </section>
 
@@ -214,6 +218,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <span>ZoneChat</span>
         <a href="/chat-anonimo">chat anônimo</a>
         <a href="/chat-online">chat online</a>
+        <a href="/chat-com-desconhecidos">chat com desconhecidos</a>
         <a href="/chat-com-estranhos">chat com estranhos</a>
         <a href="/politica-de-privacidade">privacidade</a>
         <a href="/termos-de-uso">termos</a>

@@ -1,0 +1,43 @@
+{
+  "name": "ZoneChat - Chat por mapa",
+  "short_name": "ZoneChat",
+  "description": "Chat anônimo online por mapa para conversar com desconhecidos por regiões.",
+  "lang": "pt-BR",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0f",
+  "theme_color": "#0a0a0f",
+  "orientation": "portrait",
+  "categories": ["social", "communication"],
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Abrir mapa",
+      "short_name": "Mapa",
+      "description": "Entrar no mapa do ZoneChat.",
+      "url": "/?source=pwa-shortcut",
+      "icons": [{ "src": "/pwa-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Chat com desconhecidos",
+      "short_name": "Desconhecidos",
+      "description": "Conheça o chat com desconhecidos por mapa.",
+      "url": "/chat-com-desconhecidos?source=pwa-shortcut",
+      "icons": [{ "src": "/pwa-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}

@@ -3,10 +3,10 @@ const SITE_URL = 'https://zonechat.com.br'
 export const landingPages = {
   '/': {
     title: 'ZoneChat - Chat anônimo por mapa para conversar online',
-    description: 'Chat anônimo online por regiões. Selecione uma área no mapa e converse com estranhos próximos sem mostrar sua localização exata.',
+    description: 'Chat anônimo online por regiões. Selecione uma área no mapa e converse com desconhecidos e estranhos sem mostrar sua localização exata.',
     h1: 'Chat anônimo por mapa',
     eyebrow: 'Chat online por regiões',
-    intro: 'Entre em uma área do mapa, encontre pessoas com zonas parecidas e comece conversas temporárias sem expor sua localização exata.',
+    intro: 'Entre em uma área do mapa, encontre pessoas com zonas parecidas e comece a conversar com desconhecidos sem expor sua localização exata.',
     canonical: '/',
   },
   '/chat-anonimo': {
@@ -24,6 +24,14 @@ export const landingPages = {
     eyebrow: 'Escolha a área antes da conversa',
     intro: 'Selecione um bairro, cidade ou evento no mapa e encontre pessoas que também querem conversar naquela zona.',
     canonical: '/chat-com-estranhos',
+  },
+  '/chat-com-desconhecidos': {
+    title: 'Chat com desconhecidos online por mapa | ZoneChat',
+    description: 'Use o ZoneChat para conversar com desconhecidos online escolhendo uma região no mapa. Chat anônimo, grupos regionais e conversas temporárias.',
+    h1: 'Conversar com desconhecidos por mapa',
+    eyebrow: 'Chat com desconhecidos',
+    intro: 'Escolha uma área no mapa para conversar com desconhecidos que também estão procurando pessoas naquela região digital.',
+    canonical: '/chat-com-desconhecidos',
   },
   '/chat-online': {
     title: 'Chat online por mapa e regiões | ZoneChat',
@@ -51,10 +59,10 @@ export const landingPages = {
   },
   '/buzzr': {
     title: 'Alternativa ao Buzzr para chat online | ZoneChat',
-    description: 'Conheça o ZoneChat, uma alternativa ao Buzzr para conversar online com estranhos por regiões, grupos e mapa interativo.',
+    description: 'Conheça o ZoneChat, uma alternativa ao Buzzr para conversar online com desconhecidos por regiões, grupos e mapa interativo.',
     h1: 'Alternativa ao Buzzr com mapa',
     eyebrow: 'Não afiliado ao Buzzr',
-    intro: 'O ZoneChat aposta em zonas no mapa e grupos regionais para deixar o chat com estranhos mais contextual e menos aleatório.',
+    intro: 'O ZoneChat aposta em zonas no mapa e grupos regionais para deixar o chat com desconhecidos mais contextual e menos aleatório.',
     canonical: '/buzzr',
   },
   '/alternativa-buzzr': {
@@ -69,6 +77,7 @@ export const landingPages = {
 
 export const seoPathAliases = {
   '/chat-anônimo': '/chat-anonimo',
+  '/conversar-com-desconhecidos': '/chat-com-desconhecidos',
 }
 
 export function normalizeSeoPath(pathname) {
@@ -103,7 +112,7 @@ export function applySeo(page) {
   upsertMeta('meta[name="description"]', { name: 'description', content: page.description })
   upsertMeta('meta[name="keywords"]', {
     name: 'keywords',
-    content: 'chat anônimo, chat com estranhos, chat online, omegle, buzzr, alternativa omegle, alternativa buzzr, chat por mapa',
+    content: 'chat anônimo, chat anonimo, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, omegle, buzzr, alternativa omegle, alternativa buzzr, chat por mapa',
   })
   upsertMeta('meta[property="og:title"]', { property: 'og:title', content: page.title })
   upsertMeta('meta[property="og:description"]', { property: 'og:description', content: page.description })
