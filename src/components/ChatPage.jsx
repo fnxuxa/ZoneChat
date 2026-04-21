@@ -15,8 +15,15 @@ const REPORT_REASONS = [
   { value: 'harassment', label: 'Assédio ou ameaça' },
   { value: 'spam', label: 'Spam ou golpe' },
   { value: 'illegal', label: 'Conteúdo ilegal' },
+  { value: 'adult_outside_adult_zone', label: 'Tentou +18 fora da área +18' },
   { value: 'other', label: 'Outro' },
 ]
+
+function isCooldownActive(profile, scopes = []) {
+  if (!profile?.cooldown_until) return false
+  if (new Date(profile.cooldown_until).getTime() <= Date.now()) return false
+  return !profile.cooldown_scope || scopes.includes(profile.cooldown_scope) || profile.cooldown_scope === 'all'
+}
 
 // Cache de signed URLs para não regenerar toda hora
 const signedUrlCache = new Map() // path → { url, expiresAt }
@@ -242,6 +249,7 @@ export default function ChatPage({ profile, target, onBack }) {
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [conversationId, setConversationId] = useState(null)
+  const [conversationIntent, setConversationIntent] = useState(target.intent || target.zone_mode || 'normal')
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -272,7 +280,7 @@ export default function ChatPage({ profile, target, onBack }) {
 
       let { data: conv } = await supabase
         .from('conversations')
-        .select('id')
+        .select('id, intent')
         .eq('user_a', userA)
         .eq('user_b', userB)
         .maybeSingle()
@@ -280,21 +288,31 @@ export default function ChatPage({ profile, target, onBack }) {
       if (!conv) {
         const { data: newConv, error } = await supabase
           .from('conversations')
-          .insert({ user_a: userA, user_b: userB })
-          .select('id')
+          .insert({ user_a: userA, user_b: userB, intent: target.intent || target.zone_mode || 'normal' })
+          .select('id, intent')
           .maybeSingle()
 
-        if (error && error.code !== '23505') throw error
+        if (error && String(error.message || '').includes('intent')) {
+          const { data: fallbackConv, error: fallbackError } = await supabase
+            .from('conversations')
+            .insert({ user_a: userA, user_b: userB })
+            .select('id')
+            .maybeSingle()
+          if (fallbackError && fallbackError.code !== '23505') throw fallbackError
+          if (fallbackConv) conv = { ...fallbackConv, intent: target.intent || target.zone_mode || 'normal' }
+        } else {
+          if (error && error.code !== '23505') throw error
+        }
 
-        if (!newConv) {
+        if (!conv && !newConv) {
           const { data: existing } = await supabase
             .from('conversations')
-            .select('id')
+            .select('id, intent')
             .eq('user_a', userA)
             .eq('user_b', userB)
             .maybeSingle()
           conv = existing
-        } else {
+        } else if (!conv) {
           conv = newConv
         }
       }
@@ -302,6 +320,7 @@ export default function ChatPage({ profile, target, onBack }) {
       if (!conv) throw new Error('Não foi possível criar a conversa')
 
       setConversationId(conv.id)
+      setConversationIntent(conv.intent || target.intent || target.zone_mode || 'normal')
       await loadBlockState()
       await loadMessages(conv.id)
       await markAllRead(conv.id)
@@ -420,6 +439,10 @@ export default function ChatPage({ profile, target, onBack }) {
     e.preventDefault()
     const content = text.trim()
     if (blocked) { toast.info('Usuário bloqueado'); return }
+    if (isCooldownActive(profile, ['chat']) || (conversationIntent === 'adult' && isCooldownActive(profile, ['adult']))) {
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
+      return
+    }
     if (!content || !conversationId) return
     setText('')
     const opt = {
@@ -441,6 +464,10 @@ export default function ChatPage({ profile, target, onBack }) {
   async function sendMedia(file) {
     if (!conversationId) return
     if (blocked) { toast.info('Usuário bloqueado'); return }
+    if (isCooldownActive(profile, ['chat']) || (conversationIntent === 'adult' && isCooldownActive(profile, ['adult']))) {
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
+      return
+    }
     if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
     const isImage = ACCEPTED_IMAGE.includes(file.type)
     const isVideo = ACCEPTED_VIDEO.includes(file.type)
@@ -506,7 +533,12 @@ export default function ChatPage({ profile, target, onBack }) {
           <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-zone-teal rounded-full border-2 border-zone-bg online-dot" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-zone-text text-sm font-body font-medium truncate">{target.username}</p>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <p className="text-zone-text text-sm font-body font-medium truncate">{target.username}</p>
+            {conversationIntent === 'adult' && (
+              <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5 flex-shrink-0">+18</span>
+            )}
+          </div>
           <p className="text-zone-muted text-[10px] font-body flex items-center gap-1">
             <MapPin className="w-3 h-3" /> Área em comum · msgs por 48h
           </p>

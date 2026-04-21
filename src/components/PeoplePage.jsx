@@ -87,6 +87,9 @@ function PersonCard({ person, onChat, onInvite }) {
         <div className="flex items-center gap-1.5">
           <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
           <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
+          {(person.intent === 'adult' || person.zone_mode === 'adult') && (
+            <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5">+18</span>
+          )}
         </div>
         <OverlapBar pct={person.overlap} scaleLabel={person.scaleLabel} scaleColor={scaleColor} />
       </div>
@@ -164,7 +167,7 @@ function GroupCard({ group, onOpenGroup }) {
   )
 }
 
-export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup }) {
+export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup }) {
   const [tab, setTab] = useState('people')
   const [groups, setGroups] = useState([])
   const [loadingGroups, setLoadingGroups] = useState(false)
@@ -290,7 +293,7 @@ export default function PeoplePage({ profile, myZone, nearbyPeople, loading, onO
           </div>
           <p className="text-zone-text text-sm font-body font-medium">
             {tab === 'people'
-              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área`
+              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
               : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
           </p>
         </div>

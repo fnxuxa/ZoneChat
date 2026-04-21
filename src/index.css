@@ -931,6 +931,14 @@
   gap: 10px;
 }
 
+.staff-user__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 220px;
+}
+
 .staff-avatar {
   width: 38px;
   height: 38px;

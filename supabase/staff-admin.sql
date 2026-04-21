@@ -30,6 +30,7 @@ alter table public.reports
   check (reason in (
     'minor',
     'nudity_outside_18',
+    'adult_outside_adult_zone',
     'harassment',
     'spam',
     'illegal',

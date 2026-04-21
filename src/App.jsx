@@ -141,6 +141,7 @@ export default function App() {
   const [tab, setTab] = useState('map')
 
   const [myZone, setMyZone] = useState(null)
+  const [myZoneMode, setMyZoneMode] = useState('normal')
   const [nearbyPeople, setNearbyPeople] = useState([])
   const [loadingPeople, setLoadingPeople] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -290,12 +291,17 @@ export default function App() {
     try {
       let { data: zones, error } = await supabase
         .from('zones')
-        .select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)')
-        .eq('is_active', true).neq('user_id', profile.id)
+        .select('user_id, bounds, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender)')
+        .eq('is_active', true).eq('zone_mode', myZoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
         ;({ data: zones } = await supabase
           .from('zones')
           .select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)')
+          .eq('is_active', true).neq('user_id', profile.id))
+      } else if (error && String(error.message || '').includes('zone_mode')) {
+        ;({ data: zones } = await supabase
+          .from('zones')
+          .select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)')
           .eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return
@@ -312,7 +318,7 @@ export default function App() {
           const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
           const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
-          return overlap >= OVERLAP_THRESHOLD ? { ...z.profiles, overlap, scaleLabel, scaleColor: scaleColors[scaleLabel] } : null
+          return overlap >= OVERLAP_THRESHOLD ? { ...z.profiles, overlap, intent: z.zone_mode || myZoneMode, zone_mode: z.zone_mode || myZoneMode, scaleLabel, scaleColor: scaleColors[scaleLabel] } : null
         })
         .filter(Boolean).sort((a, b) => b.overlap - a.overlap)
       setNearbyPeople(matched)
@@ -429,6 +435,7 @@ export default function App() {
             profile={profile}
             myZone={myZone}
             setMyZone={setMyZone}
+            setMyZoneMode={setMyZoneMode}
             setNearbyPeople={setNearbyPeople}
             onOpenPeople={() => setTab('people')}
           />
@@ -438,7 +445,7 @@ export default function App() {
         {tab === 'people' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
             <PeoplePage
-              profile={profile} myZone={myZone}
+              profile={profile} myZone={myZone} myZoneMode={myZoneMode}
               nearbyPeople={nearbyPeople} loading={loadingPeople}
               onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
             />

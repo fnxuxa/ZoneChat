@@ -126,7 +126,7 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
           .from('profiles')
-          .select('id, username, gender, is_guest, avatar_color, avatar_url, premium_until, role, is_banned, ban_reason, banned_until, created_at')
+          .select('id, username, gender, is_guest, avatar_color, avatar_url, premium_until, role, is_banned, ban_reason, banned_until, cooldown_until, cooldown_reason, cooldown_scope, created_at')
           .order('created_at', { ascending: false })
           .limit(120),
         supabase
@@ -249,6 +249,37 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
     } catch (err) {
       console.error('unbanUser:', err)
       toast.error('Não foi possível remover o banimento')
+    }
+  }
+
+  async function applyCooldown(userId, scope, hours, reason) {
+    try {
+      const until = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+      const { error } = await supabase
+        .from('profiles')
+        .update({ cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until })
+        .eq('id', userId)
+      if (error) throw error
+      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until } : p))
+      toast.success('Cooldown aplicado')
+    } catch (err) {
+      console.error('applyCooldown:', err)
+      toast.error('Não foi possível aplicar cooldown. Rode o SQL de modos/cooldown.')
+    }
+  }
+
+  async function clearCooldown(userId) {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ cooldown_scope: null, cooldown_reason: null, cooldown_until: null })
+        .eq('id', userId)
+      if (error) throw error
+      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, cooldown_scope: null, cooldown_reason: null, cooldown_until: null } : p))
+      toast.success('Cooldown removido')
+    } catch (err) {
+      console.error('clearCooldown:', err)
+      toast.error('Não foi possível remover cooldown')
     }
   }
 
@@ -412,12 +443,20 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
                   <p>{user.is_guest ? 'convidado' : 'conta'} · {user.gender || 'sem gênero'} · {fmtDate(user.created_at)}</p>
                   <span>{user.id}</span>
                   {user.is_banned && <strong>Banido: {user.ban_reason || 'sem motivo'}</strong>}
+                  {user.cooldown_until && new Date(user.cooldown_until).getTime() > Date.now() && (
+                    <strong>Cooldown {user.cooldown_scope}: {user.cooldown_reason || 'sem motivo'} até {fmtDate(user.cooldown_until)}</strong>
+                  )}
                 </div>
-                {user.is_banned ? (
-                  <button onClick={() => unbanUser(user.id)}>Desbanir</button>
-                ) : (
-                  <button className="danger" onClick={() => banUser(user.id)}>Banir</button>
-                )}
+                <div className="staff-user__actions">
+                  <button onClick={() => applyCooldown(user.id, 'adult', 24, 'Uso +18 fora da área +18')}>CD +18</button>
+                  <button onClick={() => applyCooldown(user.id, 'chat', 24, 'Cooldown de chat')}>CD chat</button>
+                  {user.cooldown_until && <button onClick={() => clearCooldown(user.id)}>Sem CD</button>}
+                  {user.is_banned ? (
+                    <button onClick={() => unbanUser(user.id)}>Desbanir</button>
+                  ) : (
+                    <button className="danger" onClick={() => banUser(user.id)}>Banir</button>
+                  )}
+                </div>
               </article>
             ))}
           </div>

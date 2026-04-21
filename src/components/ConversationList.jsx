@@ -39,6 +39,9 @@ function ConvItem({ conv, onOpen }) {
           <span className={`text-sm font-body truncate ${hasUnread ? 'text-zone-text font-semibold' : 'text-zone-text font-medium'}`}>
             {other?.username || 'Usuário'}
           </span>
+          {conv.intent === 'adult' && (
+            <span className="ml-1.5 text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5 flex-shrink-0">+18</span>
+          )}
           {lastTime && (
             <span className={`text-[10px] font-body flex-shrink-0 ml-2 ${hasUnread ? 'text-zone-accent' : 'text-zone-muted'}`}>
               {lastTime}
@@ -104,16 +107,29 @@ export default function ConversationList({ profile, onOpenChat, onBack }) {
     if (!silent) setLoading(true)
     try {
       // Busca todas as conversas do usuário
-      const { data: convData, error } = await supabase
+      let { data: convData, error } = await supabase
         .from('conversations')
         .select(`
           id,
           user_a,
           user_b,
+          intent,
           created_at
         `)
         .or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`)
         .order('created_at', { ascending: false })
+      if (error && String(error.message || '').includes('intent')) {
+        ;({ data: convData, error } = await supabase
+          .from('conversations')
+          .select(`
+            id,
+            user_a,
+            user_b,
+            created_at
+          `)
+          .or(`user_a.eq.${profile.id},user_b.eq.${profile.id}`)
+          .order('created_at', { ascending: false }))
+      }
 
       if (error || !convData || !mountedRef.current) return
 
@@ -149,7 +165,7 @@ export default function ConversationList({ profile, onOpenChat, onBack }) {
 
           return {
             ...conv,
-            other_profile: otherProfile,
+            other_profile: otherProfile ? { ...otherProfile, intent: conv.intent || 'normal' } : otherProfile,
             last_message: lastMessage,
             unread_count: count || 0,
           }

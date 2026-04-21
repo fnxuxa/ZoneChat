@@ -27,6 +27,10 @@ const FREE_GROUP_HOURS = 48
 const PREMIUM_GROUP_HOURS = 168
 const FREE_ACTIVE_GROUP_LIMIT = 1
 const PREMIUM_ACTIVE_GROUP_LIMIT = 5
+const ZONE_MODES = {
+  normal: { id: 'normal', label: 'Conversa', color: '#00d4aa', fill: 'rgba(0,212,170,0.08)' },
+  adult: { id: 'adult', label: '+18', color: '#ff4d5e', fill: 'rgba(255,77,94,0.12)' },
+}
 const GROUP_TOPICS = [
   { id: 'geral', label: 'Geral' },
   { id: 'eventos', label: 'Eventos' },
@@ -44,6 +48,12 @@ function hasPremium(profile) {
     profile?.subscription_tier === 'premium' ||
     (profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
   )
+}
+
+function isCooldownActive(profile, scopes = []) {
+  if (!profile?.cooldown_until) return false
+  if (new Date(profile.cooldown_until).getTime() <= Date.now()) return false
+  return !profile.cooldown_scope || scopes.includes(profile.cooldown_scope) || profile.cooldown_scope === 'all'
 }
 
 function hoursFromNow(hours) {
@@ -149,7 +159,7 @@ function MapFit() {
   return null
 }
 
-function SelectionLayer({ active, onSelectionDone }) {
+function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
   const map = useMap()
   const startRef = useRef(null)
   const [start, setStart] = useState(null)
@@ -205,7 +215,7 @@ function SelectionLayer({ active, onSelectionDone }) {
   return (
     <Rectangle
       bounds={[[Math.min(start.lat, current.lat), Math.min(start.lng, current.lng)], [Math.max(start.lat, current.lat), Math.max(start.lng, current.lng)]]}
-      pathOptions={{ color: '#6c63ff', weight: 2, fillColor: '#6c63ff', fillOpacity: 0.15 }}
+      pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.15 }}
     />
   )
 }
@@ -218,9 +228,10 @@ function NavGuard({ active }) {
   return null
 }
 
-function MyZoneLayer({ zone }) {
+function MyZoneLayer({ zone, mode = 'normal' }) {
   if (!zone) return null
-  return <Rectangle bounds={[[zone.south, zone.west], [zone.north, zone.east]]} pathOptions={{ color: '#00d4aa', weight: 2, dashArray: '6 3', fillColor: '#00d4aa', fillOpacity: 0.08 }} />
+  const meta = ZONE_MODES[mode] || ZONE_MODES.normal
+  return <Rectangle bounds={[[zone.south, zone.west], [zone.north, zone.east]]} pathOptions={{ color: meta.color, weight: 2, dashArray: '6 3', fillColor: meta.color, fillOpacity: mode === 'adult' ? 0.12 : 0.08 }} />
 }
 
 function HeatmapLayer({ zones }) {
@@ -562,6 +573,7 @@ function PremiumModal({ profile, onClose }) {
         </div>
         {[
           'Trocar zona antes das 4h sem esperar',
+          'Manter zona de conversa e zona +18 ao mesmo tempo',
           'Recursos premium liberados por 6h',
           'Criar até 5 grupos ativos',
           'Áreas e grupos maiores durante o passe',
@@ -628,8 +640,9 @@ function PremiumModal({ profile, onClose }) {
   )
 }
 
-export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, onOpenPeople }) {
+export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onOpenPeople }) {
   const [mapMode, setMapMode] = useState('navigate')
+  const [zoneMode, setZoneMode] = useState('normal')
   const [showTip, setShowTip] = useState(true)
   const [loadingZone, setLoadingZone] = useState(false)
   const [pendingGroupBounds, setPendingGroupBounds] = useState(null)
@@ -642,6 +655,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
   const [hasZoneMatches, setHasZoneMatches] = useState(false)
   const [now, setNow] = useState(Date.now())
   const isSelecting = mapMode === 'select' || mapMode === 'group'
+  const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
   const zoneRemainingMs = myZoneExpiresAt ? Math.max(0, new Date(myZoneExpiresAt).getTime() - now) : 0
   const zoneAgeMs = myZoneStartedAt ? Math.max(0, now - new Date(myZoneStartedAt).getTime()) : 0
   const canEarnNoMatchChange = Boolean(myZone && !hasZoneMatches && zoneAgeMs >= NO_MATCH_BONUS_AFTER_MIN * 60 * 1000)
@@ -650,6 +664,9 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
 
   useEffect(() => {
     loadMyZone()
+  }, [zoneMode])
+
+  useEffect(() => {
     loadHeatmapZones()
     const interval = setInterval(loadHeatmapZones, HEATMAP_REFRESH_MS)
     const channel = supabase
@@ -670,15 +687,19 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
   useEffect(() => {
     if (myZone && !hasZoneMatches && freeChangesLeft === 0 && canEarnNoMatchChange) {
       setFreeChangesLeft(1)
-      supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id)
+      supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
       toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.')
     }
-  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id])
+  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
   async function loadMyZone() {
-    const { data } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).maybeSingle()
+    let { data, error } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).eq('zone_mode', zoneMode).maybeSingle()
+    if (error && String(error.message || '').includes('zone_mode')) {
+      ;({ data } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).maybeSingle())
+    }
     if (data && isActiveRecord(data)) {
       setMyZone(data.bounds)
+      setMyZoneMode?.(data.zone_mode || zoneMode)
       setMyZoneExpiresAt(data.expires_at || null)
       setMyZoneStartedAt(getZoneStartedAt(data))
       setFreeChangesLeft(Number.isFinite(data.free_changes_left) ? data.free_changes_left : FREE_ZONE_CHANGES_START)
@@ -686,19 +707,27 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
       fetchNearby(data.bounds)
     }
     else if (data) {
-      await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+      await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
       setMyZone(null)
       setMyZoneExpiresAt(null)
       setMyZoneStartedAt(null)
       setFreeChangesLeft(FREE_ZONE_CHANGES_START)
       setHasZoneMatches(false)
     }
+    else {
+      setMyZone(null)
+      setMyZoneExpiresAt(null)
+      setMyZoneStartedAt(null)
+      setFreeChangesLeft(FREE_ZONE_CHANGES_START)
+      setHasZoneMatches(false)
+      setNearbyPeople([])
+    }
   }
 
   async function loadHeatmapZones() {
     let { data, error } = await supabase
       .from('zones')
-      .select('user_id, bounds, expires_at, is_active')
+      .select('user_id, bounds, expires_at, is_active, zone_mode')
       .eq('is_active', true)
     if (error && String(error.message || '').includes('expires_at')) {
       ;({ data } = await supabase
@@ -711,6 +740,18 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
 
   async function handleSelectionDone(bounds) {
     setShowTip(false)
+    if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
+      setMapMode('navigate')
+      return
+    }
+    if (mapMode === 'select' && zoneMode === 'adult') {
+      const ok = window.confirm('A área +18 só encontra pessoas que também escolheram +18. Usar áreas normais para conversa +18 pode gerar cooldown ou banimento. Confirmar seleção +18?')
+      if (!ok) {
+        setMapMode('navigate')
+        return
+      }
+    }
     if (mapMode === 'select' && zoneLocked) {
       toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
       setShowPremiumModal(true)
@@ -732,6 +773,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
     const startedAt = new Date().toISOString()
     const zonePayload = {
       user_id: profile.id,
+      zone_mode: zoneMode,
       bounds,
       center_lat: (bounds.north + bounds.south) / 2,
       center_lng: (bounds.east + bounds.west) / 2,
@@ -742,28 +784,46 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
       free_changes_left: nextFreeChangesLeft,
       has_matches: false,
     }
-    let { error } = await supabase.from('zones').upsert(zonePayload, { onConflict: 'user_id' })
+    if (!hasPremium(profile)) {
+      await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+    }
+    let { data: existing, error: existingError } = await supabase
+      .from('zones')
+      .select('id')
+      .eq('user_id', profile.id)
+      .eq('zone_mode', zoneMode)
+      .eq('is_active', true)
+      .maybeSingle()
+    let error = existingError
+    if (!error && existing?.id) {
+      ;({ error } = await supabase.from('zones').update(zonePayload).eq('id', existing.id))
+    } else if (!error) {
+      ;({ error } = await supabase.from('zones').insert(zonePayload))
+    }
+    if (error && String(error.message || '').includes('zone_mode')) {
+      const { zone_mode, ...fallbackPayload } = zonePayload
+      ;({ error } = await supabase.from('zones').upsert(fallbackPayload, { onConflict: 'user_id' }))
+    }
     if (error && ['expires_at', 'locked_at', 'free_changes_left', 'has_matches'].some(col => String(error.message || '').includes(col))) {
-      const { expires_at, locked_at, free_changes_left, has_matches, ...fallbackPayload } = zonePayload
-      ;({ error } = await supabase.from('zones').upsert(
-        fallbackPayload,
-        { onConflict: 'user_id' }
-      ))
+      const { expires_at, locked_at, free_changes_left, has_matches, zone_mode, ...fallbackPayload } = zonePayload
+      ;({ error } = await supabase.from('zones').upsert(fallbackPayload, { onConflict: 'user_id' }))
     }
     setLoadingZone(false)
     if (error) { toast.error('Erro: ' + error.message); return }
     setMyZone(bounds)
+    setMyZoneMode?.(zoneMode)
     setMyZoneExpiresAt(zonePayload.expires_at)
     setMyZoneStartedAt(startedAt)
     setFreeChangesLeft(nextFreeChangesLeft)
     setHasZoneMatches(false)
-    toast.success(`Zona selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
+    toast.success(`Zona ${zoneMeta.label} selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
     const matched = await fetchNearby(bounds)
     const groupCount = await fetchGroupCount(bounds)
     setZoneResult({
       peopleCount: matched?.length || 0,
       groupCount,
       scaleLabel: scale.label,
+      zoneMode,
       expiresLabel: hasPremium(profile) ? '24h ativa' : '4h ativa',
     })
     loadHeatmapZones()
@@ -771,22 +831,24 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
 
   async function fetchNearby(myBounds) {
     try {
-      let { data: zones, error } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id)
+      let { data: zones, error } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender)').eq('is_active', true).eq('zone_mode', zoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
         ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id))
+      } else if (error && String(error.message || '').includes('zone_mode')) {
+        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return []
       const matched = zones.filter(z => isActiveRecord(z) && z.profiles && z.bounds).map(z => {
         const overlap = calcOverlap(myBounds, z.bounds)
         const scale = getScale(z.bounds)
-        return { ...z.profiles, overlap, scaleLabel: scale.label, scaleColor: scale.color }
+        return { ...z.profiles, overlap, zone_mode: z.zone_mode || zoneMode, intent: z.zone_mode || zoneMode, scaleLabel: scale.label, scaleColor: scale.color }
       }).filter(p => p.overlap >= OVERLAP_THRESHOLD).sort((a, b) => b.overlap - a.overlap)
       setNearbyPeople(matched)
       const matchedAnyone = matched.length > 0
       setHasZoneMatches(matchedAnyone)
       if (matchedAnyone) {
         setFreeChangesLeft(0)
-        supabase.from('zones').update({ has_matches: true, free_changes_left: 0 }).eq('user_id', profile.id)
+        supabase.from('zones').update({ has_matches: true, free_changes_left: 0 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
       }
       return matched
     } catch (err) {
@@ -879,7 +941,7 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
       setShowPremiumModal(true)
       return
     }
-    await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+    await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
     setMyZone(null); setMyZoneExpiresAt(null); setMyZoneStartedAt(null); setFreeChangesLeft(FREE_ZONE_CHANGES_START); setHasZoneMatches(false); setNearbyPeople([])
     setZoneResult(null)
     toast.success('Zona removida')
@@ -919,18 +981,41 @@ export default function MapPage({ profile, myZone, setMyZone, setNearbyPeople, o
         <MapFit />
         <NavGuard active={mapMode === 'navigate'} />
         <HeatmapLayer zones={heatmapZones} />
-        <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} />
-        <MyZoneLayer zone={myZone} />
+        <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} color={mapMode === 'select' ? zoneMeta.color : '#378ADD'} />
+        <MyZoneLayer zone={myZone} mode={zoneMode} />
       </MapContainer>
+
+      <div style={{ position: 'absolute', top: 12, left: 14, zIndex: 1000, display: 'flex', gap: 8 }}>
+        {Object.values(ZONE_MODES).map(mode => (
+          <button
+            key={mode.id}
+            onClick={() => { setZoneMode(mode.id); setMapMode('navigate') }}
+            style={{
+              border: `1px solid ${zoneMode === mode.id ? mode.color : '#2a2a3d'}`,
+              background: zoneMode === mode.id ? `${mode.color}22` : 'rgba(26,26,38,0.88)',
+              color: zoneMode === mode.id ? mode.color : '#9a9ab0',
+              borderRadius: 999,
+              padding: '7px 11px',
+              fontFamily: 'DM Sans, sans-serif',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            }}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
 
       {/* Zona ativa */}
       <AnimatePresence>
         {myZone && (
           <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
             style={{ position: 'absolute', top: 12, left: '50%', zIndex: 1000, pointerEvents: 'none' }}>
-            <div style={{ background: 'rgba(0,212,170,0.12)', border: '1px solid rgba(0,212,170,0.35)', borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
-              <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa' }} className="online-dot" />
-              <span style={{ fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#00d4aa' }}>Zona ativa</span>
+            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+              <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
+              <span style={{ fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
               {(() => { const s = getScale(myZone); return <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: '1px 8px' }}>{s.label}</span> })()}
               {myZoneExpiresAt && (
                 <span style={{ fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: '1px 7px' }}>

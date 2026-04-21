@@ -37,6 +37,22 @@ export const supabase = createClient(
   capturar e validar IP com segurança. O frontend não deve ser fonte confiável.
 
   ============================================================
+  SQL MODOS DE ZONA / +18 / COOLDOWN
+  ============================================================
+
+  Para habilitar zonas normal/+18 e punições temporárias:
+
+  1. Rode o arquivo:
+     supabase/zone-intents-and-cooldowns.sql
+
+  Campos adicionados:
+  - zones.zone_mode: 'normal' | 'adult'
+  - conversations.intent: 'normal' | 'adult'
+  - profiles.cooldown_until, cooldown_reason, cooldown_scope
+
+  Free: 1 zona ativa total. Premium: 1 zona normal + 1 zona +18.
+
+  ============================================================
   SUPABASE — SQL GRUPOS (rode no SQL Editor)
   Rode isso ALÉM do SQL anterior já existente
   ============================================================
@@ -261,12 +277,16 @@ export const supabase = createClient(
     is_premium boolean default false,
     plan text default 'free',
     premium_until timestamptz,
+    cooldown_until timestamptz,
+    cooldown_reason text,
+    cooldown_scope text check (cooldown_scope is null or cooldown_scope in ('all', 'chat', 'zone_create', 'adult')),
     created_at timestamptz default now()
   );
 
   create table zones (
     id uuid default uuid_generate_v4() primary key,
-    user_id uuid references profiles(id) on delete cascade unique,
+    user_id uuid references profiles(id) on delete cascade,
+    zone_mode text not null default 'normal' check (zone_mode in ('normal', 'adult')),
     bounds jsonb not null,
     center_lat float,
     center_lng float,
@@ -283,6 +303,7 @@ export const supabase = createClient(
     id uuid default uuid_generate_v4() primary key,
     user_a uuid references profiles(id) on delete cascade,
     user_b uuid references profiles(id) on delete cascade,
+    intent text not null default 'normal' check (intent in ('normal', 'adult')),
     created_at timestamptz default now(),
     unique(user_a, user_b)
   );
