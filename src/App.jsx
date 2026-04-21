@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { supabase, supabaseConfigError } from './lib/supabaseClient'
 import LoginPage from './components/LoginPage.jsx'
 import OnboardingFlow from './components/OnboardingFlow.jsx'
@@ -46,6 +46,51 @@ function BannedScreen({ profile }) {
       </div>
     </div>
   )
+}
+
+function StaffStatusScreen({ title, message }) {
+  return (
+    <div className="min-h-screen bg-zone-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-zone-card border border-zone-border rounded-2xl p-5 text-center">
+        <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin mx-auto" />
+        <h1 className="text-zone-text text-lg font-display font-bold mt-4">{title}</h1>
+        <p className="text-zone-muted text-sm font-body mt-2">{message}</p>
+      </div>
+    </div>
+  )
+}
+
+function StaffErrorScreen({ error }) {
+  return (
+    <div className="min-h-screen bg-zone-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-zone-card border border-zone-border rounded-2xl p-5 text-center">
+        <p className="text-zone-coral text-sm font-body font-bold">Erro no /staff</p>
+        <h1 className="text-zone-text text-lg font-display font-bold mt-2">O painel não conseguiu renderizar</h1>
+        <p className="text-zone-muted text-xs font-mono mt-3 break-words">{error?.message || 'Erro desconhecido'}</p>
+        <a href="/" className="btn-primary inline-flex mt-5">Voltar ao app</a>
+      </div>
+    </div>
+  )
+}
+
+class StaffErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+
+  componentDidCatch(error, info) {
+    console.error('staff render error:', error, info)
+  }
+
+  render() {
+    if (this.state.error) return <StaffErrorScreen error={this.state.error} />
+    return this.props.children
+  }
 }
 
 function IconMap({ active }) {
@@ -283,7 +328,28 @@ export default function App() {
     )
   }
   if (legalPage) return <LegalPage page={legalPage} />
-  if (staffRoute && mode === 'app') return <StaffPage profile={profile} />
+  if (staffRoute) {
+    if (mode === 'loading') {
+      return <StaffStatusScreen title="Carregando staff" message="Verificando sua sessão e permissões de admin." />
+    }
+    if (mode === 'login') {
+      return <LoginPage onSuccess={() => setMode('loading')} />
+    }
+    if (mode === 'onboarding') {
+      return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />
+    }
+    if (mode === 'banned') {
+      return <BannedScreen profile={profile} />
+    }
+    if (mode === 'app') {
+      return (
+        <StaffErrorBoundary>
+          <StaffPage profile={profile} />
+        </StaffErrorBoundary>
+      )
+    }
+    return <StaffStatusScreen title="Preparando staff" message={`Estado atual: ${mode || 'desconhecido'}`} />
+  }
   if (mode === 'banned') return <BannedScreen profile={profile} />
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
