@@ -10,6 +10,7 @@ import GroupChatPage from './components/GroupChatPage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
+import StaffPage from './components/StaffPage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
@@ -19,6 +20,32 @@ const UNREAD_POLL_MS = 10000
 
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
+}
+
+function isBannedProfile(record) {
+  if (!record?.is_banned) return false
+  if (!record.banned_until) return true
+  return new Date(record.banned_until).getTime() > Date.now()
+}
+
+function BannedScreen({ profile }) {
+  return (
+    <div className="min-h-screen bg-zone-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-zone-card border border-zone-border rounded-2xl p-5 text-center">
+        <p className="text-zone-coral text-sm font-body font-bold">Conta suspensa</p>
+        <h1 className="text-zone-text text-xl font-display font-bold mt-2">Seu acesso ao ZoneChat foi limitado</h1>
+        <p className="text-zone-muted text-sm font-body mt-3">
+          Motivo: {profile?.ban_reason || 'violação dos Termos de Uso'}
+        </p>
+        <button
+          onClick={() => supabase.auth.signOut()}
+          className="btn-primary w-full mt-5"
+        >
+          Sair
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function IconMap({ active }) {
@@ -60,6 +87,7 @@ const TABS = [
 export default function App() {
   const landingPage = getLandingPage(window.location.pathname)
   const legalPage = getLegalPage(window.location.pathname)
+  const staffRoute = window.location.pathname === '/staff'
   const [mode, setMode] = useState('loading')
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -124,12 +152,12 @@ export default function App() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       if (session) loadProfile(session.user.id)
-      else setMode(landingPage ? 'landing' : 'login')
+      else setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login')
     })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       setSession(session)
       if (session) loadProfile(session.user.id)
-      else { setProfile(null); setMode(landingPage ? 'landing' : 'login') }
+      else { setProfile(null); setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login') }
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -202,7 +230,7 @@ export default function App() {
 
   async function loadProfile(userId) {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
-    if (data) { setProfile(data); setMode('app') }
+    if (data) { setProfile(data); setMode(isBannedProfile(data) ? 'banned' : 'app') }
     else setMode('onboarding')
   }
 
@@ -255,6 +283,8 @@ export default function App() {
     )
   }
   if (legalPage) return <LegalPage page={legalPage} />
+  if (staffRoute && mode === 'app') return <StaffPage profile={profile} />
+  if (mode === 'banned') return <BannedScreen profile={profile} />
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
   if (mode === 'onboarding') return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />

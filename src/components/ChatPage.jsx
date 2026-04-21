@@ -9,6 +9,15 @@ const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
 
+const REPORT_REASONS = [
+  { value: 'minor', label: 'Menor de idade' },
+  { value: 'nudity_outside_18', label: 'Nudez fora dos chats +18' },
+  { value: 'harassment', label: 'Assédio ou ameaça' },
+  { value: 'spam', label: 'Spam ou golpe' },
+  { value: 'illegal', label: 'Conteúdo ilegal' },
+  { value: 'other', label: 'Outro' },
+]
+
 // Cache de signed URLs para não regenerar toda hora
 const signedUrlCache = new Map() // path → { url, expiresAt }
 
@@ -127,7 +136,7 @@ function MediaContent({ msg }) {
 }
 
 // ─── Bubble de mensagem ───────────────────────────────────────────────────────
-function MsgBubble({ msg, isMe }) {
+function MsgBubble({ msg, isMe, onReport }) {
   const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const isMedia = msg.type === 'image' || msg.type === 'video' || msg.type === 'audio'
   const bubbleColor = isMe
@@ -140,6 +149,15 @@ function MsgBubble({ msg, isMe }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       className={`flex ${isMe ? 'justify-end' : 'justify-start'} mb-2`}
     >
+      {!isMe && onReport && (
+        <button
+          onClick={() => onReport(msg)}
+          className="self-end mb-1 mr-1 text-zone-muted hover:text-zone-amber"
+          title="Denunciar mensagem"
+        >
+          <Flag className="w-3.5 h-3.5" />
+        </button>
+      )}
       <div className={`max-w-[78%] rounded-2xl overflow-hidden ${bubbleColor}`}>
         {isMedia ? (
           <MediaContent msg={msg} />
@@ -228,6 +246,9 @@ export default function ChatPage({ profile, target, onBack }) {
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
   const [showActions, setShowActions] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  const [reportReason, setReportReason] = useState('minor')
+  const [reportMessage, setReportMessage] = useState(null)
   const [blocked, setBlocked] = useState(false)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
@@ -328,12 +349,15 @@ export default function ChatPage({ profile, target, onBack }) {
     try {
       const { error } = await supabase.from('reports').insert({
         reporter_id: profile.id,
-        reported_user_id: target.id,
+        reported_user_id: reportMessage?.sender_id || target.id,
         conversation_id: conversationId,
-        reason: 'chat',
+        message_id: reportMessage?.id || null,
+        reason: reportReason,
         status: 'open',
       })
       if (error) throw error
+      setShowReport(false)
+      setReportMessage(null)
       setShowActions(false)
       toast.success('Denúncia enviada')
     } catch (err) {
@@ -508,12 +532,60 @@ export default function ChatPage({ profile, target, onBack }) {
               Bloquear usuário
             </button>
             <button
-              onClick={reportConversation}
+              onClick={() => { setShowActions(false); setReportMessage(null); setShowReport(true) }}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
             >
               <Flag className="w-4 h-4 text-zone-amber" />
               Denunciar conversa
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showReport && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-[80] bg-black/60 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.98 }}
+              className="w-full max-w-sm bg-zone-card border border-zone-border rounded-2xl p-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-zone-text font-body font-bold text-sm">
+                    {reportMessage ? 'Denunciar mensagem' : 'Denunciar conversa'}
+                  </p>
+                  <p className="text-zone-muted font-body text-xs mt-1">Escolha o motivo para ajudar a moderação.</p>
+                </div>
+                <button onClick={() => { setShowReport(false); setReportMessage(null) }} className="text-zone-muted hover:text-zone-text">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-4 space-y-2">
+                {REPORT_REASONS.map(reason => (
+                  <label key={reason.value} className="flex items-center gap-2 rounded-xl border border-zone-border bg-zone-surface px-3 py-2 text-zone-text text-sm font-body">
+                    <input
+                      type="radio"
+                      name="report-reason"
+                      value={reason.value}
+                      checked={reportReason === reason.value}
+                      onChange={() => setReportReason(reason.value)}
+                    />
+                    {reason.label}
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-2 mt-4">
+                <button onClick={() => { setShowReport(false); setReportMessage(null) }} className="btn-ghost flex-1">Cancelar</button>
+                <button onClick={reportConversation} className="btn-primary flex-1">Enviar</button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -538,7 +610,15 @@ export default function ChatPage({ profile, target, onBack }) {
         ) : (
           <>
             {messages.map(msg => (
-              <MsgBubble key={msg.id} msg={msg} isMe={msg.sender_id === profile.id} />
+              <MsgBubble
+                key={msg.id}
+                msg={msg}
+                isMe={msg.sender_id === profile.id}
+                onReport={(message) => {
+                  setReportMessage(message)
+                  setShowReport(true)
+                }}
+              />
             ))}
             <div ref={bottomRef} />
           </>

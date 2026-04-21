@@ -17,6 +17,26 @@ export const supabase = createClient(
 
 /*
   ============================================================
+  SQL STAFF / ADMIN
+  ============================================================
+
+  Para habilitar /staff, denúncias completas e banimento:
+
+  1. Rode o arquivo:
+     supabase/staff-admin.sql
+
+  2. No final do arquivo, troque SEU_EMAIL_AQUI pelo e-mail da conta owner.
+
+  Campos/tabelas adicionados:
+  - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
+  - reports.target_type, staff_note, resolved_by, resolved_at
+  - admin_bans
+  - admin_actions
+
+  Observação: banimento real por IP precisa de backend/Edge Function para
+  capturar e validar IP com segurança. O frontend não deve ser fonte confiável.
+
+  ============================================================
   SUPABASE — SQL GRUPOS (rode no SQL Editor)
   Rode isso ALÉM do SQL anterior já existente
   ============================================================
