@@ -344,7 +344,7 @@ export default function App() {
     if (mode === 'app') {
       return (
         <StaffErrorBoundary>
-          <StaffPage profile={profile} />
+          <StaffPage profile={profile} onlineCount={onlineCount} />
         </StaffErrorBoundary>
       )
     }

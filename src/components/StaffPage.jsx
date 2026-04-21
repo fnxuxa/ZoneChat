@@ -85,7 +85,7 @@ function AccessDenied({ profile }) {
   )
 }
 
-export default function StaffPage({ profile }) {
+export default function StaffPage({ profile, onlineCount = 0 }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reports, setReports] = useState([])
@@ -93,7 +93,6 @@ export default function StaffPage({ profile }) {
   const [zones, setZones] = useState([])
   const [profileMap, setProfileMap] = useState({})
   const [messageMap, setMessageMap] = useState({})
-  const [onlineCount, setOnlineCount] = useState(0)
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
 
@@ -117,33 +116,6 @@ export default function StaffPage({ profile }) {
   useEffect(() => {
     if (!isStaff(profile)) return
     loadData()
-  }, [profile?.id])
-
-  useEffect(() => {
-    if (!isStaff(profile)) return
-    const channel = supabase.channel('presence:online', {
-      config: { presence: { key: `staff:${profile.id}` } },
-    })
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        setOnlineCount(Object.keys(channel.presenceState()).length)
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: profile.id,
-            username: profile.username,
-            staff: true,
-            online_at: new Date().toISOString(),
-          })
-        }
-      })
-
-    return () => {
-      channel.untrack()
-      channel.unsubscribe()
-    }
   }, [profile?.id])
 
   async function loadData() {
