@@ -44,6 +44,26 @@ export default function LoginPage({ onSuccess }) {
     }
   }
 
+  async function handleGoogleAuth() {
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+          queryParams: {
+            prompt: 'select_account',
+          },
+        },
+      })
+
+      if (error) throw error
+    } catch (err) {
+      toast.error(err.message || 'Erro ao entrar com Google')
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-zone-bg flex flex-col items-center justify-center px-4 relative overflow-hidden">
       {/* Background decoration */}
@@ -149,6 +169,18 @@ export default function LoginPage({ onSuccess }) {
             <span className="text-zone-muted text-xs font-body">ou</span>
             <div className="flex-1 h-px bg-zone-border" />
           </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleAuth}
+            disabled={loading}
+            className="btn-ghost w-full flex items-center justify-center gap-2 mb-3"
+          >
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[13px] font-bold text-zone-bg">
+              G
+            </span>
+            {tab === 'login' ? 'Entrar com Google' : 'Criar conta com Google'}
+          </button>
 
           <button
             onClick={handleGuest}
