@@ -193,7 +193,15 @@ export default function LoginPage({ onSuccess }) {
         </div>
 
         <p className="text-center text-zone-muted/60 text-xs mt-6 font-body leading-relaxed px-4">
-          Ao continuar, você confirma ter 18 anos ou mais e concorda com os Termos de Uso.
+          Ao continuar, você confirma ter 18 anos ou mais e concorda com os{' '}
+          <a href="/termos-de-uso" className="text-zone-accent hover:text-zone-teal transition-colors">
+            Termos de Uso
+          </a>{' '}
+          e a{' '}
+          <a href="/politica-de-privacidade" className="text-zone-accent hover:text-zone-teal transition-colors">
+            Política de Privacidade
+          </a>
+          .
         </p>
       </motion.div>
     </div>

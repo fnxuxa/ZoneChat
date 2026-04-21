@@ -9,6 +9,7 @@ import ChatPage from './components/ChatPage.jsx'
 import GroupChatPage from './components/GroupChatPage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
+import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
@@ -58,6 +59,7 @@ const TABS = [
 
 export default function App() {
   const landingPage = getLandingPage(window.location.pathname)
+  const legalPage = getLegalPage(window.location.pathname)
   const [mode, setMode] = useState('loading')
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -252,6 +254,7 @@ export default function App() {
       </div>
     )
   }
+  if (legalPage) return <LegalPage page={legalPage} />
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
   if (mode === 'onboarding') return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />

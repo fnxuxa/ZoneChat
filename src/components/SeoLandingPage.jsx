@@ -103,6 +103,7 @@ export default function SeoLandingPage({ page, onStart }) {
           <a href="/chat-com-estranhos">Estranhos</a>
           <a href="/omegle">Omegle</a>
           <a href="/buzzr">Buzzr</a>
+          <a href="/termos-de-uso">Termos</a>
         </nav>
         <button onClick={onStart} className="landing-nav__button">Entrar</button>
       </header>
@@ -214,6 +215,8 @@ export default function SeoLandingPage({ page, onStart }) {
         <a href="/chat-anonimo">chat anônimo</a>
         <a href="/chat-online">chat online</a>
         <a href="/chat-com-estranhos">chat com estranhos</a>
+        <a href="/politica-de-privacidade">privacidade</a>
+        <a href="/termos-de-uso">termos</a>
       </footer>
     </div>
   )
