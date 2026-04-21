@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
-import { X, Info, Move, Crosshair, Users, Crown } from 'lucide-react'
+import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
 import { toast } from 'sonner'
@@ -88,6 +88,109 @@ function isActiveRecord(record) {
 
 function formatKm2(km2) {
   return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil km²` : `${Math.round(km2)} km²`
+}
+
+function AdultZoneConfirmToast({ onConfirm, onCancel }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: '-50%', y: -18, scale: 0.98 }}
+      animate={{ opacity: 1, x: '-50%', y: 0, scale: 1 }}
+      exit={{ opacity: 0, x: '-50%', y: -14, scale: 0.98 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      style={{
+        position: 'absolute',
+        top: 112,
+        left: '50%',
+        zIndex: 2200,
+        width: 'calc(100% - 32px)',
+        maxWidth: 430,
+        pointerEvents: 'auto',
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: 18,
+          background: 'rgba(8,8,13,0.88)',
+          border: '1px solid rgba(255,255,255,0.08)',
+          boxShadow: '0 24px 80px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,77,94,0.08)',
+          backdropFilter: 'blur(18px)',
+        }}
+      >
+        <div style={{ height: 4, background: 'linear-gradient(90deg, #ff4d5e, #ff7a85)' }} />
+        <div style={{ padding: '16px 16px 14px' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 12,
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+                color: '#ff9aa4',
+                background: 'rgba(255,77,94,0.13)',
+                border: '1px solid rgba(255,77,94,0.26)',
+              }}
+            >
+              <AlertTriangle size={17} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, color: '#f4f4fb' }}>
+                Confirmar área +18?
+              </p>
+              <p style={{ margin: '5px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 12, lineHeight: 1.45, color: '#b8b8cc' }}>
+                A área +18 só encontra pessoas que também escolheram +18. Usar áreas normais para conversa +18 pode gerar cooldown ou banimento.
+              </p>
+            </div>
+            <button
+              onClick={onCancel}
+              aria-label="Fechar aviso"
+              style={{ border: 0, background: 'transparent', color: '#7a7a9a', padding: 2, cursor: 'pointer', display: 'flex' }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 14 }}>
+            <button
+              onClick={onCancel}
+              style={{
+                height: 42,
+                borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.08)',
+                background: 'rgba(255,255,255,0.03)',
+                color: '#b8b8cc',
+                fontFamily: 'DM Sans, sans-serif',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={onConfirm}
+              style={{
+                height: 42,
+                borderRadius: 12,
+                border: '1px solid rgba(255,77,94,0.4)',
+                background: 'linear-gradient(135deg, #ff4d5e, #e43e50)',
+                color: '#fff',
+                fontFamily: 'DM Sans, sans-serif',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 12px 28px rgba(255,77,94,0.22)',
+              }}
+            >
+              Confirmar +18
+            </button>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  )
 }
 
 function calcAreaKm2(bounds) {
@@ -646,6 +749,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [showTip, setShowTip] = useState(true)
   const [loadingZone, setLoadingZone] = useState(false)
   const [pendingGroupBounds, setPendingGroupBounds] = useState(null)
+  const [pendingAdultBounds, setPendingAdultBounds] = useState(null)
   const [zoneResult, setZoneResult] = useState(null)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
   const [heatmapZones, setHeatmapZones] = useState([])
@@ -654,7 +758,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [freeChangesLeft, setFreeChangesLeft] = useState(FREE_ZONE_CHANGES_START)
   const [hasZoneMatches, setHasZoneMatches] = useState(false)
   const [now, setNow] = useState(Date.now())
-  const isSelecting = mapMode === 'select' || mapMode === 'group'
+  const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
   const zoneRemainingMs = myZoneExpiresAt ? Math.max(0, new Date(myZoneExpiresAt).getTime() - now) : 0
   const zoneAgeMs = myZoneStartedAt ? Math.max(0, now - new Date(myZoneStartedAt).getTime()) : 0
@@ -738,19 +842,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     if (data) setHeatmapZones(data.filter(isActiveRecord))
   }
 
-  async function handleSelectionDone(bounds) {
+  async function handleSelectionDone(bounds, options = {}) {
     setShowTip(false)
     if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
       toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
       setMapMode('navigate')
       return
     }
-    if (mapMode === 'select' && zoneMode === 'adult') {
-      const ok = window.confirm('A área +18 só encontra pessoas que também escolheram +18. Usar áreas normais para conversa +18 pode gerar cooldown ou banimento. Confirmar seleção +18?')
-      if (!ok) {
-        setMapMode('navigate')
-        return
-      }
+    if (mapMode === 'select' && zoneMode === 'adult' && !options.skipAdultConfirm) {
+      setPendingAdultBounds(bounds)
+      return
     }
     if (mapMode === 'select' && zoneLocked) {
       toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
@@ -827,6 +928,18 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       expiresLabel: hasPremium(profile) ? '24h ativa' : '4h ativa',
     })
     loadHeatmapZones()
+  }
+
+  function cancelAdultSelection() {
+    setPendingAdultBounds(null)
+    setMapMode('navigate')
+  }
+
+  async function confirmAdultSelection() {
+    const bounds = pendingAdultBounds
+    setPendingAdultBounds(null)
+    if (!bounds) return
+    await handleSelectionDone(bounds, { skipAdultConfirm: true })
   }
 
   async function fetchNearby(myBounds) {
@@ -1066,6 +1179,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
               </p>
             </div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {pendingAdultBounds && (
+          <AdultZoneConfirmToast
+            onConfirm={confirmAdultSelection}
+            onCancel={cancelAdultSelection}
+          />
         )}
       </AnimatePresence>
 
