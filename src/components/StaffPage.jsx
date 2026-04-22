@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Ban, Flame, Map, RefreshCcw, ShieldAlert, Users } from 'lucide-react'
+import { Ban, Flame, Map, MessageCircle, RefreshCcw, ShieldAlert, Users } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -85,7 +85,7 @@ function AccessDenied({ profile }) {
   )
 }
 
-export default function StaffPage({ profile, onlineCount = 0 }) {
+export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reports, setReports] = useState([])
@@ -95,6 +95,7 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
   const [messageMap, setMessageMap] = useState({})
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
+  const [banHours, setBanHours] = useState('')
 
   const stats = useMemo(() => {
     const openReports = reports.filter(r => r.status === 'open').length
@@ -213,42 +214,41 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
     }
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          is_banned: true,
-          ban_reason: reason,
-          banned_at: new Date().toISOString(),
-          banned_by: profile.id,
-        })
-        .eq('id', userId)
+      const hours = Number(banHours)
+      const bannedUntil = Number.isFinite(hours) && hours > 0
+        ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+        : null
+      const { data, error } = await supabase.functions.invoke('admin-ban-user', {
+        body: {
+          targetUserId: userId,
+          reason,
+          bannedUntil,
+        },
+      })
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: true, ban_reason: reason } : p))
-      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: true, ban_reason: reason } }))
+      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: true, ban_reason: reason, banned_until: bannedUntil } : p))
+      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: true, ban_reason: reason, banned_until: bannedUntil } }))
+      setZones(prev => prev.filter(z => z.user_id !== userId))
       toast.success('Usuário banido')
+      if (data?.authBanWarning) toast.info('Perfil banido. Banimento no Auth retornou aviso, mas o app já bloqueia o perfil.')
     } catch (err) {
       console.error('banUser:', err)
-      toast.error('Não foi possível banir. Confira as colunas/políticas de admin no Supabase.')
+      toast.error(err?.context?.error || err?.message || 'Não foi possível banir pelo backend.')
     }
   }
 
   async function unbanUser(userId) {
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          is_banned: false,
-          ban_reason: null,
-          banned_until: null,
-        })
-        .eq('id', userId)
+      const { error } = await supabase.functions.invoke('admin-unban-user', {
+        body: { targetUserId: userId },
+      })
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: false, ban_reason: null } : p))
-      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: false, ban_reason: null } }))
+      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: false, ban_reason: null, banned_until: null } : p))
+      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: false, ban_reason: null, banned_until: null } }))
       toast.success('Usuário desbanido')
     } catch (err) {
       console.error('unbanUser:', err)
-      toast.error('Não foi possível remover o banimento')
+      toast.error(err?.context?.error || err?.message || 'Não foi possível remover o banimento pelo backend.')
     }
   }
 
@@ -416,12 +416,21 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
             Motivo
             <textarea value={banReason} onChange={e => setBanReason(e.target.value)} rows={3} />
           </label>
+          <label className="staff-field">
+            Duração em horas
+            <input
+              value={banHours}
+              onChange={e => setBanHours(e.target.value)}
+              inputMode="numeric"
+              placeholder="vazio = permanente"
+            />
+          </label>
           <button className="staff-button staff-button--danger" onClick={() => banUser()}>
             <Ban size={15} />
             Banir conta
           </button>
           <p className="staff-hint">
-            Banimento por Google, convidado e e-mail funciona pela conta/perfil. Banimento por IP exige captura confiável no backend.
+            O banimento agora roda por Edge Function com service role: bloqueia o perfil, registra auditoria, derruba zonas ativas e tenta aplicar banimento no Auth. IP só fica confiável depois de salvar hash de IP no backend.
           </p>
         </aside>
 
@@ -442,12 +451,20 @@ export default function StaffPage({ profile, onlineCount = 0 }) {
                   <h3>{user.username || 'sem nome'}</h3>
                   <p>{user.is_guest ? 'convidado' : 'conta'} · {user.gender || 'sem gênero'} · {fmtDate(user.created_at)}</p>
                   <span>{user.id}</span>
-                  {user.is_banned && <strong>Banido: {user.ban_reason || 'sem motivo'}</strong>}
+                  {user.is_banned && (
+                    <strong>
+                      Banido: {user.ban_reason || 'sem motivo'} {user.banned_until ? `até ${fmtDate(user.banned_until)}` : 'permanente'}
+                    </strong>
+                  )}
                   {user.cooldown_until && new Date(user.cooldown_until).getTime() > Date.now() && (
                     <strong>Cooldown {user.cooldown_scope}: {user.cooldown_reason || 'sem motivo'} até {fmtDate(user.cooldown_until)}</strong>
                   )}
                 </div>
                 <div className="staff-user__actions">
+                  <button onClick={() => onOpenChat?.(user)}>
+                    <MessageCircle size={13} />
+                    Chat
+                  </button>
                   <button onClick={() => applyCooldown(user.id, 'adult', 24, 'Uso +18 fora da área +18')}>CD +18</button>
                   <button onClick={() => applyCooldown(user.id, 'chat', 24, 'Cooldown de chat')}>CD chat</button>
                   {user.cooldown_until && <button onClick={() => clearCooldown(user.id)}>Sem CD</button>}

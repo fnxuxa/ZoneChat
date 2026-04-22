@@ -81,7 +81,10 @@ function PersonCard({ person, onChat, onInvite }) {
         >
           {initials}
         </div>
-        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-zone-teal rounded-full border-2 border-zone-card online-dot" />
+        <div
+          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-zone-muted rounded-full border-2 border-zone-card"
+          title="Zona ativa, não necessariamente online"
+        />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
@@ -291,11 +294,18 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           <div className="w-7 h-7 bg-zone-accent/10 border border-zone-accent/20 rounded-lg flex items-center justify-center">
             <Users className="w-3.5 h-3.5 text-zone-accent" />
           </div>
-          <p className="text-zone-text text-sm font-body font-medium">
-            {tab === 'people'
-              ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
-              : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
-          </p>
+          <div>
+            <p className="text-zone-text text-sm font-body font-medium">
+              {tab === 'people'
+                ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
+                : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
+            </p>
+            {tab === 'people' && (
+              <p className="text-zone-muted text-[10px] font-body mt-0.5">
+                Mostra zonas ativas, mesmo se a pessoa saiu do app.
+              </p>
+            )}
+          </div>
         </div>
         <button
           onClick={() => tab === 'people' ? onRefresh() : fetchGroups()}

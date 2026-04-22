@@ -153,3 +153,9 @@ where u.id = p.id
 -- Banimento real por IP precisa ser aplicado no backend/Edge Function,
 -- lendo headers como x-forwarded-for, gerando hash com segredo e bloqueando
 -- antes de liberar ações sensíveis. Não confie em IP enviado pelo frontend.
+--
+-- Edge Functions usadas pelo /staff:
+-- supabase functions deploy admin-ban-user --project-ref SEU_PROJECT_REF --workdir ".\"
+-- supabase functions deploy admin-unban-user --project-ref SEU_PROJECT_REF --workdir ".\"
+-- Essas functions usam SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL e SUPABASE_ANON_KEY
+-- providos automaticamente pelo Supabase no ambiente remoto.

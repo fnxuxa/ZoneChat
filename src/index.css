@@ -936,7 +936,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  max-width: 220px;
+  max-width: 300px;
 }
 
 .staff-avatar {

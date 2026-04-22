@@ -347,10 +347,13 @@ export default function App() {
     if (mode === 'banned') {
       return <BannedScreen profile={profile} />
     }
+    if (mode === 'chat' && chatTarget) {
+      return <ChatPage profile={profile} target={chatTarget} onBack={closeChat} />
+    }
     if (mode === 'app') {
       return (
         <StaffErrorBoundary>
-          <StaffPage profile={profile} onlineCount={onlineCount} />
+          <StaffPage profile={profile} onlineCount={onlineCount} onOpenChat={openChat} />
         </StaffErrorBoundary>
       )
     }
