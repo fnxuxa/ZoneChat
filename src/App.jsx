@@ -276,8 +276,25 @@ export default function App() {
 
   async function loadProfile(userId) {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
-    if (data) { setProfile(data); setMode(isBannedProfile(data) ? 'banned' : 'app') }
+    if (data) {
+      if (data.is_guest) touchGuestLastSeen(userId)
+      setProfile(data)
+      setMode(isBannedProfile(data) ? 'banned' : 'app')
+    }
     else setMode('onboarding')
+  }
+
+  async function touchGuestLastSeen(userId) {
+    try {
+      const key = `zonechat_guest_seen_${userId}`
+      const last = Number(localStorage.getItem(key) || 0)
+      if (Date.now() - last < 6 * 60 * 60 * 1000) return
+      const now = new Date().toISOString()
+      const { error } = await supabase.from('profiles').update({ last_seen_at: now }).eq('id', userId)
+      if (!error) localStorage.setItem(key, String(Date.now()))
+    } catch {
+      // last_seen_at is a cleanup hint; login should not fail if the column is missing.
+    }
   }
 
   function openChat(target) { setChatTarget(target); setMode('chat') }

@@ -29,12 +29,17 @@ export const supabase = createClient(
 
   Campos/tabelas adicionados:
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
+  - profiles.last_seen_at para limpeza de convidados inativos
   - reports.target_type, staff_note, resolved_by, resolved_at
   - admin_bans
   - admin_actions
 
   Observação: banimento real por IP precisa de backend/Edge Function para
   capturar e validar IP com segurança. O frontend não deve ser fonte confiável.
+
+  Para apagar convidados inativos ha 15 dias:
+  - Rode supabase/cleanup-guest-accounts.sql
+  - O app atualiza profiles.last_seen_at para guests a cada ~6h.
 
   ============================================================
   SQL MODOS DE ZONA / +18 / COOLDOWN
@@ -283,6 +288,7 @@ export const supabase = createClient(
     cooldown_until timestamptz,
     cooldown_reason text,
     cooldown_scope text check (cooldown_scope is null or cooldown_scope in ('all', 'chat', 'zone_create', 'adult')),
+    last_seen_at timestamptz default now(),
     created_at timestamptz default now()
   );
 
