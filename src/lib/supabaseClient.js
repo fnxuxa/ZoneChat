@@ -48,6 +48,9 @@ export const supabase = createClient(
   Campos adicionados:
   - zones.zone_mode: 'normal' | 'adult'
   - conversations.intent: 'normal' | 'adult'
+  - conversations.adult_requested_by, adult_requested_at,
+    adult_request_status, adult_responded_by, adult_responded_at
+  - messages.type tambem aceita 'system', 'adult_request', 'adult_response'
   - profiles.cooldown_until, cooldown_reason, cooldown_scope
 
   Free: 1 zona ativa total. Premium: 1 zona normal + 1 zona +18.
@@ -304,6 +307,12 @@ export const supabase = createClient(
     user_a uuid references profiles(id) on delete cascade,
     user_b uuid references profiles(id) on delete cascade,
     intent text not null default 'normal' check (intent in ('normal', 'adult')),
+    adult_requested_by uuid references profiles(id) on delete set null,
+    adult_requested_at timestamptz,
+    adult_request_status text not null default 'none'
+      check (adult_request_status in ('none', 'pending', 'accepted', 'declined')),
+    adult_responded_by uuid references profiles(id) on delete set null,
+    adult_responded_at timestamptz,
     created_at timestamptz default now(),
     unique(user_a, user_b)
   );
@@ -314,7 +323,7 @@ export const supabase = createClient(
     sender_id uuid references profiles(id) on delete cascade,
     content text not null default '',
     type text not null default 'text'
-      check (type in ('text', 'image', 'audio', 'video')),
+      check (type in ('text', 'image', 'audio', 'video', 'system', 'adult_request', 'adult_response')),
     media_url text,
     read_by uuid[] default '{}',
     created_at timestamptz default now()

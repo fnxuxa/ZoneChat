@@ -8,6 +8,7 @@ const MAX_FILE_MB = 50
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
+const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
 
 const REPORT_REASONS = [
   { value: 'minor', label: 'Menor de idade' },
@@ -23,6 +24,15 @@ function isCooldownActive(profile, scopes = []) {
   if (!profile?.cooldown_until) return false
   if (new Date(profile.cooldown_until).getTime() <= Date.now()) return false
   return !profile.cooldown_scope || scopes.includes(profile.cooldown_scope) || profile.cooldown_scope === 'all'
+}
+
+function parseSystemContent(content) {
+  if (!content) return {}
+  try {
+    return JSON.parse(content)
+  } catch {
+    return { text: content }
+  }
 }
 
 // Cache de signed URLs para não regenerar toda hora
@@ -143,7 +153,78 @@ function MediaContent({ msg }) {
 }
 
 // ─── Bubble de mensagem ───────────────────────────────────────────────────────
-function MsgBubble({ msg, isMe, onReport }) {
+function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse }) {
+  const data = parseSystemContent(msg.content)
+  const requesterName = isMe ? profile.username : target.username
+  const responderName = isMe ? profile.username : target.username
+  const canRespond = msg.type === 'adult_request'
+    && !isMe
+    && conversationIntent !== 'adult'
+    && adultRequestStatus === 'pending'
+    && adultRequestedBy === msg.sender_id
+
+  let title = data.text || 'Aviso do sistema'
+  let detail = ''
+
+  if (msg.type === 'adult_request') {
+    title = `${requesterName} solicitou chat +18`
+    detail = 'Trocar para chat +18? Se não aceitar, conteúdo +18 fora desse modo pode resultar em denúncia, cooldown ou banimento.'
+  }
+  if (msg.type === 'adult_response') {
+    title = data.accepted
+      ? 'Chat +18 ativado'
+      : `${responderName} recusou o chat +18`
+    detail = data.accepted
+      ? 'As duas pessoas aceitaram. A conversa agora está marcada como +18.'
+      : 'Respeite a recusa. Enviar conteúdo +18 sem consentimento pode resultar em banimento.'
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex justify-center my-3"
+    >
+      <div className="max-w-[88%] rounded-2xl border border-zone-border bg-zone-card/70 px-4 py-3 text-center shadow-lg">
+        <p className="text-zone-text text-xs font-body font-bold">{title}</p>
+        {detail && <p className="text-zone-muted text-[11px] font-body leading-relaxed mt-1">{detail}</p>}
+        {canRespond && (
+          <div className="flex justify-center gap-2 mt-3">
+            <button
+              onClick={() => onAdultResponse(false)}
+              className="h-8 px-4 rounded-lg border border-zone-border bg-zone-surface text-zone-muted text-xs font-body font-bold"
+            >
+              Não
+            </button>
+            <button
+              onClick={() => onAdultResponse(true)}
+              className="h-8 px-4 rounded-lg border border-[#ff4d5e]/40 bg-[#ff4d5e]/18 text-[#ffb8b8] text-xs font-body font-bold"
+            >
+              Sim
+            </button>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  )
+}
+
+function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse }) {
+  if (SYSTEM_TYPES.includes(msg.type)) {
+    return (
+      <SystemBubble
+        msg={msg}
+        isMe={isMe}
+        target={target}
+        profile={profile}
+        conversationIntent={conversationIntent}
+        adultRequestStatus={adultRequestStatus}
+        adultRequestedBy={adultRequestedBy}
+        onAdultResponse={onAdultResponse}
+      />
+    )
+  }
+
   const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const isMedia = msg.type === 'image' || msg.type === 'video' || msg.type === 'audio'
   const bubbleColor = isMe
@@ -250,6 +331,9 @@ export default function ChatPage({ profile, target, onBack }) {
   const [text, setText] = useState('')
   const [conversationId, setConversationId] = useState(null)
   const [conversationIntent, setConversationIntent] = useState(target.intent || target.zone_mode || 'normal')
+  const [adultRequestStatus, setAdultRequestStatus] = useState('none')
+  const [adultRequestedBy, setAdultRequestedBy] = useState(null)
+  const [adultBusy, setAdultBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -278,12 +362,22 @@ export default function ChatPage({ profile, target, onBack }) {
       const userA = profile.id < target.id ? profile.id : target.id
       const userB = profile.id < target.id ? target.id : profile.id
 
-      let { data: conv } = await supabase
+      let { data: conv, error: convError } = await supabase
         .from('conversations')
-        .select('id, intent')
+        .select('id, intent, adult_requested_by, adult_request_status, adult_requested_at, adult_responded_by, adult_responded_at')
         .eq('user_a', userA)
         .eq('user_b', userB)
         .maybeSingle()
+      if (convError && String(convError.message || '').includes('adult_')) {
+        ;({ data: conv } = await supabase
+          .from('conversations')
+          .select('id, intent')
+          .eq('user_a', userA)
+          .eq('user_b', userB)
+          .maybeSingle())
+      } else if (convError) {
+        throw convError
+      }
 
       if (!conv) {
         const { data: newConv, error } = await supabase
@@ -320,7 +414,7 @@ export default function ChatPage({ profile, target, onBack }) {
       if (!conv) throw new Error('Não foi possível criar a conversa')
 
       setConversationId(conv.id)
-      setConversationIntent(conv.intent || target.intent || target.zone_mode || 'normal')
+      updateConversationState(conv)
       await loadBlockState()
       await loadMessages(conv.id)
       await markAllRead(conv.id)
@@ -331,6 +425,12 @@ export default function ChatPage({ profile, target, onBack }) {
     } finally {
       setLoading(false)
     }
+  }
+
+  function updateConversationState(conv) {
+    setConversationIntent(conv.intent || target.intent || target.zone_mode || 'normal')
+    setAdultRequestStatus(conv.adult_request_status || 'none')
+    setAdultRequestedBy(conv.adult_requested_by || null)
   }
 
   async function loadBlockState() {
@@ -415,6 +515,12 @@ export default function ChatPage({ profile, target, onBack }) {
     channelRef.current = supabase
       .channel(`chat:${convId}`)
       .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'conversations',
+        filter: `id=eq.${convId}`,
+      }, (payload) => {
+        updateConversationState(payload.new)
+      })
+      .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'messages',
         filter: `conversation_id=eq.${convId}`,
       }, async (payload) => {
@@ -426,6 +532,19 @@ export default function ChatPage({ profile, target, onBack }) {
           if (filtered.find(m => m.id === newMsg.id)) return filtered
           return [...filtered, newMsg]
         })
+        if (newMsg.type === 'adult_response') {
+          const data = parseSystemContent(newMsg.content)
+          if (data.accepted) {
+            setConversationIntent('adult')
+            setAdultRequestStatus('accepted')
+          } else {
+            setAdultRequestStatus('declined')
+          }
+        }
+        if (newMsg.type === 'adult_request') {
+          setAdultRequestStatus('pending')
+          setAdultRequestedBy(newMsg.sender_id)
+        }
         if (newMsg.sender_id !== profile.id) {
           await supabase.from('messages')
             .update({ read_by: [profile.id] })
@@ -433,6 +552,89 @@ export default function ChatPage({ profile, target, onBack }) {
         }
       })
       .subscribe()
+  }
+
+  async function insertSystemMessage(type, data) {
+    const { error } = await supabase.from('messages').insert({
+      conversation_id: conversationId,
+      sender_id: profile.id,
+      content: JSON.stringify(data),
+      type,
+    })
+    if (error) throw error
+  }
+
+  async function requestAdultChat() {
+    if (!conversationId || adultBusy) return
+    if (conversationIntent === 'adult') {
+      toast.info('Chat +18 já está ativo.')
+      return
+    }
+    if (adultRequestStatus === 'pending') {
+      toast.info(adultRequestedBy === profile.id ? 'Você já solicitou chat +18.' : 'Responda à solicitação no chat.')
+      return
+    }
+
+    setAdultBusy(true)
+    try {
+      const { error } = await supabase
+        .from('conversations')
+        .update({
+          adult_requested_by: profile.id,
+          adult_requested_at: new Date().toISOString(),
+          adult_request_status: 'pending',
+          adult_responded_by: null,
+          adult_responded_at: null,
+        })
+        .eq('id', conversationId)
+      if (error) throw error
+      setAdultRequestStatus('pending')
+      setAdultRequestedBy(profile.id)
+      await insertSystemMessage('adult_request', {
+        requested_by: profile.id,
+        status: 'pending',
+      })
+      toast.success('Solicitação +18 enviada')
+    } catch (err) {
+      console.error('requestAdultChat:', err)
+      toast.error('Não foi possível solicitar chat +18. Rode o SQL de consentimento +18.')
+    } finally {
+      setAdultBusy(false)
+    }
+  }
+
+  async function answerAdultRequest(accepted) {
+    if (!conversationId || adultBusy || adultRequestedBy === profile.id) return
+    setAdultBusy(true)
+    try {
+      const updates = {
+        adult_request_status: accepted ? 'accepted' : 'declined',
+        adult_responded_by: profile.id,
+        adult_responded_at: new Date().toISOString(),
+      }
+      if (accepted) updates.intent = 'adult'
+
+      const { error } = await supabase
+        .from('conversations')
+        .update(updates)
+        .eq('id', conversationId)
+      if (error) throw error
+
+      setAdultRequestStatus(accepted ? 'accepted' : 'declined')
+      if (accepted) setConversationIntent('adult')
+
+      await insertSystemMessage('adult_response', {
+        accepted,
+        requested_by: adultRequestedBy,
+        responded_by: profile.id,
+      })
+      toast.success(accepted ? 'Chat +18 ativado' : 'Chat +18 recusado')
+    } catch (err) {
+      console.error('answerAdultRequest:', err)
+      toast.error('Não foi possível responder à solicitação +18.')
+    } finally {
+      setAdultBusy(false)
+    }
   }
 
   async function sendText(e) {
@@ -515,6 +717,8 @@ export default function ChatPage({ profile, target, onBack }) {
   }
 
   const initials = target.username?.slice(0, 2).toUpperCase() || '??'
+  const adultActive = conversationIntent === 'adult'
+  const adultPendingByMe = adultRequestStatus === 'pending' && adultRequestedBy === profile.id
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg relative">
@@ -543,6 +747,40 @@ export default function ChatPage({ profile, target, onBack }) {
             <MapPin className="w-3 h-3" /> Área em comum · msgs por 48h
           </p>
         </div>
+        <button
+          onClick={requestAdultChat}
+          disabled={adultBusy || adultActive || adultPendingByMe}
+          className="hidden sm:flex items-center gap-2 rounded-full border px-3 py-1.5 transition-all disabled:cursor-default"
+          style={{
+            borderColor: adultActive ? 'rgba(255,77,94,0.45)' : adultPendingByMe ? 'rgba(255,169,77,0.36)' : 'rgba(122,122,154,0.28)',
+            background: adultActive ? 'rgba(255,77,94,0.16)' : adultPendingByMe ? 'rgba(255,169,77,0.12)' : 'rgba(26,26,38,0.7)',
+            color: adultActive ? '#ffb8b8' : adultPendingByMe ? '#ffc078' : '#aaaabe',
+          }}
+          title={adultActive ? 'Chat +18 ativo' : adultPendingByMe ? 'Solicitação +18 enviada' : 'Solicitar chat +18'}
+        >
+          <span className="text-[11px] font-body font-bold whitespace-nowrap">Chat +18</span>
+          <span
+            className="relative block h-4 w-7 rounded-full transition-colors"
+            style={{ background: adultActive ? '#ff4d5e' : adultPendingByMe ? '#ffa94d' : '#3a3a4d' }}
+          >
+            <span
+              className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all"
+              style={{ left: (adultActive || adultPendingByMe) ? 13 : 2 }}
+            />
+          </span>
+        </button>
+        <button
+          onClick={requestAdultChat}
+          disabled={adultBusy || adultActive || adultPendingByMe}
+          className="sm:hidden rounded-full border px-2 py-1 text-[10px] font-body font-bold whitespace-nowrap disabled:cursor-default"
+          style={{
+            borderColor: adultActive ? 'rgba(255,77,94,0.45)' : adultPendingByMe ? 'rgba(255,169,77,0.36)' : 'rgba(122,122,154,0.28)',
+            background: adultActive ? 'rgba(255,77,94,0.16)' : adultPendingByMe ? 'rgba(255,169,77,0.12)' : 'rgba(26,26,38,0.7)',
+            color: adultActive ? '#ffb8b8' : adultPendingByMe ? '#ffc078' : '#aaaabe',
+          }}
+        >
+          Chat +18
+        </button>
         <button onClick={() => setShowActions(v => !v)} className="p-2 text-zone-muted hover:text-zone-text">
           <MoreVertical className="w-4 h-4" />
         </button>
@@ -646,6 +884,12 @@ export default function ChatPage({ profile, target, onBack }) {
                 key={msg.id}
                 msg={msg}
                 isMe={msg.sender_id === profile.id}
+                target={target}
+                profile={profile}
+                conversationIntent={conversationIntent}
+                adultRequestStatus={adultRequestStatus}
+                adultRequestedBy={adultRequestedBy}
+                onAdultResponse={answerAdultRequest}
                 onReport={(message) => {
                   setReportMessage(message)
                   setShowReport(true)
