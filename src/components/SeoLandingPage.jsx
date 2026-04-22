@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search } from 'lucide-react'
+import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeCheck } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
 
 const comparisons = [
@@ -13,6 +13,7 @@ const faqs = [
   ['O ZoneChat é um chat anônimo?', 'Sim. Você pode entrar como convidado, selecionar uma área e conversar sem publicar sua localização exata.'],
   ['É parecido com Omegle?', 'A ideia de conversar com estranhos existe, mas o ZoneChat usa mapa e zonas temporárias para dar contexto às conversas. Não temos afiliação com Omegle.'],
   ['Dá para conversar com desconhecidos?', 'Sim. O ZoneChat foi feito para conversar com desconhecidos online, mas com o contexto de uma área escolhida no mapa.'],
+  ['Tem chat +18?', 'Sim. O ZoneChat tem chat +18 com consentimento: a conversa só muda para +18 quando as duas pessoas aceitam no próprio chat.'],
   ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
@@ -31,6 +32,7 @@ function SeoJsonLd({ page }) {
       'chat anônimo online',
       'chat com desconhecidos por mapa',
       'conversar com desconhecidos',
+      'chat +18 com consentimento',
       'chat com estranhos por mapa',
       'grupos regionais',
       'zonas temporárias',
@@ -150,7 +152,7 @@ export default function SeoLandingPage({ page, onStart }) {
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
             <div className="landing-keywords" aria-label="Topicos">
-              {['chat anônimo', 'chat com desconhecidos', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map(item => (
+              {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map(item => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -175,6 +177,19 @@ export default function SeoLandingPage({ page, onStart }) {
                 <p>{text}</p>
               </article>
             ))}
+          </div>
+        </section>
+
+        <section className="landing-section landing-section--adult">
+          <div className="landing-adult-note">
+            <BadgeCheck size={19} />
+            <div>
+              <p>Chat +18 com consentimento</p>
+              <h2>Conversas adultas só mudam para +18 quando as duas pessoas aceitam.</h2>
+              <span>
+                O ZoneChat permite solicitar chat +18 dentro da conversa. Se a outra pessoa recusar, conteúdo adulto fora desse modo pode ser denunciado e gerar cooldown ou banimento.
+              </span>
+            </div>
           </div>
         </section>
 

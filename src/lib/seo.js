@@ -3,7 +3,7 @@ const SITE_URL = 'https://zonechat.com.br'
 export const landingPages = {
   '/': {
     title: 'ZoneChat - Chat anônimo por mapa para conversar online',
-    description: 'Chat anônimo online por regiões. Selecione uma área no mapa e converse com desconhecidos e estranhos sem mostrar sua localização exata.',
+    description: 'Chat anônimo online por regiões. Converse com desconhecidos, chats +18 com consentimento e grupos regionais sem mostrar sua localização exata.',
     h1: 'Chat anônimo por mapa',
     eyebrow: 'Chat online por regiões',
     intro: 'Entre em uma área do mapa, encontre pessoas com zonas parecidas e comece a conversar com desconhecidos sem expor sua localização exata.',
@@ -11,7 +11,7 @@ export const landingPages = {
   },
   '/chat-anonimo': {
     title: 'Chat anônimo online por mapa | ZoneChat',
-    description: 'Use o ZoneChat para entrar em um chat anônimo por região. Converse com estranhos online escolhendo uma área no mapa.',
+    description: 'Use o ZoneChat para entrar em um chat anônimo por região. Converse com estranhos online escolhendo uma área no mapa, com opção de chat +18 consentido.',
     h1: 'Chat anônimo online',
     eyebrow: 'Converse sem perfil público',
     intro: 'Um chat anônimo feito para descobrir pessoas por área, não por seguidores, curtidas ou algoritmo.',
@@ -27,7 +27,7 @@ export const landingPages = {
   },
   '/chat-com-desconhecidos': {
     title: 'Chat com desconhecidos online por mapa | ZoneChat',
-    description: 'Use o ZoneChat para conversar com desconhecidos online escolhendo uma região no mapa. Chat anônimo, grupos regionais e conversas temporárias.',
+    description: 'Use o ZoneChat para conversar com desconhecidos online escolhendo uma região no mapa. Chat anônimo, chat +18 com consentimento e grupos regionais.',
     h1: 'Conversar com desconhecidos por mapa',
     eyebrow: 'Chat com desconhecidos',
     intro: 'Escolha uma área no mapa para conversar com desconhecidos que também estão procurando pessoas naquela região digital.',
@@ -112,7 +112,7 @@ export function applySeo(page) {
   upsertMeta('meta[name="description"]', { name: 'description', content: page.description })
   upsertMeta('meta[name="keywords"]', {
     name: 'keywords',
-    content: 'chat anônimo, chat anonimo, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, omegle, buzzr, alternativa omegle, alternativa buzzr, chat por mapa',
+    content: 'chat anônimo, chat anonimo, chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, omegle, buzzr, alternativa omegle, alternativa buzzr, chat por mapa',
   })
   upsertMeta('meta[property="og:title"]', { property: 'og:title', content: page.title })
   upsertMeta('meta[property="og:description"]', { property: 'og:description', content: page.description })
