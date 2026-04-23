@@ -59,6 +59,12 @@ export const supabase = createClient(
   - profiles.cooldown_until, cooldown_reason, cooldown_scope
 
   Free: 1 zona ativa total. Premium: 1 zona normal + 1 zona +18.
+  Tutorial e avisos de area:
+  - O tutorial de primeiro uso do mapa fica salvo no localStorage.
+  - "Avisar quando alguem entrar nessa area" tambem fica salvo no navegador
+    por enquanto e gera toast in-app; ainda nao e push notification.
+  - "X pessoas passaram por essa area hoje" usa zonas ativas com updated_at
+    no dia atual e intersecao de bounds no frontend.
 
   ============================================================
   SUPABASE — SQL GRUPOS (rode no SQL Editor)

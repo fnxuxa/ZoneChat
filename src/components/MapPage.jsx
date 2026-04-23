@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
-import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle } from 'lucide-react'
+import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
 import { toast } from 'sonner'
@@ -27,6 +27,9 @@ const FREE_GROUP_HOURS = 48
 const PREMIUM_GROUP_HOURS = 168
 const FREE_ACTIVE_GROUP_LIMIT = 1
 const PREMIUM_ACTIVE_GROUP_LIMIT = 5
+const AREA_ALERT_POLL_MS = 60000
+const AREA_TUTORIAL_KEY = 'zonechat-map-tutorial-v2'
+const AREA_ALERT_KEY_PREFIX = 'zonechat-area-alert'
 const ZONE_MODES = {
   normal: { id: 'normal', label: 'Conversa', color: '#00d4aa', fill: 'rgba(0,212,170,0.08)' },
   adult: { id: 'adult', label: '+18', color: '#ff4d5e', fill: 'rgba(255,77,94,0.12)' },
@@ -84,6 +87,60 @@ function getZoneStartedAt(zoneRecord) {
 
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
+}
+
+function getTodayStartIso() {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
+function getAlertStorageKey(profileId) {
+  return `${AREA_ALERT_KEY_PREFIX}:${profileId || 'guest'}`
+}
+
+function getBoundsSignature(bounds, mode) {
+  if (!bounds) return ''
+  return JSON.stringify({
+    mode: mode || 'normal',
+    north: Number(bounds.north).toFixed(4),
+    south: Number(bounds.south).toFixed(4),
+    east: Number(bounds.east).toFixed(4),
+    west: Number(bounds.west).toFixed(4),
+  })
+}
+
+function readAreaAlert(profileId) {
+  try {
+    const raw = localStorage.getItem(getAlertStorageKey(profileId))
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeAreaAlert(profileId, payload) {
+  try {
+    localStorage.setItem(getAlertStorageKey(profileId), JSON.stringify(payload))
+  } catch {
+    // noop
+  }
+}
+
+function readTutorialDone() {
+  try {
+    return localStorage.getItem(AREA_TUTORIAL_KEY) === 'done'
+  } catch {
+    return false
+  }
+}
+
+function writeTutorialDone() {
+  try {
+    localStorage.setItem(AREA_TUTORIAL_KEY, 'done')
+  } catch {
+    // noop
+  }
 }
 
 function formatKm2(km2) {
@@ -475,7 +532,7 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
   )
 }
 
-function ZoneResultCard({ result, onClose, onOpenPeople, onCreateGroup }) {
+function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPeople, onCreateGroup }) {
   if (!result) return null
   return (
     <motion.div
@@ -506,9 +563,94 @@ function ZoneResultCard({ result, onClose, onOpenPeople, onCreateGroup }) {
             <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>grupos cruzando</p>
           </div>
         </div>
+        {result.todayCount > 0 && (
+          <div style={{ marginTop: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '10px 11px' }}>
+            <p style={{ margin: 0, color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
+              {result.todayCount} pessoa{result.todayCount !== 1 ? 's' : ''} passou{result.todayCount !== 1 ? 'ram' : ''} por essa área hoje
+            </p>
+            <p style={{ margin: '2px 0 0', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+              Se estiver vazio agora, vale voltar nessa mesma área mais tarde.
+            </p>
+          </div>
+        )}
+        <button
+          onClick={onToggleAlert}
+          type="button"
+          style={{
+            marginTop: 10,
+            width: '100%',
+            height: 40,
+            borderRadius: 12,
+            border: `1px solid ${alertEnabled ? 'rgba(0,212,170,0.35)' : 'rgba(255,255,255,0.08)'}`,
+            background: alertEnabled ? 'rgba(0,212,170,0.08)' : 'rgba(255,255,255,0.03)',
+            color: alertEnabled ? '#00d4aa' : '#d7d7e7',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            fontFamily: 'DM Sans, sans-serif',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          {alertEnabled ? <BellRing size={15} /> : <Bell size={15} />}
+          {alertEnabled ? 'Avisando quando alguém entrar nessa área' : 'Avisar quando alguém entrar nessa área'}
+        </button>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button onClick={onOpenPeople} className="btn-primary flex-1">Ver pessoas</button>
           <button onClick={onCreateGroup} className="btn-ghost flex-1">Criar grupo</button>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+function FirstZoneTutorial({ zoneMode, onStartSelect, onClose }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: '-50%', y: 10 }}
+      animate={{ opacity: 1, x: '-50%', y: 0 }}
+      exit={{ opacity: 0, x: '-50%', y: 10 }}
+      style={{ position: 'absolute', bottom: 84, left: '50%', zIndex: 1200, width: 'calc(100% - 24px)', maxWidth: 390 }}
+    >
+      <div style={{ background: 'rgba(12,12,18,0.98)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 20, boxShadow: '0 20px 60px rgba(0,0,0,0.48)', overflow: 'hidden' }}>
+        <div style={{ height: 4, background: 'linear-gradient(90deg, #6c63ff, #00d4aa)' }} />
+        <div style={{ padding: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
+            <div>
+              <p style={{ margin: 0, color: '#00d4aa', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 800 }}>PRIMEIRO USO</p>
+              <h3 style={{ margin: '4px 0 0', color: '#f4f4fb', fontSize: 17, lineHeight: 1.15, fontFamily: 'Syne, sans-serif', fontWeight: 700 }}>
+                Como selecionar sua área
+              </h3>
+            </div>
+            <button onClick={onClose} style={{ background: 'transparent', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2, display: 'flex' }}>
+              <X size={16} />
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
+            {[
+              { n: '1', title: 'Toque em Área', body: 'Use o botão com mira roxa no canto inferior direito para entrar no modo de seleção.' },
+              { n: '2', title: 'Arraste no mapa', body: `Desenhe um retângulo onde você quer encontrar gente em ${zoneMode === 'adult' ? 'modo +18' : 'modo conversa'}.` },
+              { n: '3', title: 'Acompanhe o movimento', body: 'Depois de salvar, você verá pessoas, grupos e quantas pessoas passaram por essa área hoje.' },
+            ].map(step => (
+              <div key={step.n} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 14, padding: 10 }}>
+                <div style={{ width: 24, height: 24, borderRadius: 999, background: 'rgba(108,99,255,0.18)', color: '#9f99ff', display: 'grid', placeItems: 'center', fontSize: 11, fontFamily: 'DM Mono, monospace', fontWeight: 700, flexShrink: 0 }}>
+                  {step.n}
+                </div>
+                <div>
+                  <p style={{ margin: 0, color: '#f4f4fb', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>{step.title}</p>
+                  <p style={{ margin: '2px 0 0', color: '#a7a7bc', fontSize: 11, lineHeight: 1.45, fontFamily: 'DM Sans, sans-serif' }}>{step.body}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
+            <button onClick={onClose} className="btn-ghost">Entendi</button>
+          </div>
         </div>
       </div>
     </motion.div>
@@ -749,7 +891,7 @@ function PremiumModal({ profile, onClose }) {
 export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onOpenPeople }) {
   const [mapMode, setMapMode] = useState('navigate')
   const [zoneMode, setZoneMode] = useState('normal')
-  const [showTip, setShowTip] = useState(true)
+  const [showTip, setShowTip] = useState(() => !readTutorialDone())
   const [loadingZone, setLoadingZone] = useState(false)
   const [pendingGroupBounds, setPendingGroupBounds] = useState(null)
   const [pendingAdultBounds, setPendingAdultBounds] = useState(null)
@@ -760,6 +902,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
   const [freeChangesLeft, setFreeChangesLeft] = useState(FREE_ZONE_CHANGES_START)
   const [hasZoneMatches, setHasZoneMatches] = useState(false)
+  const [todayAreaCount, setTodayAreaCount] = useState(0)
+  const [areaAlertEnabled, setAreaAlertEnabled] = useState(false)
   const [now, setNow] = useState(Date.now())
   const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
@@ -772,6 +916,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   useEffect(() => {
     loadMyZone()
   }, [zoneMode])
+
+  useEffect(() => {
+    const storedAlert = readAreaAlert(profile?.id)
+    if (!storedAlert?.enabled || storedAlert?.zoneMode !== zoneMode || !myZone) {
+      setAreaAlertEnabled(false)
+      return
+    }
+    setAreaAlertEnabled(getBoundsSignature(storedAlert.bounds, storedAlert.zoneMode) === getBoundsSignature(myZone, zoneMode))
+  }, [profile?.id, myZone, zoneMode])
 
   useEffect(() => {
     loadHeatmapZones()
@@ -799,6 +952,22 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
   }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
+  useEffect(() => {
+    if (!myZone) {
+      setTodayAreaCount(0)
+      return
+    }
+    fetchTodayAreaCount(myZone)
+  }, [myZone, zoneMode])
+
+  useEffect(() => {
+    if (!myZone || !areaAlertEnabled) return
+    const interval = setInterval(() => {
+      checkAreaAlert(myZone)
+    }, AREA_ALERT_POLL_MS)
+    return () => clearInterval(interval)
+  }, [myZone, areaAlertEnabled, zoneMode, profile?.id])
+
   async function loadMyZone() {
     let { data, error } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).eq('zone_mode', zoneMode).maybeSingle()
     if (error && String(error.message || '').includes('zone_mode')) {
@@ -812,6 +981,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       setFreeChangesLeft(Number.isFinite(data.free_changes_left) ? data.free_changes_left : FREE_ZONE_CHANGES_START)
       setHasZoneMatches(Boolean(data.has_matches))
       fetchNearby(data.bounds)
+      fetchTodayAreaCount(data.bounds)
     }
     else if (data) {
       await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
@@ -847,6 +1017,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   async function handleSelectionDone(bounds, options = {}) {
     setShowTip(false)
+    writeTutorialDone()
     if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
       toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
       setMapMode('navigate')
@@ -923,9 +1094,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     toast.success(`Zona ${zoneMeta.label} selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
     const matched = await fetchNearby(bounds)
     const groupCount = await fetchGroupCount(bounds)
+    const todayCount = await fetchTodayAreaCount(bounds)
     setZoneResult({
       peopleCount: matched?.length || 0,
       groupCount,
+      todayCount,
       scaleLabel: scale.label,
       zoneMode,
       expiresLabel: hasPremium(profile) ? '24h ativa' : '4h ativa',
@@ -994,6 +1167,119 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
   }
 
+  async function fetchTodayAreaCount(bounds) {
+    try {
+      let { data, error } = await supabase
+        .from('zones')
+        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode')
+        .eq('is_active', true)
+        .eq('zone_mode', zoneMode)
+        .gte('updated_at', getTodayStartIso())
+        .neq('user_id', profile.id)
+
+      if (error && String(error.message || '').includes('zone_mode')) {
+        ;({ data } = await supabase
+          .from('zones')
+          .select('user_id, bounds, updated_at, expires_at, is_active')
+          .eq('is_active', true)
+          .gte('updated_at', getTodayStartIso())
+          .neq('user_id', profile.id))
+      }
+
+      const uniqueUsers = new Set(
+        (data || [])
+          .filter(zone => isActiveRecord(zone) && zone.bounds && calcOverlap(bounds, zone.bounds) > 0)
+          .map(zone => zone.user_id)
+      )
+      const count = uniqueUsers.size
+      setTodayAreaCount(count)
+      return count
+    } catch (err) {
+      console.error('fetchTodayAreaCount:', err)
+      return 0
+    }
+  }
+
+  async function checkAreaAlert(bounds) {
+    const storedAlert = readAreaAlert(profile.id)
+    if (!storedAlert?.enabled || getBoundsSignature(storedAlert.bounds, storedAlert.zoneMode) !== getBoundsSignature(bounds, zoneMode)) return
+    try {
+      let { data, error } = await supabase
+        .from('zones')
+        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode, profiles(username)')
+        .eq('is_active', true)
+        .eq('zone_mode', zoneMode)
+        .neq('user_id', profile.id)
+        .gt('updated_at', storedAlert.lastCheckedAt || storedAlert.createdAt || new Date().toISOString())
+
+      if (error && String(error.message || '').includes('zone_mode')) {
+        ;({ data } = await supabase
+          .from('zones')
+          .select('user_id, bounds, updated_at, expires_at, is_active, profiles(username)')
+          .eq('is_active', true)
+          .neq('user_id', profile.id)
+          .gt('updated_at', storedAlert.lastCheckedAt || storedAlert.createdAt || new Date().toISOString()))
+      }
+
+      const entered = (data || []).filter(zone => isActiveRecord(zone) && zone.bounds && calcOverlap(bounds, zone.bounds) > 0)
+      writeAreaAlert(profile.id, { ...storedAlert, lastCheckedAt: new Date().toISOString() })
+      if (!entered.length) return
+
+      const names = entered.slice(0, 2).map(item => item.profiles?.username).filter(Boolean)
+      const lead = names.length ? names.join(', ') : `${entered.length} pessoa${entered.length !== 1 ? 's' : ''}`
+      toast.success(`${lead} entrou nessa área agora`, {
+        description: 'Abra Pessoas ou Mensagens enquanto a zona ainda está ativa.',
+        duration: 5000,
+      })
+      fetchTodayAreaCount(bounds)
+    } catch (err) {
+      console.error('checkAreaAlert:', err)
+    }
+  }
+
+  function handleStartTutorialSelect() {
+    writeTutorialDone()
+    setShowTip(false)
+    setMapMode('select')
+    const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
+    toast.info(`Agora arraste no mapa para definir sua área${suffix}`, { duration: 2800 })
+  }
+
+  function closeTutorial() {
+    writeTutorialDone()
+    setShowTip(false)
+  }
+
+  function toggleAreaAlert() {
+    if (!myZone) {
+      toast.info('Selecione sua área primeiro.')
+      return
+    }
+
+    if (areaAlertEnabled) {
+      writeAreaAlert(profile.id, {
+        enabled: false,
+        zoneMode,
+        bounds: myZone,
+        createdAt: new Date().toISOString(),
+        lastCheckedAt: new Date().toISOString(),
+      })
+      setAreaAlertEnabled(false)
+      toast.info('Aviso dessa área desligado.')
+      return
+    }
+
+    writeAreaAlert(profile.id, {
+      enabled: true,
+      zoneMode,
+      bounds: myZone,
+      createdAt: new Date().toISOString(),
+      lastCheckedAt: new Date().toISOString(),
+    })
+    setAreaAlertEnabled(true)
+    toast.success('Vamos avisar aqui no app quando alguém entrar nessa área.')
+  }
+
   async function createGroup({ name, maxMembers, scale, topic }) {
     try {
       const bounds = pendingGroupBounds
@@ -1058,7 +1344,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       return
     }
     await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
-    setMyZone(null); setMyZoneExpiresAt(null); setMyZoneStartedAt(null); setFreeChangesLeft(FREE_ZONE_CHANGES_START); setHasZoneMatches(false); setNearbyPeople([])
+    setMyZone(null); setMyZoneExpiresAt(null); setMyZoneStartedAt(null); setFreeChangesLeft(FREE_ZONE_CHANGES_START); setHasZoneMatches(false); setNearbyPeople([]); setTodayAreaCount(0); setAreaAlertEnabled(false)
     setZoneResult(null)
     toast.success('Zona removida')
   }
@@ -1143,6 +1429,18 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
                   {availableFreeChanges > 0 ? `${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''}` : 'travada'}
                 </span>
               )}
+              {todayAreaCount > 0 && (
+                <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0', background: 'rgba(255,255,255,0.08)', borderRadius: 99, padding: '1px 7px' }}>
+                  {todayAreaCount} hoje
+                </span>
+              )}
+              <button
+                onClick={toggleAreaAlert}
+                title={areaAlertEnabled ? 'Desligar aviso da área' : 'Avisar quando alguém entrar nessa área'}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: areaAlertEnabled ? zoneMeta.color : 'rgba(232,232,240,0.72)', padding: 0, display: 'flex' }}
+              >
+                {areaAlertEnabled ? <BellRing size={12} /> : <Bell size={12} />}
+              </button>
               <button onClick={clearZone} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,212,170,0.6)', padding: 0, display: 'flex' }}><X size={11} /></button>
             </div>
           </motion.div>
@@ -1152,6 +1450,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       {/* Dica inicial */}
       <AnimatePresence>
         {showTip && !myZone && (
+          <FirstZoneTutorial
+            zoneMode={zoneMode}
+            onStartSelect={handleStartTutorialSelect}
+            onClose={closeTutorial}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showTip && !myZone && false && (
           <motion.div initial={{ opacity: 0, x: '-50%', y: 8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: 8 }}
             style={{ position: 'absolute', bottom: 80, left: '50%', zIndex: 1000, width: 'calc(100% - 32px)', maxWidth: 340, pointerEvents: 'none' }}>
             <div style={{ width: '100%', maxWidth: 340, background: 'rgba(26,26,38,0.97)', border: '1px solid #2a2a3d', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', pointerEvents: 'auto' }}>
@@ -1169,7 +1477,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </AnimatePresence>
 
       <AnimatePresence>
-        {showTip && !myZone && (
+        {showTip && !myZone && false && (
           <motion.div
             initial={{ opacity: 0, x: '-50%', y: 8 }}
             animate={{ opacity: 1, x: '-50%', y: 0 }}
@@ -1210,6 +1518,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         {zoneResult && (
           <ZoneResultCard
             result={zoneResult}
+            alertEnabled={areaAlertEnabled}
+            onToggleAlert={toggleAreaAlert}
             onClose={() => setZoneResult(null)}
             onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
             onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a área do grupo', { duration: 2000 }) }}
