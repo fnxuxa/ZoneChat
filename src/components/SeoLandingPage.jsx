@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeCheck } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
@@ -21,6 +21,32 @@ const faqs = [
   ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
+
+function useDeferredSpline(delay = 700) {
+  const [enabled, setEnabled] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    if (!window.matchMedia('(min-width: 901px)').matches) return undefined
+
+    let timeoutId
+    let idleId
+    const show = () => setEnabled(true)
+
+    if ('requestIdleCallback' in window) {
+      idleId = window.requestIdleCallback(show, { timeout: delay + 900 })
+    } else {
+      timeoutId = window.setTimeout(show, delay)
+    }
+
+    return () => {
+      if (idleId) window.cancelIdleCallback?.(idleId)
+      if (timeoutId) window.clearTimeout(timeoutId)
+    }
+  }, [delay])
+
+  return enabled
+}
 
 function SeoJsonLd({ page }) {
   const jsonLd = {
@@ -95,6 +121,8 @@ function MapScene() {
 }
 
 function SplineHeroScene({ page }) {
+  const loadSpline = useDeferredSpline(450)
+
   return (
     <div className="landing-visual" aria-hidden="true">
       <motion.div
@@ -103,20 +131,24 @@ function SplineHeroScene({ page }) {
         animate={{ opacity: 1 }}
         transition={{ duration: 0.75, ease: 'easeOut' }}
       >
-        <iframe
-          title="ZoneChat follow mask animation"
-          src={SPLINE_HERO_URL}
-          loading="eager"
-          referrerPolicy="no-referrer"
-          allowTransparency="true"
-          allow="autoplay; fullscreen; xr-spatial-tracking"
-        />
+        {loadSpline && (
+          <iframe
+            title="ZoneChat follow mask animation"
+            src={SPLINE_HERO_URL}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            allowTransparency="true"
+            allow="autoplay; fullscreen; xr-spatial-tracking"
+          />
+        )}
       </motion.div>
     </div>
   )
 }
 
 function RadarFeatureScene() {
+  const loadSpline = useDeferredSpline(900)
+
   return (
     <motion.div
       className="landing-feature-radar"
@@ -126,15 +158,34 @@ function RadarFeatureScene() {
       transition={{ duration: 0.7, ease: 'easeOut' }}
       aria-hidden="true"
     >
-      <iframe
-        title="ZoneChat radar animation"
-        src={SPLINE_RADAR_URL}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        allowTransparency="true"
-        allow="autoplay; fullscreen; xr-spatial-tracking"
-      />
+      {loadSpline && (
+        <iframe
+          title="ZoneChat radar animation"
+          src={SPLINE_RADAR_URL}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          allowTransparency="true"
+          allow="autoplay; fullscreen; xr-spatial-tracking"
+        />
+      )}
     </motion.div>
+  )
+}
+
+function FireSplineScene() {
+  const loadSpline = useDeferredSpline(1000)
+
+  if (!loadSpline) return null
+
+  return (
+    <iframe
+      title="ZoneChat fire animation"
+      src={SPLINE_FIRE_URL}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      allowTransparency="true"
+      allow="autoplay; fullscreen; xr-spatial-tracking"
+    />
   )
 }
 
@@ -245,14 +296,7 @@ export default function SeoLandingPage({ page, onStart }) {
               </span>
             </div>
             <div className="landing-adult-fire" aria-hidden="true">
-              <iframe
-                title="ZoneChat fire animation"
-                src={SPLINE_FIRE_URL}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                allowTransparency="true"
-                allow="autoplay; fullscreen; xr-spatial-tracking"
-              />
+              <FireSplineScene />
             </div>
           </div>
         </section>

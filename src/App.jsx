@@ -1,22 +1,35 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { supabase, supabaseConfigError } from './lib/supabaseClient'
-import LoginPage from './components/LoginPage.jsx'
-import OnboardingFlow from './components/OnboardingFlow.jsx'
-import MapPage from './components/MapPage.jsx'
-import PeoplePage from './components/PeoplePage.jsx'
-import ConversationList from './components/ConversationList.jsx'
-import ChatPage from './components/ChatPage.jsx'
-import GroupChatPage from './components/GroupChatPage.jsx'
-import ProfilePage from './components/ProfilePage.jsx'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
-import StaffPage from './components/StaffPage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
 
+const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
+const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
+const MapPage = lazy(() => import('./components/MapPage.jsx'))
+const PeoplePage = lazy(() => import('./components/PeoplePage.jsx'))
+const ConversationList = lazy(() => import('./components/ConversationList.jsx'))
+const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
+const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
+const ProfilePage = lazy(() => import('./components/ProfilePage.jsx'))
+const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
+
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
+
+function PageFallback() {
+  return (
+    <div className="min-h-screen bg-zone-bg flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
+}
+
+function withSuspense(node) {
+  return <Suspense fallback={<PageFallback />}>{node}</Suspense>
+}
 
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
@@ -366,19 +379,19 @@ export default function App() {
       return <StaffStatusScreen title="Carregando staff" message="Verificando sua sessão e permissões de admin." />
     }
     if (mode === 'login') {
-      return <LoginPage onSuccess={() => setMode('loading')} />
+      return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
     }
     if (mode === 'onboarding') {
-      return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />
+      return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
     }
     if (mode === 'banned') {
       return <BannedScreen profile={profile} />
     }
     if (mode === 'chat' && chatTarget) {
-      return <ChatPage profile={profile} target={chatTarget} onBack={closeChat} />
+      return withSuspense(<ChatPage profile={profile} target={chatTarget} onBack={closeChat} />)
     }
     if (mode === 'app') {
-      return (
+      return withSuspense(
         <StaffErrorBoundary>
           <StaffPage profile={profile} onlineCount={onlineCount} onOpenChat={openChat} />
         </StaffErrorBoundary>
@@ -388,13 +401,13 @@ export default function App() {
   }
   if (mode === 'banned') return <BannedScreen profile={profile} />
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
-  if (mode === 'login') return <LoginPage onSuccess={() => setMode('loading')} />
-  if (mode === 'onboarding') return <OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />
-  if (mode === 'chat' && chatTarget) return <ChatPage profile={profile} target={chatTarget} onBack={closeChat} />
-  if (mode === 'group' && groupTarget) return <GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />
+  if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
+  if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
+  if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} onBack={closeChat} />)
+  if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />)
 
   // ── App principal: header + conteúdo + bottom nav ─────────
-  return (
+  return withSuspense(
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#0a0a0f' }}>
 
       {/* ── Header fixo ── */}
