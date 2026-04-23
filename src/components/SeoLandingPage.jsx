@@ -97,17 +97,6 @@ function MapScene() {
 function SplineHeroScene({ page }) {
   return (
     <div className="landing-visual" aria-hidden="true">
-      <div className="landing-radar-frame">
-        <iframe
-          title="ZoneChat radar animation"
-          src={SPLINE_RADAR_URL}
-          loading="eager"
-          referrerPolicy="no-referrer"
-          allowTransparency="true"
-          allow="autoplay; fullscreen; xr-spatial-tracking"
-        />
-      </div>
-      <MapScene />
       <motion.div
         className="landing-spline-frame"
         initial={{ opacity: 0 }}
@@ -124,6 +113,28 @@ function SplineHeroScene({ page }) {
         />
       </motion.div>
     </div>
+  )
+}
+
+function RadarFeatureScene() {
+  return (
+    <motion.div
+      className="landing-feature-radar"
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-80px' }}
+      transition={{ duration: 0.7, ease: 'easeOut' }}
+      aria-hidden="true"
+    >
+      <iframe
+        title="ZoneChat radar animation"
+        src={SPLINE_RADAR_URL}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        allowTransparency="true"
+        allow="autoplay; fullscreen; xr-spatial-tracking"
+      />
+    </motion.div>
   )
 }
 
@@ -198,6 +209,8 @@ export default function SeoLandingPage({ page, onStart }) {
         </section>
 
         <section className="landing-section landing-section--features">
+          <div className="landing-feature-layout">
+            <div>
           <div className="landing-section__head">
             <p>Por que usar</p>
             <h2>Chat com anônimos e desconhecidos, mas com contexto</h2>
@@ -215,6 +228,9 @@ export default function SeoLandingPage({ page, onStart }) {
                 <p>{text}</p>
               </article>
             ))}
+          </div>
+            </div>
+            <RadarFeatureScene />
           </div>
         </section>
 
