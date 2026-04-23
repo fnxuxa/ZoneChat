@@ -20,18 +20,18 @@ const SPLINE_RADAR_URL = 'https://my.spline.design/radarmaskcopycopy-TodiaU5K5D0
 const SPLINE_FIRE_URL = 'https://my.spline.design/firecharactercopycopy-j9q9oROtWvfJ2KI6dgvMK3xD-mCP/'
 
 const comparisons = [
-  ['Omegle', 'Conversa aleatoria pura', 'ZoneChat adiciona mapa, areas e grupos regionais.'],
-  ['Buzzr', 'Chat rapido com desconhecidos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
-  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas que querem conversar na mesma regiao.'],
+  ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
+  ['Buzzr', 'Chat rápido com desconhecidos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
+  ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas que querem conversar na mesma região.'],
 ]
 
 const faqs = [
-  ['O ZoneChat e um chat anonimo?', 'Sim. Voce pode entrar como convidado, selecionar uma area e conversar sem publicar sua localizacao exata.'],
-  ['E parecido com Omegle?', 'A ideia de conversar com desconhecidos existe, mas o ZoneChat usa mapa e zonas temporarias para dar contexto as conversas. Nao temos afiliacao com Omegle.'],
-  ['Da para conversar com desconhecidos?', 'Sim. O ZoneChat foi feito para conversar com desconhecidos online, mas com o contexto de uma area escolhida no mapa.'],
-  ['Tem chat +18?', 'Sim. O ZoneChat tem chat +18 com consentimento: a conversa so muda para +18 quando as duas pessoas aceitam no proprio chat.'],
-  ['Da para usar como chat online no celular?', 'Sim. A interface e mobile-first, com mapa, pessoas proximas, grupos regionais e mensagens em tempo real.'],
-  ['Minha localizacao real aparece?', 'Nao. O app trabalha com uma area selecionada no mapa, nao com um pin exato da sua posicao.'],
+  ['O ZoneChat é um chat anônimo?', 'Sim. Você pode entrar como convidado, selecionar uma área e conversar sem publicar sua localização exata.'],
+  ['É parecido com Omegle?', 'A ideia de conversar com desconhecidos existe, mas o ZoneChat usa mapa e zonas temporárias para dar contexto às conversas. Não temos afiliação com Omegle.'],
+  ['Dá para conversar com desconhecidos?', 'Sim. O ZoneChat foi feito para conversar com desconhecidos online, mas com o contexto de uma área escolhida no mapa.'],
+  ['Tem chat +18?', 'Sim. O ZoneChat tem chat +18 com consentimento: a conversa só muda para +18 quando as duas pessoas aceitam no próprio chat.'],
+  ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
+  ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
 
 const USE_CASES = [
@@ -39,43 +39,43 @@ const USE_CASES = [
     Icon: GraduationCap,
     tag: 'Hoje, 12h · Campus',
     title: 'Na faculdade',
-    desc: 'Voce entra na zona do campus. Ve 11 pessoas disponiveis. Uma delas ta na fila do RU do seu lado e voce nem sabia.',
+    desc: 'Você entra na zona do campus. Vê 11 pessoas disponíveis. Uma delas tá na fila do RU do seu lado e você nem sabia.',
     messages: [
-      { me: false, text: 'oi, to no RU tambem 👀' },
-      { me: true, text: 'serio?? eu to na fila agora' },
-      { me: false, text: 'eu tambem haha vamo almocar junto?' },
+      { me: false, text: 'oi, tô no RU também 👀' },
+      { me: true, text: 'sério?? eu tô na fila agora' },
+      { me: false, text: 'eu também haha vamo almoçar junto?' },
     ],
   },
   {
     Icon: Music,
     tag: 'Agora · Evento',
     title: 'Na festa',
-    desc: 'Voce marca a zona do evento. Quem tambem ta la e quer conversar aparece. Sem precisar pedir o insta pra todo mundo.',
+    desc: 'Você marca a zona do evento. Quem também tá lá e quer conversar aparece. Sem precisar pedir o insta pra todo mundo.',
     messages: [
-      { me: false, text: 'voce ta no show agora?' },
+      { me: false, text: 'você tá no show agora?' },
       { me: true, text: 'sim! perto do palco' },
-      { me: false, text: 'eu tambem, vou te achar 🎶' },
+      { me: false, text: 'eu também, vou te achar 🎶' },
     ],
   },
   {
     Icon: Home,
-    tag: 'Area local',
+    tag: 'Área local',
     title: 'No seu bairro',
-    desc: 'Voce seleciona a area onde mora. Pessoas que passam por ali e querem conversar aparecem no mapa.',
+    desc: 'Você seleciona a área onde mora. Pessoas que passam por ali e querem conversar aparecem no mapa.',
     messages: [
-      { me: false, text: 'voce e daqui do bairro?' },
-      { me: true, text: 'sim, moro aqui ha 2 anos' },
+      { me: false, text: 'você é daqui do bairro?' },
+      { me: true, text: 'sim, moro aqui há 2 anos' },
       { me: false, text: 'eu mudei semana passada!' },
     ],
   },
   {
     Icon: BookOpen,
-    tag: 'Silencio · Foco',
+    tag: 'Silêncio · Foco',
     title: 'Na biblioteca',
-    desc: 'Voce e mais 4 pessoas estao na mesma zona silenciosa. Uma delas ta estudando pra mesma prova que voce.',
+    desc: 'Você e mais 4 pessoas estão na mesma zona silenciosa. Uma delas tá estudando pra mesma prova que você.',
     messages: [
-      { me: false, text: 'estudando pra prova de calculo?' },
-      { me: true, text: 'sim!! voce tambem?' },
+      { me: false, text: 'estudando pra prova de cálculo?' },
+      { me: true, text: 'sim!! você também?' },
       { me: false, text: 'vamo fazer grupo de estudo?' },
     ],
   },
@@ -118,13 +118,13 @@ function SeoJsonLd({ page }) {
     description: page.description,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'BRL' },
     featureList: [
-      'chat anonimo online',
+      'chat anônimo online',
       'chat com desconhecidos por mapa',
       'conversar com desconhecidos',
       'chat +18 com consentimento',
       'chat com estranhos por mapa',
       'grupos regionais',
-      'zonas temporarias',
+      'zonas temporárias',
       'conversas em tempo real',
     ],
   }
@@ -337,7 +337,7 @@ function UseCasesSection() {
     <section className="landing-section landing-section--usecases">
       <div className="landing-section__head">
         <p>Onde as pessoas usam</p>
-        <h2>De festas a faculdades, a zona e onde voce esta</h2>
+        <h2>De festas a faculdades, a zona é onde você está</h2>
       </div>
       <div
         style={{
@@ -365,12 +365,12 @@ export default function SeoLandingPage({ page, onStart }) {
       <SeoJsonLd page={page} />
 
       <header className="landing-nav">
-        <a href="/" className="landing-brand" aria-label="ZoneChat inicio">
+        <a href="/" className="landing-brand" aria-label="ZoneChat início">
           <span className="landing-brand__mark"><MapPin size={17} /></span>
           <span>ZoneChat</span>
         </a>
-        <nav className="landing-nav__links" aria-label="Paginas de chat">
-          <a href="/chat-anonimo">Chat anonimo</a>
+        <nav className="landing-nav__links" aria-label="Páginas de chat">
+          <a href="/chat-anonimo">Chat anônimo</a>
           <a href="/chat-com-desconhecidos">Desconhecidos</a>
           <a href="/chat-18">Chat +18</a>
           <a href="/termos-de-uso">Termos</a>
@@ -411,12 +411,12 @@ export default function SeoLandingPage({ page, onStart }) {
               className="landing-hero__actions"
             >
               <button onClick={onStart} className="landing-primary">
-                Comecar agora <ArrowRight size={17} />
+                Começar agora <ArrowRight size={17} />
               </button>
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
-            <div className="landing-keywords" aria-label="Topicos">
-              {['chat anonimo', 'chat com desconhecidos', 'chat +18 consentido', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map((item) => (
+            <div className="landing-keywords" aria-label="Tópicos">
+              {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map((item) => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -428,14 +428,14 @@ export default function SeoLandingPage({ page, onStart }) {
             <div>
               <div className="landing-section__head">
                 <p>Por que usar</p>
-                <h2>Chat com anonimos e desconhecidos, mas com contexto</h2>
+                <h2>Chat com anônimos e desconhecidos, mas com contexto</h2>
               </div>
               <div className="landing-feature-grid">
                 {[
-                  [MapPin, 'Escolha uma area', 'Selecione uma zona no mapa e encontre pessoas com areas sobrepostas.'],
-                  [Shield, 'Mais privacidade', 'A conversa parte de uma regiao, nao de um ponto exato da sua localizacao.'],
-                  [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer area que faca sentido.'],
-                  [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem esta disponivel para conversar.'],
+                  [MapPin, 'Escolha uma área', 'Selecione uma zona no mapa e encontre pessoas com áreas sobrepostas.'],
+                  [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
+                  [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
+                  [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
                 ].map(([Icon, title, text]) => (
                   <article key={title} className="landing-feature">
                     <Icon size={20} />
@@ -456,9 +456,9 @@ export default function SeoLandingPage({ page, onStart }) {
             <BadgeCheck size={19} />
             <div>
               <p>Chat +18 com consentimento</p>
-              <h2>Conversas adultas so mudam para +18 quando as duas pessoas aceitam.</h2>
+              <h2>Conversas adultas só mudam para +18 quando as duas pessoas aceitam.</h2>
               <span>
-                O ZoneChat permite solicitar chat +18 dentro da conversa. Se a outra pessoa recusar, conteudo adulto fora desse modo pode ser denunciado e gerar cooldown ou banimento.
+                O ZoneChat permite solicitar chat +18 dentro da conversa. Se a outra pessoa recusar, conteúdo adulto fora desse modo pode ser denunciado e gerar cooldown ou banimento.
               </span>
             </div>
             <div className="landing-adult-fire" aria-hidden="true">
@@ -470,7 +470,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <section className="landing-section landing-section--compare">
           <div className="landing-section__head">
             <p>Alternativas pesquisadas</p>
-            <h2>Para quem procura Omegle, Buzzr ou chat anonimo online</h2>
+            <h2>Para quem procura Omegle, Buzzr ou chat anônimo online</h2>
           </div>
           <div className="landing-compare">
             {comparisons.map(([name, oldWay, zoneWay]) => (
@@ -483,7 +483,7 @@ export default function SeoLandingPage({ page, onStart }) {
             ))}
           </div>
           <p className="landing-disclaimer">
-            ZoneChat nao e afiliado a Omegle, Buzzr ou outras marcas citadas. As comparacoes servem para explicar a categoria de chat online com desconhecidos.
+            ZoneChat não é afiliado a Omegle, Buzzr ou outras marcas citadas. As comparações servem para explicar a categoria de chat online com desconhecidos.
           </p>
         </section>
 
@@ -505,7 +505,7 @@ export default function SeoLandingPage({ page, onStart }) {
 
       <footer className="landing-footer">
         <span>ZoneChat</span>
-        <a href="/chat-anonimo">chat anonimo</a>
+        <a href="/chat-anonimo">chat anônimo</a>
         <a href="/chat-online">chat online</a>
         <a href="/chat-18">chat +18</a>
         <a href="/chat-com-desconhecidos">chat com desconhecidos</a>
