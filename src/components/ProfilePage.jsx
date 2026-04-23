@@ -1,6 +1,6 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Camera, Check, LogOut, User, Bell, BellOff, Shield } from 'lucide-react'
+import { Camera, Check, LogOut, User, Bell, BellOff, Shield, Crown, Eye, MessageCircle } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -9,18 +9,111 @@ const AVATAR_COLORS = [
   '#74c0fc', '#f06595', '#a9e34b', '#da77f2',
 ]
 
-export default function ProfilePage({ profile, setProfile, notificationPrefs, onUpdateNotificationPrefs, onLogout }) {
+function hasPremiumProfile(record) {
+  return Boolean(
+    record?.is_premium ||
+    record?.plan === 'premium' ||
+    record?.plan === 'premium_pass' ||
+    record?.subscription_tier === 'premium' ||
+    (record?.premium_until && new Date(record.premium_until).getTime() > Date.now())
+  )
+}
+
+function formatVisitorTime(iso) {
+  if (!iso) return 'agora'
+  const delta = Date.now() - new Date(iso).getTime()
+  const minutes = Math.max(1, Math.round(delta / 60000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.round(hours / 24)
+  return `${days}d`
+}
+
+export default function ProfilePage({
+  profile,
+  setProfile,
+  notificationPrefs,
+  onUpdateNotificationPrefs,
+  onLogout,
+  onOpenChat,
+}) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || null)
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [askingPermission, setAskingPermission] = useState(false)
+  const [profileVisitors, setProfileVisitors] = useState([])
+  const [loadingVisitors, setLoadingVisitors] = useState(false)
   const fileRef = useRef(null)
 
   const initials = username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = profile.gender === 'male' ? 'Homem' : profile.gender === 'female' ? 'Mulher' : 'Não informado'
   const browserPermission = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  const premiumProfile = hasPremiumProfile(profile)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadVisitors() {
+      if (!premiumProfile) {
+        setProfileVisitors([])
+        return
+      }
+
+      setLoadingVisitors(true)
+      try {
+        const { data, error } = await supabase
+          .from('profile_visits')
+          .select('viewer_id, source, created_at')
+          .eq('viewed_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(50)
+
+        if (error) throw error
+
+        const latestByViewer = new Map()
+        for (const visit of data || []) {
+          if (!latestByViewer.has(visit.viewer_id)) latestByViewer.set(visit.viewer_id, visit)
+        }
+
+        const ids = Array.from(latestByViewer.keys())
+        if (!ids.length) {
+          if (!cancelled) setProfileVisitors([])
+          return
+        }
+
+        const { data: visitors, error: visitorsError } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_color, avatar_url, gender, premium_until, is_premium, plan')
+          .in('id', ids)
+
+        if (visitorsError) throw visitorsError
+
+        const visitorMap = Object.fromEntries((visitors || []).map(item => [item.id, item]))
+        const rows = ids
+          .map(id => {
+            const visitor = visitorMap[id]
+            if (!visitor) return null
+            return { ...visitor, ...latestByViewer.get(id) }
+          })
+          .filter(Boolean)
+
+        if (!cancelled) setProfileVisitors(rows)
+      } catch (err) {
+        if (!String(err?.message || '').includes('profile_visits')) {
+          console.error('loadVisitors:', err)
+        }
+        if (!cancelled) setProfileVisitors([])
+      } finally {
+        if (!cancelled) setLoadingVisitors(false)
+      }
+    }
+
+    loadVisitors()
+    return () => { cancelled = true }
+  }, [premiumProfile, profile.id])
 
   async function handlePhotoChange(e) {
     const file = e.target.files?.[0]
@@ -250,6 +343,72 @@ export default function ProfilePage({ profile, setProfile, notificationPrefs, on
               Navegador: {notificationPrefs.browserEnabled ? 'habilitado' : browserPermission === 'denied' ? 'bloqueado pelo navegador' : 'desligado'}
             </span>
           </div>
+        </motion.div>
+
+        <motion.div layout className="card p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <Eye className="w-4 h-4 text-zone-accent" />
+                Quem visitou seu perfil
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Conta quando alguém abre sua conversa a partir da descoberta da zona.
+              </p>
+            </div>
+            {premiumProfile && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#ffd166]/25 bg-[#ffd166]/10 px-2 py-1 text-[10px] font-body font-semibold text-[#ffd166]">
+                <Crown className="w-3 h-3" />
+                premium
+              </span>
+            )}
+          </div>
+
+          {!premiumProfile ? (
+            <div className="rounded-xl border border-zone-border bg-zone-surface p-3">
+              <p className="text-zone-text text-xs font-body font-medium">Recurso premium</p>
+              <p className="text-zone-muted text-[10px] font-body mt-1">
+                Veja quem abriu seu perfil recentemente e retome conversas com mais intenção.
+              </p>
+            </div>
+          ) : loadingVisitors ? (
+            <div className="py-4 flex items-center justify-center">
+              <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : profileVisitors.length === 0 ? (
+            <div className="rounded-xl border border-zone-border bg-zone-surface p-3">
+              <p className="text-zone-text text-xs font-body font-medium">Nenhuma visita recente</p>
+              <p className="text-zone-muted text-[10px] font-body mt-1">
+                Assim que alguém abrir sua conversa pela lista da zona, ela aparece aqui.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {profileVisitors.map(visitor => (
+                <div key={visitor.id} className="flex items-center gap-3 rounded-xl border border-zone-border bg-zone-surface px-3 py-2">
+                  <div
+                    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
+                    style={{ background: visitor.avatar_url ? 'transparent' : visitor.avatar_color || '#6c63ff' }}
+                  >
+                    {visitor.avatar_url ? <img src={visitor.avatar_url} alt={visitor.username} className="w-full h-full object-cover" /> : visitor.username?.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-zone-text text-sm font-body font-medium truncate">{visitor.username}</p>
+                    <p className="text-zone-muted text-[10px] font-body">
+                      {visitor.source === 'people_discovery' ? 'veio da lista da zona' : 'abriu sua conversa'} · há {formatVisitorTime(visitor.created_at)}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => onOpenChat?.(visitor, 'profile_visitors')}
+                    className="w-9 h-9 rounded-xl border border-zone-accent/30 bg-zone-accent/10 flex items-center justify-center text-zone-accent hover:bg-zone-accent/20 transition-colors"
+                    title="Abrir chat"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </motion.div>
 
         <button onClick={handleSave} disabled={saving} className="btn-primary w-full flex items-center justify-center gap-2">

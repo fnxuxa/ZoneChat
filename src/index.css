@@ -1260,12 +1260,71 @@
 @media (max-width: 560px) {
   .landing-nav {
     height: 62px;
+    padding: 0 14px;
   }
 
   .landing-hero {
     min-height: calc(100dvh - 62px);
     align-items: flex-start;
-    padding-top: 58px;
+    padding: 42px 14px 24px;
+  }
+
+  .landing-map {
+    opacity: 0.92;
+  }
+
+  .landing-map__grid {
+    inset: -6%;
+    background-size: 34px 34px;
+    transform: rotate(-6deg);
+    mask-image: radial-gradient(circle at 42% 24%, black 0 48%, transparent 88%);
+  }
+
+  .landing-map__zone--one {
+    width: 70vw;
+    height: 34vw;
+    left: 32%;
+    top: 58%;
+  }
+
+  .landing-map__zone--two {
+    width: 58vw;
+    height: 58vw;
+    left: 6%;
+    bottom: 8%;
+  }
+
+  .landing-hero__content {
+    max-width: none;
+    width: 100%;
+    padding: 18px 10px 0;
+  }
+
+  .landing-hero h1 {
+    font-size: clamp(42px, 12vw, 64px);
+    line-height: 0.95;
+  }
+
+  .landing-lead {
+    margin-top: 16px;
+    max-width: 100%;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .landing-hero__actions {
+    margin-top: 22px;
+    gap: 10px;
+  }
+
+  .landing-keywords {
+    margin-top: 20px;
+    gap: 7px;
+  }
+
+  .landing-keywords span {
+    font-size: 11px;
+    padding: 7px 10px;
   }
 
   .landing-primary,
@@ -1279,7 +1338,9 @@
   }
 
   .landing-map__chat {
-    display: none;
+    display: inline-flex;
+    font-size: 11px;
+    padding: 8px 11px;
   }
 
   .landing-radar-frame {

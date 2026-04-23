@@ -26,6 +26,25 @@ const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
 
+function hasPremiumUser(record) {
+  return Boolean(
+    record?.is_premium ||
+    record?.plan === 'premium' ||
+    record?.plan === 'premium_pass' ||
+    record?.subscription_tier === 'premium' ||
+    (record?.premium_until && new Date(record.premium_until).getTime() > Date.now())
+  )
+}
+
+function sortNearbyPeopleList(list) {
+  return [...list].sort((a, b) => {
+    const aPremium = hasPremiumUser(a)
+    const bPremium = hasPremiumUser(b)
+    if (aPremium !== bPremium) return aPremium ? -1 : 1
+    return (b.overlap || 0) - (a.overlap || 0)
+  })
+}
+
 function PageFallback() {
   return (
     <div className="min-h-screen bg-zone-bg flex items-center justify-center">
@@ -183,6 +202,7 @@ export default function App() {
   const [myZone, setMyZone] = useState(null)
   const [myZoneMode, setMyZoneMode] = useState('normal')
   const [nearbyPeople, setNearbyPeople] = useState([])
+  const [areaQueueCount, setAreaQueueCount] = useState(0)
   const [loadingPeople, setLoadingPeople] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
@@ -373,7 +393,26 @@ export default function App() {
     }
   }
 
-  function openChat(target) { setChatTarget(target); setMode('chat') }
+  async function recordProfileVisit(target, source = 'chat_open') {
+    if (!profileRef.current?.id || !target?.id || profileRef.current.id === target.id) return
+    try {
+      await supabase.from('profile_visits').insert({
+        viewer_id: profileRef.current.id,
+        viewed_id: target.id,
+        source,
+      })
+    } catch (err) {
+      if (!String(err?.message || '').includes('profile_visits')) {
+        console.error('recordProfileVisit:', err)
+      }
+    }
+  }
+
+  function openChat(target, source = 'chat_open') {
+    recordProfileVisit(target, source)
+    setChatTarget(target)
+    setMode('chat')
+  }
   function openGroup(group) { setGroupTarget(group); setMode('group') }
   function closeChat() { setChatTarget(null); setMode('app'); setTimeout(fetchUnread, 800) }
   function closeGroup() { setGroupTarget(null); setMode('app') }
@@ -386,17 +425,17 @@ export default function App() {
       todayStart.setHours(0, 0, 0, 0)
       let { data: zones, error } = await supabase
         .from('zones')
-        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender, last_seen_at)')
+        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
         .eq('is_active', true).eq('zone_mode', myZoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, updated_at, is_active, profiles(id, username, avatar_color, gender, last_seen_at)')
+          .select('user_id, bounds, updated_at, is_active, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
           .eq('is_active', true).neq('user_id', profile.id))
       } else if (error && String(error.message || '').includes('zone_mode')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, updated_at, expires_at, is_active, profiles(id, username, avatar_color, gender, last_seen_at)')
+          .select('user_id, bounds, updated_at, expires_at, is_active, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
           .eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return
@@ -419,10 +458,11 @@ export default function App() {
             scaleLabel,
             scaleColor: scaleColors[scaleLabel],
             passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
+            isPremiumHighlight: hasPremiumUser(z.profiles),
           } : null
         })
-        .filter(Boolean).sort((a, b) => b.overlap - a.overlap)
-      setNearbyPeople(matched)
+        .filter(Boolean)
+      setNearbyPeople(sortNearbyPeopleList(matched))
     } finally { setLoadingPeople(false) }
   }
 
@@ -542,6 +582,7 @@ export default function App() {
             setMyZone={setMyZone}
             setMyZoneMode={setMyZoneMode}
             setNearbyPeople={setNearbyPeople}
+            onAreaQueueCountChange={setAreaQueueCount}
             onOpenPeople={() => setTab('people')}
           />
         </div>
@@ -551,7 +592,7 @@ export default function App() {
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
             <PeoplePage
               profile={profile} myZone={myZone} myZoneMode={myZoneMode}
-              nearbyPeople={nearbyPeople} loading={loadingPeople}
+              nearbyPeople={nearbyPeople} loading={loadingPeople} todayAreaCount={areaQueueCount}
               presenceMap={presenceMap}
               onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
             />
@@ -572,6 +613,7 @@ export default function App() {
               profile={profile}
               setProfile={setProfile}
               notificationPrefs={notificationPrefs}
+              onOpenChat={openChat}
               onUpdateNotificationPrefs={(nextPrefs) => {
                 setNotificationPrefs(nextPrefs)
                 saveNotificationPrefs(profile.id, nextPrefs)

@@ -381,6 +381,33 @@ export default function SeoLandingPage({ page, onStart }) {
       <main>
         <section className="landing-hero">
           <SplineHeroScene />
+          <div className="landing-map" aria-hidden="true">
+            <div className="landing-map__grid" />
+            <motion.div
+              className="landing-map__zone landing-map__zone--one"
+              animate={{ x: [0, 10, 0], y: [0, -8, 0] }}
+              transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            <motion.div
+              className="landing-map__zone landing-map__zone--two"
+              animate={{ x: [0, -12, 0], y: [0, 10, 0], scale: [1, 1.04, 1] }}
+              transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            <motion.div
+              className="landing-map__chat landing-map__chat--one"
+              animate={{ y: [0, -8, 0] }}
+              transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              chat online
+            </motion.div>
+            <motion.div
+              className="landing-map__chat landing-map__chat--two"
+              animate={{ y: [0, 7, 0] }}
+              transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              grupo local
+            </motion.div>
+          </div>
           <div className="landing-hero__content">
             <motion.p
               initial={{ opacity: 0, y: 12 }}

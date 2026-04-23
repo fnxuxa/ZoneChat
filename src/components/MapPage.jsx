@@ -53,6 +53,15 @@ function hasPremium(profile) {
   )
 }
 
+function sortNearbyPeopleList(list) {
+  return [...list].sort((a, b) => {
+    const aPremium = hasPremium(a)
+    const bPremium = hasPremium(b)
+    if (aPremium !== bPremium) return aPremium ? -1 : 1
+    return (b.overlap || 0) - (a.overlap || 0)
+  })
+}
+
 function isCooldownActive(profile, scopes = []) {
   if (!profile?.cooldown_until) return false
   if (new Date(profile.cooldown_until).getTime() <= Date.now()) return false
@@ -888,7 +897,7 @@ function PremiumModal({ profile, onClose }) {
   )
 }
 
-export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onOpenPeople }) {
+export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onAreaQueueCountChange, onOpenPeople }) {
   const [mapMode, setMapMode] = useState('navigate')
   const [zoneMode, setZoneMode] = useState('normal')
   const [showTip, setShowTip] = useState(() => !readTutorialDone())
@@ -1121,26 +1130,27 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   async function fetchNearby(myBounds) {
     try {
-      let { data: zones, error } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender)').eq('is_active', true).eq('zone_mode', zoneMode).neq('user_id', profile.id)
+      let { data: zones, error } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, avatar_url, gender, premium_until, is_premium, plan)').eq('is_active', true).eq('zone_mode', zoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
-        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id))
+        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, is_active, profiles(id, username, avatar_color, avatar_url, gender, premium_until, is_premium, plan)').eq('is_active', true).neq('user_id', profile.id))
       } else if (error && String(error.message || '').includes('zone_mode')) {
-        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)').eq('is_active', true).neq('user_id', profile.id))
+        ;({ data: zones } = await supabase.from('zones').select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, avatar_url, gender, premium_until, is_premium, plan)').eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return []
       const matched = zones.filter(z => isActiveRecord(z) && z.profiles && z.bounds).map(z => {
         const overlap = calcOverlap(myBounds, z.bounds)
         const scale = getScale(z.bounds)
-        return { ...z.profiles, overlap, zone_mode: z.zone_mode || zoneMode, intent: z.zone_mode || zoneMode, scaleLabel: scale.label, scaleColor: scale.color }
-      }).filter(p => p.overlap >= OVERLAP_THRESHOLD).sort((a, b) => b.overlap - a.overlap)
-      setNearbyPeople(matched)
-      const matchedAnyone = matched.length > 0
+        return { ...z.profiles, overlap, zone_mode: z.zone_mode || zoneMode, intent: z.zone_mode || zoneMode, scaleLabel: scale.label, scaleColor: scale.color, isPremiumHighlight: hasPremium(z.profiles) }
+      }).filter(p => p.overlap >= OVERLAP_THRESHOLD)
+      const sortedMatched = sortNearbyPeopleList(matched)
+      setNearbyPeople(sortedMatched)
+      const matchedAnyone = sortedMatched.length > 0
       setHasZoneMatches(matchedAnyone)
       if (matchedAnyone) {
         setFreeChangesLeft(0)
         supabase.from('zones').update({ has_matches: true, free_changes_left: 0 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
       }
-      return matched
+      return sortedMatched
     } catch (err) {
       console.error('fetchNearby:', err)
       return []
@@ -1194,9 +1204,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       )
       const count = uniqueUsers.size
       setTodayAreaCount(count)
+      onAreaQueueCountChange?.(count)
       return count
     } catch (err) {
       console.error('fetchTodayAreaCount:', err)
+      onAreaQueueCountChange?.(0)
       return 0
     }
   }
@@ -1346,6 +1358,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
     setMyZone(null); setMyZoneExpiresAt(null); setMyZoneStartedAt(null); setFreeChangesLeft(FREE_ZONE_CHANGES_START); setHasZoneMatches(false); setNearbyPeople([]); setTodayAreaCount(0); setAreaAlertEnabled(false)
+    onAreaQueueCountChange?.(0)
     setZoneResult(null)
     toast.success('Zona removida')
   }

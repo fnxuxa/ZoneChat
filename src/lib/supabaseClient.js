@@ -30,6 +30,7 @@ export const supabase = createClient(
   Campos/tabelas adicionados:
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
   - profiles.last_seen_at para limpeza de convidados inativos
+  - profile_visits para "quem visitou seu perfil"
   - reports.target_type, staff_note, resolved_by, resolved_at
   - admin_bans
   - admin_actions
@@ -346,14 +347,24 @@ export const supabase = createClient(
     created_at timestamptz default now()
   );
 
+  create table profile_visits (
+    id uuid default uuid_generate_v4() primary key,
+    viewer_id uuid references profiles(id) on delete cascade,
+    viewed_id uuid references profiles(id) on delete cascade,
+    source text not null default 'chat_open',
+    created_at timestamptz default now()
+  );
+
   create index messages_conversation_idx on messages(conversation_id, created_at desc);
   create index messages_created_idx on messages(created_at);
   create index zones_active_idx on zones(is_active) where is_active = true;
+  create index profile_visits_viewed_idx on profile_visits(viewed_id, created_at desc);
 
   alter table profiles enable row level security;
   alter table zones enable row level security;
   alter table conversations enable row level security;
   alter table messages enable row level security;
+  alter table profile_visits enable row level security;
 
   create policy "profiles_read_all" on profiles for select using (true);
   create policy "profiles_own_write" on profiles for all using (auth.uid() = id);
@@ -369,6 +380,10 @@ export const supabase = createClient(
           and (c.user_a = auth.uid() or c.user_b = auth.uid())
       )
     );
+  create policy "profile_visits_insert_own" on profile_visits for insert
+    with check (auth.uid() = viewer_id);
+  create policy "profile_visits_read_own" on profile_visits for select
+    using (auth.uid() = viewed_id);
 
   alter publication supabase_realtime add table messages;
   alter publication supabase_realtime add table zones;

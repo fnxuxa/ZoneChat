@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send } from 'lucide-react'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -83,7 +83,12 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center gap-3 p-3 rounded-xl bg-zone-surface border border-zone-border hover:border-zone-ghost transition-all duration-200"
+      className="flex items-center gap-3 p-3 rounded-xl bg-zone-surface border hover:border-zone-ghost transition-all duration-200"
+      style={{
+        borderColor: person.isPremiumHighlight ? 'rgba(255, 209, 102, 0.3)' : undefined,
+        background: person.isPremiumHighlight ? 'linear-gradient(180deg, rgba(255,209,102,0.06), rgba(26,26,38,0.96))' : undefined,
+        boxShadow: person.isPremiumHighlight ? '0 10px 30px rgba(255, 209, 102, 0.06)' : undefined,
+      }}
     >
       <div className="relative flex-shrink-0">
         <div
@@ -101,6 +106,12 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
         <div className="flex items-center gap-1.5">
           <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
           <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
+          {person.isPremiumHighlight && (
+            <span className="text-[9px] font-body font-bold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
+              <Crown className="w-2.5 h-2.5" />
+              destaque
+            </span>
+          )}
           {(person.intent === 'adult' || person.zone_mode === 'adult') && (
             <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5">+18</span>
           )}
@@ -119,7 +130,7 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
           <Send className="w-4 h-4 text-zone-muted" />
         </button>
         <button
-          onClick={() => onChat(person)}
+          onClick={() => onChat(person, 'people_discovery')}
           className="w-9 h-9 bg-zone-accent/10 hover:bg-zone-accent/20 border border-zone-accent/30 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95"
           title="Abrir chat"
         >
@@ -184,7 +195,7 @@ function GroupCard({ group, onOpenGroup }) {
   )
 }
 
-export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {} }) {
+export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {}, todayAreaCount = 0 }) {
   const [tab, setTab] = useState('people')
   const [groups, setGroups] = useState([])
   const [loadingGroups, setLoadingGroups] = useState(false)
@@ -330,6 +341,15 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
         </button>
       </div>
 
+      {myZone && todayAreaCount > 0 && (
+        <div className="px-4 py-2 border-b border-zone-border bg-zone-surface/60 flex items-center gap-2 flex-shrink-0">
+          <div className="w-1.5 h-1.5 rounded-full bg-zone-teal online-dot" />
+          <p className="text-zone-muted text-[11px] font-body">
+            {todayAreaCount} pessoa{todayAreaCount !== 1 ? 's' : ''} passou{todayAreaCount !== 1 ? 'ram' : ''} por essa área hoje.
+          </p>
+        </div>
+      )}
+
       <div className="flex bg-zone-surface border-b border-zone-border flex-shrink-0">
         {[
           { id: 'people', label: 'Pessoas' },
@@ -374,6 +394,11 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
               <div>
                 <p className="text-zone-text text-sm font-body font-medium">Ninguém na sua área ainda</p>
                 <p className="text-zone-muted text-xs font-body mt-1">Tente uma área maior ou aguarde outros usuários</p>
+                {todayAreaCount > 0 && (
+                  <p className="text-zone-teal text-[11px] font-body mt-2">
+                    {todayAreaCount} pessoa{todayAreaCount !== 1 ? 's' : ''} passou{todayAreaCount !== 1 ? 'ram' : ''} por essa área hoje.
+                  </p>
+                )}
               </div>
             </div>
           ) : (
