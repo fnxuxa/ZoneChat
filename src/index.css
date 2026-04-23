@@ -533,11 +533,11 @@
 .landing-adult-fire::after {
   content: '';
   position: absolute;
-  right: 12px;
-  bottom: -6px;
+  right: -4px;
+  bottom: -14px;
   z-index: 2;
-  width: 190px;
-  height: 58px;
+  width: 210px;
+  height: 70px;
   border-radius: 16px 0 0 0;
   pointer-events: none;
   background: #000000;
