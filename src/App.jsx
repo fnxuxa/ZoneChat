@@ -3,17 +3,17 @@ import { supabase, supabaseConfigError } from './lib/supabaseClient'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
 import ConversationList from './components/ConversationList.jsx'
+import MapPage from './components/MapPage.jsx'
+import PeoplePage from './components/PeoplePage.jsx'
+import ProfilePage from './components/ProfilePage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
 
 const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
 const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
-const MapPage = lazy(() => import('./components/MapPage.jsx'))
-const PeoplePage = lazy(() => import('./components/PeoplePage.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
-const ProfilePage = lazy(() => import('./components/ProfilePage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
