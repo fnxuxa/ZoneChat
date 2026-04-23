@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeCheck } from 'lucide-react'
+import { MapPin, Shield, Users, Zap, ArrowRight, Search, BadgeCheck, GraduationCap, Music, Home, BookOpen } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
 
 const SPLINE_HERO_URL = 'https://my.spline.design/followmaskcopycopy-I4rJ9ttBQrmI9DpJ2CedMBEP-kEf/'
@@ -22,29 +22,71 @@ const faqs = [
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
 ]
 
+const USE_CASES = [
+  {
+    Icon: GraduationCap,
+    tag: 'Hoje, 12h · Campus',
+    title: 'Na faculdade',
+    desc: 'Você entra na zona do campus. Vê 11 pessoas disponíveis. Uma delas tá na fila do RU do seu lado e você nem sabia.',
+    messages: [
+      { me: false, text: 'oi, tô no RU também 👀' },
+      { me: true,  text: 'sério?? eu tô na fila agora' },
+      { me: false, text: 'eu também haha vamo almoçar junto?' },
+    ],
+  },
+  {
+    Icon: Music,
+    tag: 'Agora · Evento',
+    title: 'Na festa',
+    desc: 'Você marca a zona do evento. Quem também tá lá e quer conversar aparece. Sem precisar pedir o insta pra todo mundo.',
+    messages: [
+      { me: false, text: 'você tá no show agora?' },
+      { me: true,  text: 'sim! perto do palco' },
+      { me: false, text: 'eu também, vou te achar 🎶' },
+    ],
+  },
+  {
+    Icon: Home,
+    tag: 'Área local',
+    title: 'No seu bairro',
+    desc: 'Você seleciona a área onde mora. Pessoas que passam por ali e querem conversar aparecem no mapa.',
+    messages: [
+      { me: false, text: 'você é daqui do bairro?' },
+      { me: true,  text: 'sim, moro aqui há 2 anos' },
+      { me: false, text: 'eu mudei semana passada!' },
+    ],
+  },
+  {
+    Icon: BookOpen,
+    tag: 'Silêncio · Foco',
+    title: 'Na biblioteca',
+    desc: 'Você e mais 4 pessoas estão na mesma zona silenciosa. Uma delas tá estudando pra mesma prova que você.',
+    messages: [
+      { me: false, text: 'estudando pra prova de cálculo?' },
+      { me: true,  text: 'sim!! você também?' },
+      { me: false, text: 'vamo fazer grupo de estudo?' },
+    ],
+  },
+]
+
 function useDeferredSpline(delay = 700) {
   const [enabled, setEnabled] = useState(false)
-
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
     if (!window.matchMedia('(min-width: 901px)').matches) return undefined
-
     let timeoutId
     let idleId
     const show = () => setEnabled(true)
-
     if ('requestIdleCallback' in window) {
       idleId = window.requestIdleCallback(show, { timeout: delay + 900 })
     } else {
       timeoutId = window.setTimeout(show, delay)
     }
-
     return () => {
       if (idleId) window.cancelIdleCallback?.(idleId)
       if (timeoutId) window.clearTimeout(timeoutId)
     }
   }, [delay])
-
   return enabled
 }
 
@@ -69,7 +111,6 @@ function SeoJsonLd({ page }) {
       'conversas em tempo real',
     ],
   }
-
   const faqJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -79,7 +120,6 @@ function SeoJsonLd({ page }) {
       acceptedAnswer: { '@type': 'Answer', text: answer },
     })),
   }
-
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -88,41 +128,8 @@ function SeoJsonLd({ page }) {
   )
 }
 
-function MapScene() {
-  return (
-    <div className="landing-map" aria-hidden="true">
-      <div className="landing-map__grid" />
-      <motion.div
-        className="landing-map__zone landing-map__zone--one"
-        animate={{ opacity: [0.45, 0.85, 0.45], scale: [1, 1.04, 1] }}
-        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="landing-map__zone landing-map__zone--two"
-        animate={{ opacity: [0.25, 0.55, 0.25], scale: [1.04, 1, 1.04] }}
-        transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="landing-map__chat landing-map__chat--one"
-        animate={{ y: [0, -8, 0] }}
-        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <span>chat online</span>
-      </motion.div>
-      <motion.div
-        className="landing-map__chat landing-map__chat--two"
-        animate={{ y: [0, 8, 0] }}
-        transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <span>grupo local</span>
-      </motion.div>
-    </div>
-  )
-}
-
-function SplineHeroScene({ page }) {
+function SplineHeroScene() {
   const loadSpline = useDeferredSpline(450)
-
   return (
     <div className="landing-visual" aria-hidden="true">
       <motion.div
@@ -148,7 +155,6 @@ function SplineHeroScene({ page }) {
 
 function RadarFeatureScene() {
   const loadSpline = useDeferredSpline(900)
-
   return (
     <motion.div
       className="landing-feature-radar"
@@ -174,9 +180,7 @@ function RadarFeatureScene() {
 
 function FireSplineScene() {
   const loadSpline = useDeferredSpline(1000)
-
   if (!loadSpline) return null
-
   return (
     <iframe
       title="ZoneChat fire animation"
@@ -189,6 +193,132 @@ function FireSplineScene() {
   )
 }
 
+// ── Seção de casos de uso ─────────────────────────────────────────────────────
+
+function UseCaseBubble({ me, text }) {
+  return (
+    <div style={{
+      display: 'flex',
+      justifyContent: me ? 'flex-end' : 'flex-start',
+      marginBottom: 6,
+    }}>
+      <span style={{
+        background: me ? 'var(--zone-accent, #6c63ff)' : 'rgba(255,255,255,0.08)',
+        color: '#e8e8f0',
+        fontSize: 11,
+        lineHeight: 1.45,
+        padding: '5px 10px',
+        borderRadius: me ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
+        maxWidth: '85%',
+        fontFamily: 'DM Sans, sans-serif',
+      }}>
+        {text}
+      </span>
+    </div>
+  )
+}
+
+function UseCaseCard({ Icon, tag, title, desc, messages, index }) {
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 28 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.55, delay: index * 0.1, ease: 'easeOut' }}
+      style={{
+        background: 'rgba(255,255,255,0.03)',
+        border: '1px solid rgba(108,99,255,0.18)',
+        borderRadius: 18,
+        padding: '22px 20px 18px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+      }}
+    >
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{
+          width: 36, height: 36, borderRadius: 10,
+          background: 'rgba(108,99,255,0.15)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          flexShrink: 0,
+        }}>
+          <Icon size={18} color="#6c63ff" />
+        </div>
+        <span style={{
+          fontSize: 10,
+          fontFamily: 'DM Mono, monospace',
+          color: '#00d4aa',
+          background: 'rgba(0,212,170,0.1)',
+          padding: '3px 9px',
+          borderRadius: 99,
+          whiteSpace: 'nowrap',
+          marginTop: 2,
+        }}>
+          {tag}
+        </span>
+      </div>
+
+      {/* Texto */}
+      <div>
+        <h3 style={{
+          fontSize: 15,
+          fontFamily: 'Syne, sans-serif',
+          fontWeight: 700,
+          color: '#e8e8f0',
+          margin: '0 0 6px',
+        }}>
+          {title}
+        </h3>
+        <p style={{
+          fontSize: 13,
+          fontFamily: 'DM Sans, sans-serif',
+          color: 'rgba(232,232,240,0.55)',
+          lineHeight: 1.55,
+          margin: 0,
+        }}>
+          {desc}
+        </p>
+      </div>
+
+      {/* Mock de conversa */}
+      <div style={{
+        background: 'rgba(0,0,0,0.25)',
+        borderRadius: 12,
+        padding: '12px 10px 8px',
+        marginTop: 'auto',
+      }}>
+        {messages.map((m, i) => (
+          <UseCaseBubble key={i} me={m.me} text={m.text} />
+        ))}
+      </div>
+    </motion.article>
+  )
+}
+
+function UseCasesSection() {
+  return (
+    <section className="landing-section landing-section--usecases">
+      <div className="landing-section__head">
+        <p>Onde as pessoas usam</p>
+        <h2>De festas a faculdades, a zona é onde você está</h2>
+      </div>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+        gap: 16,
+        marginTop: 32,
+      }}>
+        {USE_CASES.map((uc, i) => (
+          <UseCaseCard key={uc.title} {...uc} index={i} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export default function SeoLandingPage({ page, onStart }) {
   useEffect(() => {
     applySeo(page)
@@ -197,6 +327,7 @@ export default function SeoLandingPage({ page, onStart }) {
   return (
     <div className="landing-page">
       <SeoJsonLd page={page} />
+
       <header className="landing-nav">
         <a href="/" className="landing-brand" aria-label="ZoneChat inicio">
           <span className="landing-brand__mark"><MapPin size={17} /></span>
@@ -262,28 +393,31 @@ export default function SeoLandingPage({ page, onStart }) {
         <section className="landing-section landing-section--features">
           <div className="landing-feature-layout">
             <div>
-          <div className="landing-section__head">
-            <p>Por que usar</p>
-            <h2>Chat com anônimos e desconhecidos, mas com contexto</h2>
-          </div>
-          <div className="landing-feature-grid">
-            {[
-              [MapPin, 'Escolha uma área', 'Selecione uma zona no mapa e encontre pessoas com áreas sobrepostas.'],
-              [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
-              [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
-              [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
-            ].map(([Icon, title, text]) => (
-              <article key={title} className="landing-feature">
-                <Icon size={20} />
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </article>
-            ))}
-          </div>
+              <div className="landing-section__head">
+                <p>Por que usar</p>
+                <h2>Chat com anônimos e desconhecidos, mas com contexto</h2>
+              </div>
+              <div className="landing-feature-grid">
+                {[
+                  [MapPin, 'Escolha uma área', 'Selecione uma zona no mapa e encontre pessoas com áreas sobrepostas.'],
+                  [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
+                  [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
+                  [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
+                ].map(([Icon, title, text]) => (
+                  <article key={title} className="landing-feature">
+                    <Icon size={20} />
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                  </article>
+                ))}
+              </div>
             </div>
             <RadarFeatureScene />
           </div>
         </section>
+
+        {/* ── SEÇÃO NOVA ── */}
+        <UseCasesSection />
 
         <section className="landing-section landing-section--adult">
           <div className="landing-adult-note">
