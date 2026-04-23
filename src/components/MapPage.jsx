@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+﻿import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
-import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
 import { toast } from 'sonner'
 import 'leaflet/dist/leaflet.css'
 import PremiumPassModal from './PremiumPassModal.jsx'
@@ -154,7 +153,7 @@ function writeTutorialDone() {
 }
 
 function formatKm2(km2) {
-  return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil km²` : `${Math.round(km2)} km²`
+  return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil kmÂ²` : `${Math.round(km2)} kmÂ²`
 }
 
 function AdultZoneConfirmToast({ onConfirm, onCancel }) {
@@ -205,10 +204,10 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, color: '#f4f4fb' }}>
-                Confirmar área +18?
+                Confirmar Ã¡rea +18?
               </p>
               <p style={{ margin: '5px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 12, lineHeight: 1.45, color: '#b8b8cc' }}>
-                A área +18 só encontra pessoas que também escolheram +18. Usar áreas normais para conversa +18 pode gerar cooldown ou banimento.
+                A Ã¡rea +18 sÃ³ encontra pessoas que tambÃ©m escolheram +18. Usar Ã¡reas normais para conversa +18 pode gerar cooldown ou banimento.
               </p>
             </div>
             <button
@@ -272,7 +271,7 @@ function getScale(bounds) {
   if (km2 < 50)       return { label: 'Bairro',     color: '#00d4aa', km2 }
   if (km2 < 1000)     return { label: 'Cidade',     color: '#6c63ff', km2 }
   if (km2 < 50000)    return { label: 'Estado',     color: '#ffa94d', km2 }
-  if (km2 < 1000000)  return { label: 'País',       color: '#ff6b6b', km2 }
+  if (km2 < 1000000)  return { label: 'PaÃ­s',       color: '#ff6b6b', km2 }
   if (km2 < 10000000) return { label: 'Continente', color: '#f06595', km2 }
   return                     { label: 'Mundo',      color: '#888780', km2 }
 }
@@ -300,21 +299,21 @@ function validateBoundsSize(bounds, type, profile) {
   if (km2 < min) {
     return {
       ok: false,
-      message: `Área muito pequena. Selecione pelo menos ${formatKm2(min)}.`,
+      message: `Ãrea muito pequena. Selecione pelo menos ${formatKm2(min)}.`,
     }
   }
 
   if (km2 > max) {
     return {
       ok: false,
-      message: `Área muito grande (${formatKm2(km2)}). Limite ${premium ? 'premium' : 'grátis'}: ${formatKm2(max)}.`,
+      message: `Ãrea muito grande (${formatKm2(km2)}). Limite ${premium ? 'premium' : 'grÃ¡tis'}: ${formatKm2(max)}.`,
     }
   }
 
   return { ok: true, km2 }
 }
 
-// Força Leaflet a recalcular tamanho após montar
+// ForÃ§a Leaflet a recalcular tamanho apÃ³s montar
 function MapFit() {
   const map = useMap()
   useEffect(() => {
@@ -344,7 +343,7 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
     if (latDiff > 0.005 && lngDiff > 0.005) {
       onSelectionDone({ north: Math.max(s.lat, end.lat), south: Math.min(s.lat, end.lat), east: Math.max(s.lng, end.lng), west: Math.min(s.lng, end.lng) })
     } else {
-      toast.info('Arraste um pouco mais para criar a área')
+      toast.info('Arraste um pouco mais para criar a Ã¡rea')
     }
   }
 
@@ -470,10 +469,10 @@ function ModeControls({ mode, onChange }) {
   return (
     <div style={{ position: 'absolute', bottom: 20, right: 16, zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
       {btn('navigate', Move,      '#00d4aa', '#006655', 'Navegar')}
-      {btn('select',   Crosshair, '#6c63ff', '#3d3880', 'Minha área')}
+      {btn('select',   Crosshair, '#6c63ff', '#3d3880', 'Minha Ã¡rea')}
       {btn('group',    Users,     '#378ADD', '#185FA5', 'Criar grupo')}
       <span style={{ fontSize: 9, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: mode === 'select' ? '#6c63ff' : mode === 'group' ? '#378ADD' : '#00d4aa' }}>
-        {mode === 'select' ? 'Área' : mode === 'group' ? 'Grupo' : 'Navegar'}
+        {mode === 'select' ? 'Ãrea' : mode === 'group' ? 'Grupo' : 'Navegar'}
       </span>
     </div>
   )
@@ -495,7 +494,7 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
             {scale.label}
           </div>
           <span style={{ fontSize: 11, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif' }}>
-            ~{scale.km2 < 1000 ? Math.round(scale.km2) + ' km²' : Math.round(scale.km2 / 1000) + 'k km²'}
+            ~{scale.km2 < 1000 ? Math.round(scale.km2) + ' kmÂ²' : Math.round(scale.km2 / 1000) + 'k kmÂ²'}
           </span>
         </div>
         <div style={{ marginBottom: 14 }}>
@@ -556,7 +555,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
           <div>
             <p style={{ margin: 0, color: '#e8e8f0', fontSize: 14, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Zona pronta</p>
             <p style={{ margin: '3px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-              {result.scaleLabel} · {result.expiresLabel}
+              {result.scaleLabel} Â· {result.expiresLabel}
             </p>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2 }}>
@@ -566,7 +565,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
           <div style={{ background: 'rgba(0,212,170,0.08)', border: '1px solid rgba(0,212,170,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#00d4aa', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.peopleCount}</p>
-            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na área</p>
+            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na Ã¡rea</p>
           </div>
           <div style={{ background: 'rgba(55,138,221,0.08)', border: '1px solid rgba(55,138,221,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#74c0fc', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.groupCount}</p>
@@ -576,10 +575,10 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
         {result.todayCount > 0 && (
           <div style={{ marginTop: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '10px 11px' }}>
             <p style={{ margin: 0, color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
-              {result.todayCount} pessoa{result.todayCount !== 1 ? 's' : ''} passou{result.todayCount !== 1 ? 'ram' : ''} por essa área hoje
+              {result.todayCount} pessoa{result.todayCount !== 1 ? 's' : ''} passou{result.todayCount !== 1 ? 'ram' : ''} por essa Ã¡rea hoje
             </p>
             <p style={{ margin: '2px 0 0', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-              Se estiver vazio agora, vale voltar nessa mesma área mais tarde.
+              Se estiver vazio agora, vale voltar nessa mesma Ã¡rea mais tarde.
             </p>
           </div>
         )}
@@ -605,7 +604,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
           }}
         >
           {alertEnabled ? <BellRing size={15} /> : <Bell size={15} />}
-          {alertEnabled ? 'Avisando quando alguém entrar nessa área' : 'Avisar quando alguém entrar nessa área'}
+          {alertEnabled ? 'Avisando quando alguÃ©m entrar nessa Ã¡rea' : 'Avisar quando alguÃ©m entrar nessa Ã¡rea'}
         </button>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button onClick={onOpenPeople} className="btn-primary flex-1">Ver pessoas</button>
@@ -631,7 +630,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
             <div>
               <p style={{ margin: 0, color: '#00d4aa', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 800 }}>PRIMEIRO USO</p>
               <h3 style={{ margin: '4px 0 0', color: '#f4f4fb', fontSize: 17, lineHeight: 1.15, fontFamily: 'Syne, sans-serif', fontWeight: 700 }}>
-                Como selecionar sua área
+                Como selecionar sua Ã¡rea
               </h3>
             </div>
             <button onClick={onClose} style={{ background: 'transparent', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2, display: 'flex' }}>
@@ -641,9 +640,9 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
 
           <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
             {[
-              { n: '1', title: 'Toque em Área', body: 'Use o botão com mira roxa no canto inferior direito para entrar no modo de seleção.' },
-              { n: '2', title: 'Arraste no mapa', body: `Desenhe um retângulo onde você quer encontrar gente em ${zoneMode === 'adult' ? 'modo +18' : 'modo conversa'}.` },
-              { n: '3', title: 'Acompanhe o movimento', body: 'Depois de salvar, você verá pessoas, grupos e quantas pessoas passaram por essa área hoje.' },
+              { n: '1', title: 'Toque em Ãrea', body: 'Use o botÃ£o com mira roxa no canto inferior direito para entrar no modo de seleÃ§Ã£o.' },
+              { n: '2', title: 'Arraste no mapa', body: `Desenhe um retÃ¢ngulo onde vocÃª quer encontrar gente em ${zoneMode === 'adult' ? 'modo +18' : 'modo conversa'}.` },
+              { n: '3', title: 'Acompanhe o movimento', body: 'Depois de salvar, vocÃª verÃ¡ pessoas, grupos e quantas pessoas passaram por essa Ã¡rea hoje.' },
             ].map(step => (
               <div key={step.n} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 14, padding: 10 }}>
                 <div style={{ width: 24, height: 24, borderRadius: 999, background: 'rgba(108,99,255,0.18)', color: '#9f99ff', display: 'grid', placeItems: 'center', fontSize: 11, fontFamily: 'DM Mono, monospace', fontWeight: 700, flexShrink: 0 }}>
@@ -658,243 +657,12 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexDirection: compact ? 'column' : 'row' }}>
-            <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
+            <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha Ã¡rea</button>
             <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Entendi</button>
           </div>
         </div>
       </div>
     </motion.div>
-  )
-}
-
-function PremiumModal({ profile, onClose }) {
-  const [checkingOut, setCheckingOut] = useState(false)
-  const [brickReady, setBrickReady] = useState(false)
-  const [paymentResult, setPaymentResult] = useState(null)
-  const [pixEmail, setPixEmail] = useState(profile?.email || '')
-  const pixResultRef = useRef(null)
-  const brickRef = useRef(null)
-
-  const pixCode = paymentResult?.point_of_interaction?.transaction_data?.qr_code || ''
-  const pixQrCode = paymentResult?.point_of_interaction?.transaction_data?.qr_code_base64 || ''
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function renderBrick() {
-      const publicKey = getMercadoPagoPublicKey()
-      if (!publicKey) {
-        toast.error('Configure VITE_MERCADO_PAGO_PUBLIC_KEY no .env')
-        return
-      }
-
-      try {
-        const MercadoPago = await loadMercadoPagoSdk()
-        if (cancelled) return
-        const mp = new MercadoPago(publicKey, { locale: 'pt-BR' })
-        const bricksBuilder = mp.bricks()
-        brickRef.current = await bricksBuilder.create('payment', 'premium-payment-brick', {
-          initialization: {
-            amount: 4.9,
-          },
-          customization: {
-            visual: { style: { theme: 'dark' } },
-            paymentMethods: {
-              creditCard: 'all',
-              debitCard: 'all',
-              maxInstallments: 1,
-            },
-          },
-          callbacks: {
-            onReady: () => setBrickReady(true),
-            onSubmit: ({ formData }) => {
-              setCheckingOut(true)
-              return supabase.functions.invoke('create-premium-payment', {
-                body: { formData },
-              }).then(({ data, error }) => {
-                if (error) throw error
-                setPaymentResult(data)
-                if (data?.status === 'approved') {
-                  toast.success('Premium liberado por 6h')
-                  setTimeout(() => window.location.reload(), 1200)
-                } else if (data?.status === 'pending' || data?.status === 'in_process') {
-                  toast.info('Pagamento pendente. O Premium libera quando aprovar.')
-                } else {
-                  toast.error('Pagamento não aprovado')
-                }
-              }).catch(async (err) => {
-                let detail = err?.message || 'Erro desconhecido'
-                try {
-                  const context = await err.context?.json?.()
-                  detail = context?.details?.message || context?.message || context?.error || detail
-                  console.error('premium payment:', context)
-                } catch {
-                  console.error('premium payment:', err)
-                }
-                toast.error(`Pagamento falhou: ${detail}`)
-                throw err
-              }).finally(() => {
-                setCheckingOut(false)
-              })
-            },
-            onError: (error) => {
-              console.error('payment brick error:', error)
-            },
-          },
-        })
-      } catch (err) {
-        console.error('renderBrick:', err)
-        toast.error('Não foi possível carregar o checkout')
-      }
-    }
-
-    renderBrick()
-    return () => {
-      cancelled = true
-      brickRef.current?.unmount?.()
-      brickRef.current = null
-    }
-  }, [])
-
-  async function startCheckout() {
-    try {
-      const target = document.getElementById('premium-payment-brick')
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    } catch (err) {
-      console.error('startCheckout:', err)
-    }
-  }
-
-  async function createPixPayment() {
-    const email = pixEmail.trim()
-    if (!email || !email.includes('@')) {
-      toast.error('Informe um e-mail válido para gerar o Pix')
-      return
-    }
-
-    setCheckingOut(true)
-    try {
-      const { data, error } = await supabase.functions.invoke('create-premium-payment', {
-        body: {
-          formData: {
-            payment_method_id: 'pix',
-            payer: { email },
-          },
-        },
-      })
-      if (error) throw error
-      setPaymentResult(data)
-      if (data?.status === 'approved') {
-        toast.success('Premium liberado por 6h')
-        setTimeout(() => window.location.reload(), 1200)
-      } else {
-        toast.success('Pix gerado. Pague pelo QR Code ou cópia e cola.')
-        setTimeout(() => pixResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
-      }
-    } catch (err) {
-      let detail = err?.message || 'Erro desconhecido'
-      try {
-        const context = await err.context?.json?.()
-        detail = context?.details?.message || context?.message || context?.error || detail
-        console.error('premium pix:', context)
-      } catch {
-        console.error('premium pix:', err)
-      }
-      toast.error(`Pix falhou: ${detail}`)
-    } finally {
-      setCheckingOut(false)
-    }
-  }
-
-  async function copyPixCode() {
-    if (!pixCode) return
-    try {
-      await navigator.clipboard.writeText(pixCode)
-      toast.success('Código Pix copiado')
-    } catch {
-      toast.error('Não foi possível copiar. Selecione o código manualmente.')
-    }
-  }
-
-  return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <motion.div initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-        style={{ width: '100%', maxWidth: 420, maxHeight: '88dvh', overflowY: 'auto', background: '#1a1a26', border: '1px solid #2a2a3d', borderRadius: 20, padding: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 12, background: 'rgba(255,169,77,0.12)', border: '1px solid rgba(255,169,77,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Crown size={18} color="#ffa94d" />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, color: '#e8e8f0', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 17 }}>Premium 6h - R$ 4,90</h2>
-            <p style={{ margin: 0, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif', fontSize: 11 }}>Checkout transparente no ZoneChat.</p>
-          </div>
-        </div>
-        {[
-          'Trocar zona antes das 4h sem esperar',
-          'Manter zona de conversa e zona +18 ao mesmo tempo',
-          'Recursos premium liberados por 6h',
-          'Criar até 5 grupos ativos',
-          'Áreas e grupos maiores durante o passe',
-        ].map(item => (
-          <div key={item} style={{ display: 'flex', gap: 9, alignItems: 'center', marginTop: 9, color: '#d8d8e4', fontFamily: 'DM Sans, sans-serif', fontSize: 13 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#00d4aa', flexShrink: 0 }} />
-            {item}
-          </div>
-        ))}
-        <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-          <button onClick={onClose} disabled={checkingOut} className="btn-ghost flex-1">Agora não</button>
-          <button onClick={startCheckout} disabled={checkingOut} className="btn-primary flex-1">
-            {checkingOut ? 'Processando...' : brickReady ? 'Cartão abaixo' : 'Carregando...'}
-          </button>
-        </div>
-        <div style={{ marginTop: 18, padding: 12, borderRadius: 14, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.18)' }}>
-          <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix imediato</p>
-          <p style={{ margin: '4px 0 10px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-            Gere o QR Code e conclua o pagamento pelo app do seu banco.
-          </p>
-          <input
-            type="email"
-            value={pixEmail}
-            onChange={e => setPixEmail(e.target.value)}
-            placeholder="seu@email.com"
-            className="input-field"
-            style={{ marginBottom: 10 }}
-          />
-          <button onClick={createPixPayment} disabled={checkingOut} className="btn-primary w-full">
-            {checkingOut ? 'Gerando...' : 'Gerar QR Code Pix'}
-          </button>
-        </div>
-
-        {pixQrCode && (
-          <div ref={pixResultRef} style={{ marginTop: 14, padding: 14, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
-            <p style={{ margin: '0 0 8px', color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix gerado</p>
-            <img
-              alt="QR Code Pix"
-              src={`data:image/png;base64,${pixQrCode}`}
-              style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}
-            />
-            <button onClick={copyPixCode} className="btn-primary w-full" style={{ marginBottom: 10 }}>
-              Copiar código Pix
-            </button>
-            <textarea
-              readOnly
-              value={pixCode}
-              className="input-field"
-              style={{ minHeight: 76, fontSize: 11 }}
-            />
-          </div>
-        )}
-
-        {!pixQrCode && (
-          <>
-            <p style={{ margin: '14px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', textAlign: 'center' }}>
-              Cartão de crédito/débito
-            </p>
-            <div id="premium-payment-brick" style={{ marginTop: 18, minHeight: brickReady ? 0 : 160 }} />
-          </>
-        )}
-      </motion.div>
-    </div>
   )
 }
 
@@ -959,7 +727,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     if (myZone && !hasZoneMatches && freeChangesLeft === 0 && canEarnNoMatchChange) {
       setFreeChangesLeft(1)
       supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
-      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.')
+      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grÃ¡tis.')
     }
   }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
@@ -1030,7 +798,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setShowTip(false)
     writeTutorialDone()
     if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
-      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
+      toast.error(`VocÃª estÃ¡ em cooldown: ${profile.cooldown_reason || 'aÃ§Ã£o temporariamente bloqueada'}`)
       setMapMode('navigate')
       return
     }
@@ -1102,7 +870,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMyZoneStartedAt(startedAt)
     setFreeChangesLeft(nextFreeChangesLeft)
     setHasZoneMatches(false)
-    toast.success(`Zona ${zoneMeta.label} selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
+    toast.success(`Zona ${zoneMeta.label} selecionada â€” ${scale.label} Â· expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
     const matched = await fetchNearby(bounds)
     const groupCount = await fetchGroupCount(bounds)
     const todayCount = await fetchTodayAreaCount(bounds)
@@ -1241,8 +1009,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
       const names = entered.slice(0, 2).map(item => item.profiles?.username).filter(Boolean)
       const lead = names.length ? names.join(', ') : `${entered.length} pessoa${entered.length !== 1 ? 's' : ''}`
-      toast.success(`${lead} entrou nessa área agora`, {
-        description: 'Abra Pessoas ou Mensagens enquanto a zona ainda está ativa.',
+      toast.success(`${lead} entrou nessa Ã¡rea agora`, {
+        description: 'Abra Pessoas ou Mensagens enquanto a zona ainda estÃ¡ ativa.',
         duration: 5000,
       })
       fetchTodayAreaCount(bounds)
@@ -1255,8 +1023,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     writeTutorialDone()
     setShowTip(false)
     setMapMode('select')
-    const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-    toast.info(`Agora arraste no mapa para definir sua área${suffix}`, { duration: 2800 })
+    const suffix = myZone && !hasPremium(profile) ? ` Â· ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grÃ¡tis` : ''
+    toast.info(`Agora arraste no mapa para definir sua Ã¡rea${suffix}`, { duration: 2800 })
   }
 
   function closeTutorial() {
@@ -1266,7 +1034,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   function toggleAreaAlert() {
     if (!myZone) {
-      toast.info('Selecione sua área primeiro.')
+      toast.info('Selecione sua Ã¡rea primeiro.')
       return
     }
 
@@ -1279,7 +1047,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         lastCheckedAt: new Date().toISOString(),
       })
       setAreaAlertEnabled(false)
-      toast.info('Aviso dessa área desligado.')
+      toast.info('Aviso dessa Ã¡rea desligado.')
       return
     }
 
@@ -1291,7 +1059,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       lastCheckedAt: new Date().toISOString(),
     })
     setAreaAlertEnabled(true)
-    toast.success('Vamos avisar aqui no app quando alguém entrar nessa área.')
+    toast.success('Vamos avisar aqui no app quando alguÃ©m entrar nessa Ã¡rea.')
   }
 
   async function createGroup({ name, maxMembers, scale, topic }) {
@@ -1372,10 +1140,10 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     setMapMode(newMode)
     if (newMode === 'select') {
-      const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-      toast.info(`Arraste para definir sua área${suffix}`, { duration: 2500 })
+      const suffix = myZone && !hasPremium(profile) ? ` Â· ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grÃ¡tis` : ''
+      toast.info(`Arraste para definir sua Ã¡rea${suffix}`, { duration: 2500 })
     }
-    if (newMode === 'group') toast.info('Arraste para definir a área do grupo', { duration: 2000 })
+    if (newMode === 'group') toast.info('Arraste para definir a Ã¡rea do grupo', { duration: 2000 })
   }
 
   return (
@@ -1451,7 +1219,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
               )}
               <button
                 onClick={toggleAreaAlert}
-                title={areaAlertEnabled ? 'Desligar aviso da área' : 'Avisar quando alguém entrar nessa área'}
+                title={areaAlertEnabled ? 'Desligar aviso da Ã¡rea' : 'Avisar quando alguÃ©m entrar nessa Ã¡rea'}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: areaAlertEnabled ? zoneMeta.color : 'rgba(232,232,240,0.72)', padding: 0, display: 'flex' }}
               >
                 {areaAlertEnabled ? <BellRing size={12} /> : <Bell size={12} />}
@@ -1481,9 +1249,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             <div style={{ width: '100%', maxWidth: 340, background: 'rgba(26,26,38,0.97)', border: '1px solid #2a2a3d', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', pointerEvents: 'auto' }}>
               <Info size={17} color="#6c63ff" style={{ flexShrink: 0 }} />
               <div style={{ flex: 1 }}>
-                <p style={{ margin: 0, fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>Selecione sua área</p>
+                <p style={{ margin: 0, fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>Selecione sua Ã¡rea</p>
                 <p style={{ margin: '2px 0 0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', color: '#7a7a9a' }}>
-                  Mira <span style={{ color: '#6c63ff' }}>roxa</span> = zona pessoal · Mira <span style={{ color: '#378ADD' }}>azul</span> = criar grupo
+                  Mira <span style={{ color: '#6c63ff' }}>roxa</span> = zona pessoal Â· Mira <span style={{ color: '#378ADD' }}>azul</span> = criar grupo
                 </p>
               </div>
               <button onClick={() => setShowTip(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', padding: 0, display: 'flex' }}><X size={15} /></button>
@@ -1502,7 +1270,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           >
             <div style={{ background: 'rgba(10,10,15,0.86)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 14, padding: '9px 12px', pointerEvents: 'auto' }}>
               <p style={{ margin: 0, fontSize: 11, lineHeight: 1.35, fontFamily: 'DM Sans, sans-serif', color: '#b8b8cc' }}>
-                Grátis: a zona fica por 4h. Você tem 2 trocas antes de encontrar alguém; se não achar ninguém em 15min, ganha mais 1.
+                GrÃ¡tis: a zona fica por 4h. VocÃª tem 2 trocas antes de encontrar alguÃ©m; se nÃ£o achar ninguÃ©m em 15min, ganha mais 1.
               </p>
             </div>
           </motion.div>
@@ -1538,7 +1306,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             onToggleAlert={toggleAreaAlert}
             onClose={() => setZoneResult(null)}
             onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
-            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a área do grupo', { duration: 2000 }) }}
+            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a Ã¡rea do grupo', { duration: 2000 }) }}
           />
         )}
       </AnimatePresence>
@@ -1559,3 +1327,4 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     </div>
   )
 }
+
