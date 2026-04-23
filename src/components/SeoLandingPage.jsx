@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeCheck } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
@@ -93,38 +93,27 @@ function MapScene() {
   )
 }
 
-function useSplineHeroEnabled() {
-  const [enabled, setEnabled] = useState(false)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const query = window.matchMedia('(min-width: 768px) and (prefers-reduced-motion: no-preference)')
-    const sync = () => setEnabled(query.matches)
-    sync()
-    query.addEventListener?.('change', sync)
-    return () => query.removeEventListener?.('change', sync)
-  }, [])
-
-  return enabled
-}
-
 function SplineHeroScene({ page }) {
-  const enabled = useSplineHeroEnabled()
-  const shouldUseSpline = enabled && SPLINE_HERO_PATHS.has(page.canonical)
+  const shouldUseSpline = SPLINE_HERO_PATHS.has(page.canonical)
 
   return (
     <div className="landing-visual" aria-hidden="true">
-      {shouldUseSpline ? (
-        <div className="landing-spline">
+      <MapScene />
+      {shouldUseSpline && (
+        <motion.div
+          className="landing-spline-frame"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.75, ease: 'easeOut' }}
+        >
           <iframe
-            title="ZoneChat animated hero"
+            title="ZoneChat follow mask animation"
             src={SPLINE_HERO_URL}
             loading="eager"
             referrerPolicy="no-referrer"
+            allow="autoplay; fullscreen; xr-spatial-tracking"
           />
-        </div>
-      ) : (
-        <MapScene />
+        </motion.div>
       )}
     </div>
   )
