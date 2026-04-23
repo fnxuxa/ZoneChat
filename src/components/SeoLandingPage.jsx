@@ -400,13 +400,6 @@ export default function SeoLandingPage({ page, onStart }) {
             >
               chat online
             </motion.div>
-            <motion.div
-              className="landing-map__chat landing-map__chat--two"
-              animate={{ y: [0, 7, 0] }}
-              transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              grupo local
-            </motion.div>
           </div>
           <div className="landing-hero__content">
             <motion.p
