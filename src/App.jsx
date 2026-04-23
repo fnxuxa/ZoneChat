@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { supabase, supabaseConfigError } from './lib/supabaseClient'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
+import ConversationList from './components/ConversationList.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
@@ -10,7 +11,6 @@ const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
 const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
 const MapPage = lazy(() => import('./components/MapPage.jsx'))
 const PeoplePage = lazy(() => import('./components/PeoplePage.jsx'))
-const ConversationList = lazy(() => import('./components/ConversationList.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const ProfilePage = lazy(() => import('./components/ProfilePage.jsx'))
