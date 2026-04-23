@@ -106,6 +106,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <nav className="landing-nav__links" aria-label="Paginas de chat">
           <a href="/chat-anonimo">Chat anônimo</a>
           <a href="/chat-com-desconhecidos">Desconhecidos</a>
+          <a href="/chat-18">Chat +18</a>
           <a href="/chat-com-estranhos">Estranhos</a>
           <a href="/omegle">Omegle</a>
           <a href="/buzzr">Buzzr</a>
@@ -233,6 +234,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <span>ZoneChat</span>
         <a href="/chat-anonimo">chat anônimo</a>
         <a href="/chat-online">chat online</a>
+        <a href="/chat-18">chat +18</a>
         <a href="/chat-com-desconhecidos">chat com desconhecidos</a>
         <a href="/chat-com-estranhos">chat com estranhos</a>
         <a href="/politica-de-privacidade">privacidade</a>

@@ -33,6 +33,14 @@ export const landingPages = {
     intro: 'Escolha uma área no mapa para conversar com desconhecidos que também estão procurando pessoas naquela região digital.',
     canonical: '/chat-com-desconhecidos',
   },
+  '/chat-18': {
+    title: 'Chat +18 com consentimento | ZoneChat',
+    description: 'Chat +18 com consentimento no ZoneChat. A conversa só muda para +18 quando as duas pessoas aceitam dentro do chat.',
+    h1: 'Chat +18 com consentimento',
+    eyebrow: 'Conversas adultas com aceite dos dois',
+    intro: 'No ZoneChat, o chat +18 precisa ser solicitado e aceito pelas duas pessoas. Se alguém recusar, conteúdo adulto fora desse modo pode ser denunciado.',
+    canonical: '/chat-18',
+  },
   '/chat-online': {
     title: 'Chat online por mapa e regiões | ZoneChat',
     description: 'Chat online com pessoas em regiões selecionadas no mapa. Crie zonas, encontre grupos e converse em tempo real.',
@@ -78,6 +86,9 @@ export const landingPages = {
 export const seoPathAliases = {
   '/chat-anônimo': '/chat-anonimo',
   '/conversar-com-desconhecidos': '/chat-com-desconhecidos',
+  '/chat-adulto': '/chat-18',
+  '/chat-adulto-anonimo': '/chat-18',
+  '/chat-adulto-anônimo': '/chat-18',
 }
 
 export function normalizeSeoPath(pathname) {
