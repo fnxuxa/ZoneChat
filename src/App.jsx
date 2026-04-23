@@ -9,6 +9,13 @@ import ProfilePage from './components/ProfilePage.jsx'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
+import {
+  getNotificationPrefs,
+  isConversationEngaged,
+  isConversationFavorited,
+  isConversationMuted,
+  saveNotificationPrefs,
+} from './lib/chatPrefs'
 
 const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
 const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
@@ -179,11 +186,14 @@ export default function App() {
   const [loadingPeople, setLoadingPeople] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
+  const [presenceMap, setPresenceMap] = useState({})
+  const [notificationPrefs, setNotificationPrefs] = useState({ inAppEnabled: true, browserEnabled: false, mode: 'all' })
 
   const profileRef = useRef(null)
   const tabRef = useRef('map')
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
+  const notificationPrefsRef = useRef(notificationPrefs)
 
   if (supabaseConfigError) {
     return (
@@ -202,6 +212,7 @@ export default function App() {
 
   useEffect(() => { profileRef.current = profile }, [profile])
   useEffect(() => { tabRef.current = tab }, [tab])
+  useEffect(() => { notificationPrefsRef.current = notificationPrefs }, [notificationPrefs])
 
   useEffect(() => {
     if (landingPage && (mode === 'landing' || mode === 'login')) applySeo(landingPage)
@@ -243,6 +254,7 @@ export default function App() {
 
   useEffect(() => {
     if (!profile) return
+    setNotificationPrefs(getNotificationPrefs(profile))
     fetchUnread()
     const u = setInterval(fetchUnread, UNREAD_POLL_MS)
     return () => { clearInterval(u) }
@@ -255,7 +267,14 @@ export default function App() {
     })
     channel
       .on('presence', { event: 'sync' }, () => {
-        setOnlineCount(Object.keys(channel.presenceState()).length)
+        const rawState = channel.presenceState()
+        const nextPresence = {}
+        Object.entries(rawState).forEach(([userId, entries]) => {
+          const latest = Array.isArray(entries) ? entries[entries.length - 1] : null
+          nextPresence[userId] = latest || { user_id: userId, online_at: new Date().toISOString() }
+        })
+        setPresenceMap(nextPresence)
+        setOnlineCount(Object.keys(nextPresence).length)
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
@@ -283,8 +302,9 @@ export default function App() {
     const prof = profileRef.current
     if (!prof || tabRef.current === 'convs') return
     try {
+      const prefs = notificationPrefsRef.current || getNotificationPrefs(prof)
       const { data: convs } = await supabase
-        .from('conversations').select('id')
+        .from('conversations').select('id, user_a, user_b')
         .or(`user_a.eq.${prof.id},user_b.eq.${prof.id}`)
       if (!convs?.length) {
         setUnreadCount(0)
@@ -292,14 +312,36 @@ export default function App() {
         unreadReadyRef.current = true
         return
       }
-      const { count } = await supabase
-        .from('messages').select('id', { count: 'exact', head: true })
+      const otherUserByConversation = Object.fromEntries(
+        convs.map((conv) => [conv.id, conv.user_a === prof.id ? conv.user_b : conv.user_a])
+      )
+      const { data: unreadRows, count } = await supabase
+        .from('messages').select('id, conversation_id, sender_id, type, content, created_at', { count: 'exact' })
         .in('conversation_id', convs.map(c => c.id))
         .neq('sender_id', prof.id)
         .not('read_by', 'cs', `{"${prof.id}"}`)
+        .order('created_at', { ascending: false })
+        .limit(10)
       const nextCount = count || 0
       if (unreadReadyRef.current && nextCount > lastUnreadRef.current) {
-        toast.info('Nova mensagem recebida')
+        const newest = unreadRows?.[0]
+        const targetId = newest ? otherUserByConversation[newest.conversation_id] : null
+        const favorite = targetId ? isConversationFavorited(prof.id, targetId) : false
+        const engaged = targetId ? isConversationEngaged(prof.id, targetId) : false
+        const muted = targetId ? isConversationMuted(prof.id, targetId) : false
+        const allowByMode = prefs.mode === 'all' || favorite || engaged
+        const body =
+          newest?.type === 'image' ? 'Nova foto recebida'
+          : newest?.type === 'video' ? 'Novo vídeo recebido'
+          : newest?.type === 'audio' ? 'Novo áudio recebido'
+          : 'Nova mensagem recebida'
+
+        if (!muted && allowByMode && prefs.inAppEnabled) {
+          toast.info(body)
+        }
+        if (!muted && allowByMode && prefs.browserEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+          new Notification('ZoneChat', { body, tag: `zonechat-${targetId || 'message'}` })
+        }
       }
       unreadReadyRef.current = true
       lastUnreadRef.current = nextCount
@@ -311,6 +353,7 @@ export default function App() {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
     if (data) {
       if (data.is_guest) touchGuestLastSeen(userId)
+      setNotificationPrefs(getNotificationPrefs(data))
       setProfile(data)
       setMode(isBannedProfile(data) ? 'banned' : 'app')
     }
@@ -339,19 +382,21 @@ export default function App() {
     if (!myZone || !profile) return
     setLoadingPeople(true)
     try {
+      const todayStart = new Date()
+      todayStart.setHours(0, 0, 0, 0)
       let { data: zones, error } = await supabase
         .from('zones')
-        .select('user_id, bounds, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender)')
+        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, gender, last_seen_at)')
         .eq('is_active', true).eq('zone_mode', myZoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, is_active, profiles(id, username, avatar_color, gender)')
+          .select('user_id, bounds, updated_at, is_active, profiles(id, username, avatar_color, gender, last_seen_at)')
           .eq('is_active', true).neq('user_id', profile.id))
       } else if (error && String(error.message || '').includes('zone_mode')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, expires_at, is_active, profiles(id, username, avatar_color, gender)')
+          .select('user_id, bounds, updated_at, expires_at, is_active, profiles(id, username, avatar_color, gender, last_seen_at)')
           .eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return
@@ -366,7 +411,15 @@ export default function App() {
           const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
           const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
-          return overlap >= OVERLAP_THRESHOLD ? { ...z.profiles, overlap, intent: z.zone_mode || myZoneMode, zone_mode: z.zone_mode || myZoneMode, scaleLabel, scaleColor: scaleColors[scaleLabel] } : null
+          return overlap >= OVERLAP_THRESHOLD ? {
+            ...z.profiles,
+            overlap,
+            intent: z.zone_mode || myZoneMode,
+            zone_mode: z.zone_mode || myZoneMode,
+            scaleLabel,
+            scaleColor: scaleColors[scaleLabel],
+            passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
+          } : null
         })
         .filter(Boolean).sort((a, b) => b.overlap - a.overlap)
       setNearbyPeople(matched)
@@ -411,7 +464,7 @@ export default function App() {
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
   if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
-  if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} onBack={closeChat} />)
+  if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} presenceMap={presenceMap} onBack={closeChat} />)
   if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />)
 
   // ── App principal: header + conteúdo + bottom nav ─────────
@@ -499,6 +552,7 @@ export default function App() {
             <PeoplePage
               profile={profile} myZone={myZone} myZoneMode={myZoneMode}
               nearbyPeople={nearbyPeople} loading={loadingPeople}
+              presenceMap={presenceMap}
               onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
             />
           </div>
@@ -507,14 +561,23 @@ export default function App() {
         {/* Mensagens */}
         {tab === 'convs' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <ConversationList profile={profile} onOpenChat={openChat} onBack={() => setTab('map')} />
+            <ConversationList profile={profile} presenceMap={presenceMap} onOpenChat={openChat} onBack={() => setTab('map')} />
           </div>
         )}
 
         {/* Perfil */}
         {tab === 'profile' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <ProfilePage profile={profile} setProfile={setProfile} onLogout={() => supabase.auth.signOut()} />
+            <ProfilePage
+              profile={profile}
+              setProfile={setProfile}
+              notificationPrefs={notificationPrefs}
+              onUpdateNotificationPrefs={(nextPrefs) => {
+                setNotificationPrefs(nextPrefs)
+                saveNotificationPrefs(profile.id, nextPrefs)
+              }}
+              onLogout={() => supabase.auth.signOut()}
+            />
           </div>
         )}
         </Suspense>

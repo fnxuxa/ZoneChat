@@ -26,6 +26,16 @@ const SCALE_COLORS = {
   Mundo: '#888780',
 }
 
+function formatPresence(person, presenceMap = {}) {
+  if (presenceMap[person.id]) return { label: 'online agora', color: '#00d4aa' }
+  if (person.last_seen_at) {
+    const delta = Date.now() - new Date(person.last_seen_at).getTime()
+    if (delta <= 5 * 60 * 1000) return { label: 'ativo há 5 min', color: '#74c0fc' }
+  }
+  if (person.passedHereToday) return { label: 'passou por aqui hoje', color: '#ffa94d' }
+  return { label: 'zona ativa', color: '#7a7a9a' }
+}
+
 function OverlapBar({ pct, scaleLabel, scaleColor }) {
   const color = scaleColor || (pct >= 0.8 ? '#00d4aa' : pct >= 0.5 ? '#6c63ff' : '#ffa94d')
   return (
@@ -63,10 +73,11 @@ function OverlapBar({ pct, scaleLabel, scaleColor }) {
   )
 }
 
-function PersonCard({ person, onChat, onInvite }) {
+function PersonCard({ person, onChat, onInvite, presenceMap }) {
   const initials = person.username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = person.gender === 'male' ? 'H' : person.gender === 'female' ? 'M' : '-'
   const scaleColor = SCALE_COLORS[person.scaleLabel] || person.scaleColor || '#7a7a9a'
+  const presence = formatPresence(person, presenceMap)
 
   return (
     <motion.div
@@ -93,6 +104,9 @@ function PersonCard({ person, onChat, onInvite }) {
           {(person.intent === 'adult' || person.zone_mode === 'adult') && (
             <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5">+18</span>
           )}
+        </div>
+        <div className="mt-1 text-[10px] font-body" style={{ color: presence.color }}>
+          {presence.label}
         </div>
         <OverlapBar pct={person.overlap} scaleLabel={person.scaleLabel} scaleColor={scaleColor} />
       </div>
@@ -170,7 +184,7 @@ function GroupCard({ group, onOpenGroup }) {
   )
 }
 
-export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup }) {
+export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {} }) {
   const [tab, setTab] = useState('people')
   const [groups, setGroups] = useState([])
   const [loadingGroups, setLoadingGroups] = useState(false)
@@ -366,7 +380,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
             <div className="space-y-2">
               {nearbyPeople.map((person, i) => (
                 <motion.div key={person.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-                  <PersonCard person={person} onChat={onOpenChat} onInvite={openInvite} />
+                  <PersonCard person={person} presenceMap={presenceMap} onChat={onOpenChat} onInvite={openInvite} />
                 </motion.div>
               ))}
             </div>

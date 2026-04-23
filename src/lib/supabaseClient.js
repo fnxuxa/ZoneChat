@@ -65,6 +65,11 @@ export const supabase = createClient(
     por enquanto e gera toast in-app; ainda nao e push notification.
   - "X pessoas passaram por essa area hoje" usa zonas ativas com updated_at
     no dia atual e intersecao de bounds no frontend.
+  Preferencias locais de conversa:
+  - Favoritar conversa, silenciar conversa e revelar midia de desconhecido
+    estao salvos no localStorage por usuario.
+  - O modo de notificacao "focado" prioriza favoritos e conversas em que
+    o usuario ja respondeu, para reduzir spam sem quebrar chats iniciados.
 
   ============================================================
   SUPABASE — SQL GRUPOS (rode no SQL Editor)

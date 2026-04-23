@@ -1,8 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag } from 'lucide-react'
+import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
+import {
+  isConversationFavorited,
+  isConversationMediaRevealed,
+  isConversationMuted,
+  markConversationEngaged,
+  setConversationFavorited,
+  setConversationMediaRevealed,
+  setConversationMuted,
+} from '../lib/chatPrefs'
 
 const MAX_FILE_MB = 50
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -33,6 +42,16 @@ function parseSystemContent(content) {
   } catch {
     return { text: content }
   }
+}
+
+function formatPresence(target, presenceMap = {}) {
+  if (target?.id && presenceMap[target.id]) return { label: 'online agora', color: '#00d4aa' }
+  if (target?.last_seen_at) {
+    const delta = Date.now() - new Date(target.last_seen_at).getTime()
+    if (delta <= 5 * 60 * 1000) return { label: 'ativo há 5 min', color: '#74c0fc' }
+  }
+  if (target?.passedHereToday) return { label: 'passou por aqui hoje', color: '#ffa94d' }
+  return { label: 'offline', color: '#7a7a9a' }
 }
 
 // Cache de signed URLs para não regenerar toda hora
@@ -209,7 +228,7 @@ function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultReq
   )
 }
 
-function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse }) {
+function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse, hideUnknownMedia, onRevealMedia }) {
   if (SYSTEM_TYPES.includes(msg.type)) {
     return (
       <SystemBubble
@@ -248,7 +267,17 @@ function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, a
       )}
       <div className={`max-w-[78%] rounded-2xl overflow-hidden ${bubbleColor}`}>
         {isMedia ? (
-          <MediaContent msg={msg} />
+          hideUnknownMedia ? (
+            <button
+              onClick={onRevealMedia}
+              className="flex flex-col items-start gap-1 px-4 py-3 text-left"
+            >
+              <span className="text-sm font-body font-medium">Mídia de desconhecido</span>
+              <span className="text-[11px] font-body text-zone-muted">Toque para revelar foto, vídeo ou áudio.</span>
+            </button>
+          ) : (
+            <MediaContent msg={msg} />
+          )
         ) : (
           <div className="px-4 py-2.5">
             <p className="text-sm font-body leading-relaxed break-words">{msg.content}</p>
@@ -326,7 +355,7 @@ function AudioRecorder({ onRecorded, onCancel }) {
 }
 
 // ─── Chat principal ───────────────────────────────────────────────────────────
-export default function ChatPage({ profile, target, onBack }) {
+export default function ChatPage({ profile, target, onBack, presenceMap = {} }) {
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [conversationId, setConversationId] = useState(null)
@@ -342,6 +371,10 @@ export default function ChatPage({ profile, target, onBack }) {
   const [reportReason, setReportReason] = useState('minor')
   const [reportMessage, setReportMessage] = useState(null)
   const [blocked, setBlocked] = useState(false)
+  const [favorite, setFavorite] = useState(() => isConversationFavorited(profile.id, target.id))
+  const [muted, setMuted] = useState(() => isConversationMuted(profile.id, target.id))
+  const [mediaRevealed, setMediaRevealed] = useState(() => isConversationMediaRevealed(profile.id, target.id))
+  const [targetLastSeenAt, setTargetLastSeenAt] = useState(target.last_seen_at || null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const fileRef = useRef(null)
@@ -351,6 +384,13 @@ export default function ChatPage({ profile, target, onBack }) {
     initConversation()
     return () => { channelRef.current?.unsubscribe() }
   }, [target.id])
+
+  useEffect(() => {
+    setFavorite(isConversationFavorited(profile.id, target.id))
+    setMuted(isConversationMuted(profile.id, target.id))
+    setMediaRevealed(isConversationMediaRevealed(profile.id, target.id))
+    setTargetLastSeenAt(target.last_seen_at || null)
+  }, [profile.id, target.id, target.last_seen_at])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -416,6 +456,8 @@ export default function ChatPage({ profile, target, onBack }) {
       setConversationId(conv.id)
       updateConversationState(conv)
       await loadBlockState()
+      const { data: targetProfile } = await supabase.from('profiles').select('last_seen_at').eq('id', target.id).maybeSingle()
+      if (targetProfile?.last_seen_at) setTargetLastSeenAt(targetProfile.last_seen_at)
       await loadMessages(conv.id)
       await markAllRead(conv.id)
       subscribeRealtime(conv.id)
@@ -462,6 +504,22 @@ export default function ChatPage({ profile, target, onBack }) {
       console.error('blockUser:', err)
       toast.error('Não foi possível bloquear. Rode o SQL de moderação.')
     }
+  }
+
+  function toggleFavorite() {
+    const next = !favorite
+    setConversationFavorited(profile.id, target.id, next)
+    setFavorite(next)
+    toast.success(next ? 'Conversa favoritada' : 'Favorito removido')
+    setShowActions(false)
+  }
+
+  function toggleMuted() {
+    const next = !muted
+    setConversationMuted(profile.id, target.id, next)
+    setMuted(next)
+    toast.success(next ? 'Conversa silenciada' : 'Silêncio removido')
+    setShowActions(false)
   }
 
   async function reportConversation() {
@@ -546,6 +604,7 @@ export default function ChatPage({ profile, target, onBack }) {
           setAdultRequestedBy(newMsg.sender_id)
         }
         if (newMsg.sender_id !== profile.id) {
+          setTargetLastSeenAt(new Date().toISOString())
           await supabase.from('messages')
             .update({ read_by: [profile.id] })
             .eq('id', newMsg.id)
@@ -647,6 +706,7 @@ export default function ChatPage({ profile, target, onBack }) {
     }
     if (!content || !conversationId) return
     setText('')
+    markConversationEngaged(profile.id, target.id)
     const opt = {
       id: `opt-${Date.now()}`, _optimistic: true,
       conversation_id: conversationId, sender_id: profile.id,
@@ -678,6 +738,7 @@ export default function ChatPage({ profile, target, onBack }) {
 
     setUploading(true)
     try {
+      markConversationEngaged(profile.id, target.id)
       const ext = file.name?.split('.').pop() || 'webm'
       // Salva o PATH relativo — não a URL pública
       const storagePath = `chats/${conversationId}/${Date.now()}.${ext}`
@@ -719,6 +780,7 @@ export default function ChatPage({ profile, target, onBack }) {
   const initials = target.username?.slice(0, 2).toUpperCase() || '??'
   const adultActive = conversationIntent === 'adult'
   const adultPendingByMe = adultRequestStatus === 'pending' && adultRequestedBy === profile.id
+  const targetState = formatPresence({ ...target, last_seen_at: targetLastSeenAt }, presenceMap)
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg relative">
@@ -734,7 +796,10 @@ export default function ChatPage({ profile, target, onBack }) {
           >
             {initials}
           </div>
-          <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-zone-teal rounded-full border-2 border-zone-bg online-dot" />
+          <div
+            className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zone-bg online-dot"
+            style={{ background: targetState.color }}
+          />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -743,8 +808,8 @@ export default function ChatPage({ profile, target, onBack }) {
               <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5 flex-shrink-0">+18</span>
             )}
           </div>
-          <p className="text-zone-muted text-[10px] font-body flex items-center gap-1">
-            <MapPin className="w-3 h-3" /> Área em comum · msgs por 48h
+          <p className="text-[10px] font-body flex items-center gap-1" style={{ color: targetState.color }}>
+            <MapPin className="w-3 h-3" /> {targetState.label} · msgs por 48h
           </p>
         </div>
         <button
@@ -794,6 +859,20 @@ export default function ChatPage({ profile, target, onBack }) {
             exit={{ opacity: 0, y: -8 }}
             className="absolute right-3 top-14 z-50 w-56 bg-zone-card border border-zone-border rounded-2xl p-2 shadow-2xl"
           >
+            <button
+              onClick={toggleFavorite}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
+            >
+              <Star className={`w-4 h-4 ${favorite ? 'text-[#ffd166] fill-[#ffd166]' : 'text-zone-amber'}`} />
+              {favorite ? 'Remover favorito' : 'Favoritar conversa'}
+            </button>
+            <button
+              onClick={toggleMuted}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
+            >
+              <VolumeX className="w-4 h-4 text-zone-muted" />
+              {muted ? 'Reativar notificações' : 'Silenciar notificações'}
+            </button>
             <button
               onClick={blockUser}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
@@ -890,6 +969,11 @@ export default function ChatPage({ profile, target, onBack }) {
                 adultRequestStatus={adultRequestStatus}
                 adultRequestedBy={adultRequestedBy}
                 onAdultResponse={answerAdultRequest}
+                hideUnknownMedia={!favorite && !mediaRevealed && msg.sender_id !== profile.id && (msg.type === 'image' || msg.type === 'video' || msg.type === 'audio')}
+                onRevealMedia={() => {
+                  setConversationMediaRevealed(profile.id, target.id, true)
+                  setMediaRevealed(true)
+                }}
                 onReport={(message) => {
                   setReportMessage(message)
                   setShowReport(true)
