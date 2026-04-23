@@ -521,27 +521,26 @@
 }
 
 .landing-adult-fire iframe {
-  width: 128%;
-  height: 128%;
+  width: 118%;
+  height: 118%;
   min-height: 220px;
   border: 0;
   display: block;
   background: transparent;
-  transform: translate(-11%, -13%);
+  transform: translate(-6%, -10%);
 }
 
 .landing-adult-fire::after {
   content: '';
   position: absolute;
-  left: 50%;
+  right: 12px;
   bottom: 10px;
   z-index: 2;
-  width: 170px;
+  width: 178px;
   height: 44px;
   border-radius: 14px;
   pointer-events: none;
-  background: #191925;
-  transform: translateX(-50%);
+  background: #000000;
 }
 
 .landing-section__head {
@@ -609,8 +608,7 @@
   height: 50px;
   border-radius: 14px;
   pointer-events: none;
-  background: #1a1a26;
-  box-shadow: 0 0 0 1px rgba(232, 232, 240, 0.04) inset;
+  background: #000000;
 }
 
 .landing-feature-grid,
