@@ -5,11 +5,9 @@ import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import {
   isConversationFavorited,
-  isConversationMediaRevealed,
   isConversationMuted,
   markConversationEngaged,
   setConversationFavorited,
-  setConversationMediaRevealed,
   setConversationMuted,
 } from '../lib/chatPrefs'
 
@@ -52,6 +50,21 @@ function formatPresence(target, presenceMap = {}) {
   }
   if (target?.passedHereToday) return { label: 'passou por aqui hoje', color: '#ffa94d' }
   return { label: 'offline', color: '#7a7a9a' }
+}
+
+function getReplyGate(messages, profileId, targetId) {
+  const realMessages = (messages || []).filter((msg) => !SYSTEM_TYPES.includes(msg.type))
+  const firstReal = realMessages[0]
+  const initiatedByMe = !firstReal || firstReal.sender_id === profileId
+  const targetHasReplied = realMessages.some((msg) => msg.sender_id === targetId)
+  const myMessageCountBeforeReply = realMessages.filter((msg) => msg.sender_id === profileId).length
+  return {
+    initiatedByMe,
+    targetHasReplied,
+    myMessageCountBeforeReply,
+    canSendMedia: !initiatedByMe || targetHasReplied,
+    canSendMoreText: !initiatedByMe || targetHasReplied || myMessageCountBeforeReply < 3,
+  }
 }
 
 // Cache de signed URLs para não regenerar toda hora
@@ -118,7 +131,7 @@ function AudioPlayer({ url }) {
 }
 
 // ─── Mídia com signed URL ─────────────────────────────────────────────────────
-function MediaContent({ msg }) {
+function MediaContent({ msg, blurred = false, onReveal }) {
   const [signedUrl, setSignedUrl] = useState(null)
   const [loadingUrl, setLoadingUrl] = useState(true)
 
@@ -147,23 +160,51 @@ function MediaContent({ msg }) {
 
   if (msg.type === 'image') {
     return (
-      <img
-        src={signedUrl}
-        alt="imagem"
-        className="max-w-full max-h-64 object-cover cursor-pointer block"
-        onClick={() => window.open(signedUrl, '_blank')}
-      />
+      <div className="relative">
+        <img
+          src={signedUrl}
+          alt="imagem"
+          className={`max-w-full max-h-64 object-cover cursor-pointer block transition-all ${blurred ? 'blur-xl scale-105' : ''}`}
+          onClick={() => (blurred ? onReveal?.() : window.open(signedUrl, '_blank'))}
+        />
+        {blurred && (
+          <button
+            onClick={onReveal}
+            className="absolute inset-0 flex items-center justify-center bg-black/35 text-white text-xs font-body font-medium"
+          >
+            Toque para desfocar
+          </button>
+        )}
+      </div>
     )
   }
 
   if (msg.type === 'video') {
-    return <video src={signedUrl} controls className="max-w-full max-h-64 block" />
+    return (
+      <div className="relative">
+        <video src={signedUrl} controls={!blurred} className={`max-w-full max-h-64 block ${blurred ? 'blur-xl scale-105 pointer-events-none' : ''}`} />
+        {blurred && (
+          <button
+            onClick={onReveal}
+            className="absolute inset-0 flex items-center justify-center bg-black/35 text-white text-xs font-body font-medium"
+          >
+            Toque para desfocar
+          </button>
+        )}
+      </div>
+    )
   }
 
   if (msg.type === 'audio') {
     return (
       <div className="px-4 py-2.5">
-        <AudioPlayer url={signedUrl} />
+        {blurred ? (
+          <button onClick={onReveal} className="text-xs font-body text-white/85">
+            Toque para liberar áudio
+          </button>
+        ) : (
+          <AudioPlayer url={signedUrl} />
+        )}
       </div>
     )
   }
@@ -228,7 +269,7 @@ function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultReq
   )
 }
 
-function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse, hideUnknownMedia, onRevealMedia }) {
+function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse, hideIncomingMedia, onRevealMedia }) {
   if (SYSTEM_TYPES.includes(msg.type)) {
     return (
       <SystemBubble
@@ -267,17 +308,7 @@ function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, a
       )}
       <div className={`max-w-[78%] rounded-2xl overflow-hidden ${bubbleColor}`}>
         {isMedia ? (
-          hideUnknownMedia ? (
-            <button
-              onClick={onRevealMedia}
-              className="flex flex-col items-start gap-1 px-4 py-3 text-left"
-            >
-              <span className="text-sm font-body font-medium">Mídia de desconhecido</span>
-              <span className="text-[11px] font-body text-zone-muted">Toque para revelar foto, vídeo ou áudio.</span>
-            </button>
-          ) : (
-            <MediaContent msg={msg} />
-          )
+          <MediaContent msg={msg} blurred={hideIncomingMedia} onReveal={onRevealMedia} />
         ) : (
           <div className="px-4 py-2.5">
             <p className="text-sm font-body leading-relaxed break-words">{msg.content}</p>
@@ -373,7 +404,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [blocked, setBlocked] = useState(false)
   const [favorite, setFavorite] = useState(() => isConversationFavorited(profile.id, target.id))
   const [muted, setMuted] = useState(() => isConversationMuted(profile.id, target.id))
-  const [mediaRevealed, setMediaRevealed] = useState(() => isConversationMediaRevealed(profile.id, target.id))
+  const [revealedMediaIds, setRevealedMediaIds] = useState([])
   const [targetLastSeenAt, setTargetLastSeenAt] = useState(target.last_seen_at || null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
@@ -388,7 +419,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   useEffect(() => {
     setFavorite(isConversationFavorited(profile.id, target.id))
     setMuted(isConversationMuted(profile.id, target.id))
-    setMediaRevealed(isConversationMediaRevealed(profile.id, target.id))
+    setRevealedMediaIds([])
     setTargetLastSeenAt(target.last_seen_at || null)
   }, [profile.id, target.id, target.last_seen_at])
 
@@ -704,6 +735,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
       return
     }
+    if (!replyGate.canSendMoreText) {
+      toast.info('Você pode enviar até 3 mensagens antes da outra pessoa responder.')
+      return
+    }
     if (!content || !conversationId) return
     setText('')
     markConversationEngaged(profile.id, target.id)
@@ -728,6 +763,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     if (blocked) { toast.info('Usuário bloqueado'); return }
     if (isCooldownActive(profile, ['chat']) || (conversationIntent === 'adult' && isCooldownActive(profile, ['adult']))) {
       toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
+      return
+    }
+    if (!replyGate.canSendMedia) {
+      toast.info('Você só pode enviar foto, vídeo ou áudio depois que a outra pessoa responder.')
       return
     }
     if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
@@ -781,6 +820,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const adultActive = conversationIntent === 'adult'
   const adultPendingByMe = adultRequestStatus === 'pending' && adultRequestedBy === profile.id
   const targetState = formatPresence({ ...target, last_seen_at: targetLastSeenAt }, presenceMap)
+  const replyGate = getReplyGate(messages, profile.id, target.id)
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg relative">
@@ -891,6 +931,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         )}
       </AnimatePresence>
 
+      {!replyGate.targetHasReplied && replyGate.initiatedByMe && (
+        <div className="px-4 py-2 border-b border-zone-border bg-zone-surface/60 flex-shrink-0">
+          <p className="text-zone-muted text-[11px] font-body">
+            Até a outra pessoa responder, você pode enviar {Math.max(0, 3 - replyGate.myMessageCountBeforeReply)} mensagem(ns) de texto e mídia fica bloqueada.
+          </p>
+        </div>
+      )}
+
       <AnimatePresence>
         {showReport && (
           <motion.div
@@ -969,10 +1017,9 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
                 adultRequestStatus={adultRequestStatus}
                 adultRequestedBy={adultRequestedBy}
                 onAdultResponse={answerAdultRequest}
-                hideUnknownMedia={!favorite && !mediaRevealed && msg.sender_id !== profile.id && (msg.type === 'image' || msg.type === 'video' || msg.type === 'audio')}
+                hideIncomingMedia={msg.sender_id !== profile.id && (msg.type === 'image' || msg.type === 'video' || msg.type === 'audio') && !revealedMediaIds.includes(msg.id)}
                 onRevealMedia={() => {
-                  setConversationMediaRevealed(profile.id, target.id, true)
-                  setMediaRevealed(true)
+                  setRevealedMediaIds((prev) => prev.includes(msg.id) ? prev : [...prev, msg.id])
                 }}
                 onReport={(message) => {
                   setReportMessage(message)
@@ -1056,3 +1103,4 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     </div>
   )
 }
+
