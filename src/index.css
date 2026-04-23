@@ -186,6 +186,7 @@
   display: flex;
   align-items: center;
   padding: clamp(44px, 9vw, 92px) clamp(18px, 7vw, 96px);
+  background: #000000;
 }
 
 .landing-visual,
@@ -200,6 +201,7 @@
 }
 
 .landing-map {
+  display: none;
   z-index: 1;
   opacity: 0.66;
   background:
@@ -1300,6 +1302,10 @@
     top: 32%;
   }
 
+  .landing-map {
+    display: block;
+  }
+
   .landing-map__chat--one {
     right: 7%;
     top: 42%;
@@ -1340,6 +1346,7 @@
   }
 
   .landing-map {
+    display: block;
     opacity: 0.92;
   }
 
