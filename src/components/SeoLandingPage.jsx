@@ -4,7 +4,8 @@ import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeChe
 import { applySeo, absoluteUrl } from '../lib/seo'
 
 const SPLINE_HERO_URL = 'https://my.spline.design/followmaskcopycopy-I4rJ9ttBQrmI9DpJ2CedMBEP-kEf/'
-const SPLINE_HERO_PATHS = new Set(['/', '/chat-anonimo', '/chat-com-desconhecidos'])
+const SPLINE_RADAR_URL = 'https://my.spline.design/radarmaskcopycopy-TodiaU5K5D0ihtoyfsyQjX4S-jzu/'
+const SPLINE_FIRE_URL = 'https://my.spline.design/firecharactercopycopy-j9q9oROtWvfJ2KI6dgvMK3xD-mCP/'
 
 const comparisons = [
   ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
@@ -94,27 +95,32 @@ function MapScene() {
 }
 
 function SplineHeroScene({ page }) {
-  const shouldUseSpline = SPLINE_HERO_PATHS.has(page.canonical)
-
   return (
     <div className="landing-visual" aria-hidden="true">
+      <div className="landing-radar-frame">
+        <iframe
+          title="ZoneChat radar animation"
+          src={SPLINE_RADAR_URL}
+          loading="eager"
+          referrerPolicy="no-referrer"
+          allow="autoplay; fullscreen; xr-spatial-tracking"
+        />
+      </div>
       <MapScene />
-      {shouldUseSpline && (
-        <motion.div
-          className="landing-spline-frame"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.75, ease: 'easeOut' }}
-        >
-          <iframe
-            title="ZoneChat follow mask animation"
-            src={SPLINE_HERO_URL}
-            loading="eager"
-            referrerPolicy="no-referrer"
-            allow="autoplay; fullscreen; xr-spatial-tracking"
-          />
-        </motion.div>
-      )}
+      <motion.div
+        className="landing-spline-frame"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.75, ease: 'easeOut' }}
+      >
+        <iframe
+          title="ZoneChat follow mask animation"
+          src={SPLINE_HERO_URL}
+          loading="eager"
+          referrerPolicy="no-referrer"
+          allow="autoplay; fullscreen; xr-spatial-tracking"
+        />
+      </motion.div>
     </div>
   )
 }
@@ -219,6 +225,15 @@ export default function SeoLandingPage({ page, onStart }) {
               <span>
                 O ZoneChat permite solicitar chat +18 dentro da conversa. Se a outra pessoa recusar, conteúdo adulto fora desse modo pode ser denunciado e gerar cooldown ou banimento.
               </span>
+            </div>
+            <div className="landing-adult-fire" aria-hidden="true">
+              <iframe
+                title="ZoneChat fire animation"
+                src={SPLINE_FIRE_URL}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                allow="autoplay; fullscreen; xr-spatial-tracking"
+              />
             </div>
           </div>
         </section>
