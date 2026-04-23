@@ -1,7 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { MapPin, MessageCircle, Shield, Users, Zap, ArrowRight, Search, BadgeCheck } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
+
+const SPLINE_HERO_URL = 'https://my.spline.design/followmaskcopycopy-I4rJ9ttBQrmI9DpJ2CedMBEP-kEf/'
+const SPLINE_HERO_PATHS = new Set(['/', '/chat-anonimo', '/chat-com-desconhecidos'])
 
 const comparisons = [
   ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
@@ -90,6 +93,43 @@ function MapScene() {
   )
 }
 
+function useSplineHeroEnabled() {
+  const [enabled, setEnabled] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const query = window.matchMedia('(min-width: 768px) and (prefers-reduced-motion: no-preference)')
+    const sync = () => setEnabled(query.matches)
+    sync()
+    query.addEventListener?.('change', sync)
+    return () => query.removeEventListener?.('change', sync)
+  }, [])
+
+  return enabled
+}
+
+function SplineHeroScene({ page }) {
+  const enabled = useSplineHeroEnabled()
+  const shouldUseSpline = enabled && SPLINE_HERO_PATHS.has(page.canonical)
+
+  return (
+    <div className="landing-visual" aria-hidden="true">
+      {shouldUseSpline ? (
+        <div className="landing-spline">
+          <iframe
+            title="ZoneChat animated hero"
+            src={SPLINE_HERO_URL}
+            loading="eager"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      ) : (
+        <MapScene />
+      )}
+    </div>
+  )
+}
+
 export default function SeoLandingPage({ page, onStart }) {
   useEffect(() => {
     applySeo(page)
@@ -117,7 +157,7 @@ export default function SeoLandingPage({ page, onStart }) {
 
       <main>
         <section className="landing-hero">
-          <MapScene />
+          <SplineHeroScene page={page} />
           <div className="landing-hero__content">
             <motion.p
               initial={{ opacity: 0, y: 12 }}
