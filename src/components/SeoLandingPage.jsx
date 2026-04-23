@@ -103,6 +103,7 @@ function SplineHeroScene({ page }) {
           src={SPLINE_RADAR_URL}
           loading="eager"
           referrerPolicy="no-referrer"
+          allowTransparency="true"
           allow="autoplay; fullscreen; xr-spatial-tracking"
         />
       </div>
@@ -118,6 +119,7 @@ function SplineHeroScene({ page }) {
           src={SPLINE_HERO_URL}
           loading="eager"
           referrerPolicy="no-referrer"
+          allowTransparency="true"
           allow="autoplay; fullscreen; xr-spatial-tracking"
         />
       </motion.div>
@@ -232,6 +234,7 @@ export default function SeoLandingPage({ page, onStart }) {
                 src={SPLINE_FIRE_URL}
                 loading="lazy"
                 referrerPolicy="no-referrer"
+                allowTransparency="true"
                 allow="autoplay; fullscreen; xr-spatial-tracking"
               />
             </div>
