@@ -28,6 +28,18 @@ function isBannedProfile(record) {
   return new Date(record.banned_until).getTime() > Date.now()
 }
 
+function calcOverlap(myB, oB) {
+  const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
+  const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
+  if (latN <= latS || lngE <= lngW) return 0
+  const inter = (latN - latS) * (lngE - lngW)
+  const myArea = (myB.north - myB.south) * (myB.east - myB.west)
+  const otherArea = (oB.north - oB.south) * (oB.east - oB.west)
+  const myCoverage = myArea > 0 ? inter / myArea : 0
+  const otherCoverage = otherArea > 0 ? inter / otherArea : 0
+  return Math.max(myCoverage, otherCoverage)
+}
+
 function BannedScreen({ profile }) {
   return (
     <div className="min-h-screen bg-zone-bg flex items-center justify-center p-6">
@@ -329,9 +341,7 @@ export default function App() {
           const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
           const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
           if (latN <= latS || lngE <= lngW) return null
-          const inter = (latN - latS) * (lngE - lngW)
-          const myArea = (myB.north - myB.south) * (myB.east - myB.west)
-          const overlap = myArea > 0 ? inter / myArea : 0
+          const overlap = calcOverlap(myB, oB)
           const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
           const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }

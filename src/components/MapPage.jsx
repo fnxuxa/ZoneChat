@@ -216,7 +216,10 @@ function calcOverlap(myB, oB) {
   if (latN <= latS || lngE <= lngW) return 0
   const inter = (latN - latS) * (lngE - lngW)
   const myArea = (myB.north - myB.south) * (myB.east - myB.west)
-  return myArea > 0 ? inter / myArea : 0
+  const otherArea = (oB.north - oB.south) * (oB.east - oB.west)
+  const myCoverage = myArea > 0 ? inter / myArea : 0
+  const otherCoverage = otherArea > 0 ? inter / otherArea : 0
+  return Math.max(myCoverage, otherCoverage)
 }
 
 function validateBoundsSize(bounds, type, profile) {
