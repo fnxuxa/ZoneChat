@@ -606,13 +606,13 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
   )
 }
 
-function FirstZoneTutorial({ zoneMode, onStartSelect, onClose }) {
+function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
   return (
     <motion.div
-      initial={{ opacity: 0, x: '-50%', y: 10 }}
-      animate={{ opacity: 1, x: '-50%', y: 0 }}
-      exit={{ opacity: 0, x: '-50%', y: 10 }}
-      style={{ position: 'absolute', bottom: 84, left: '50%', zIndex: 1200, width: 'calc(100% - 24px)', maxWidth: 390 }}
+      initial={{ opacity: 0, x: compact ? 0 : '-50%', y: 10 }}
+      animate={{ opacity: 1, x: compact ? 0 : '-50%', y: 0 }}
+      exit={{ opacity: 0, x: compact ? 0 : '-50%', y: 10 }}
+      style={{ position: 'absolute', bottom: compact ? 112 : 84, left: compact ? 12 : '50%', zIndex: 1200, width: compact ? 'calc(100% - 86px)' : 'calc(100% - 24px)', maxWidth: compact ? 320 : 390 }}
     >
       <div style={{ background: 'rgba(12,12,18,0.98)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 20, boxShadow: '0 20px 60px rgba(0,0,0,0.48)', overflow: 'hidden' }}>
         <div style={{ height: 4, background: 'linear-gradient(90deg, #6c63ff, #00d4aa)' }} />
@@ -647,9 +647,9 @@ function FirstZoneTutorial({ zoneMode, onStartSelect, onClose }) {
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 14, flexDirection: compact ? 'column' : 'row' }}>
             <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
-            <button onClick={onClose} className="btn-ghost">Entendi</button>
+            <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Entendi</button>
           </div>
         </div>
       </div>
@@ -905,6 +905,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [todayAreaCount, setTodayAreaCount] = useState(0)
   const [areaAlertEnabled, setAreaAlertEnabled] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const isCompactMapUi = typeof window !== 'undefined' && window.innerWidth <= 560
   const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
   const zoneRemainingMs = myZoneExpiresAt ? Math.max(0, new Date(myZoneExpiresAt).getTime() - now) : 0
@@ -1387,7 +1388,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <MyZoneLayer zone={myZone} mode={zoneMode} />
       </MapContainer>
 
-      <div style={{ position: 'absolute', top: 12, left: 14, zIndex: 1000, display: 'flex', gap: 8 }}>
+      <div style={{ position: 'absolute', top: 12, left: 14, zIndex: 1000, display: 'flex', gap: 8, maxWidth: isCompactMapUi ? 'calc(100% - 28px)' : undefined }}>
         {Object.values(ZONE_MODES).map(mode => (
           <button
             key={mode.id}
@@ -1414,8 +1415,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       <AnimatePresence>
         {myZone && (
           <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
-            style={{ position: 'absolute', top: 12, left: '50%', zIndex: 1000, pointerEvents: 'none' }}>
-            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+            style={{ position: 'absolute', top: isCompactMapUi ? 56 : 12, left: '50%', zIndex: 1000, pointerEvents: 'none', width: isCompactMapUi ? 'calc(100% - 126px)' : undefined, maxWidth: isCompactMapUi ? 290 : undefined }}>
+            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: isCompactMapUi ? 'wrap' : 'nowrap', justifyContent: isCompactMapUi ? 'center' : 'flex-start', pointerEvents: 'auto' }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
               <span style={{ fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
               {(() => { const s = getScale(myZone); return <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: '1px 8px' }}>{s.label}</span> })()}
@@ -1452,6 +1453,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         {showTip && !myZone && (
           <FirstZoneTutorial
             zoneMode={zoneMode}
+            compact={isCompactMapUi}
             onStartSelect={handleStartTutorialSelect}
             onClose={closeTutorial}
           />
