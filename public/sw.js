@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zonechat-app-shell-v1'
+const CACHE_NAME = 'zonechat-app-shell-v2'
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -39,6 +39,21 @@ self.addEventListener('fetch', event => {
           return response
         })
         .catch(() => caches.match('/')),
+    )
+    return
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone()
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy))
+          }
+          return response
+        })
+        .catch(() => caches.match(request)),
     )
     return
   }

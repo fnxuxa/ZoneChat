@@ -31,6 +31,14 @@ function withSuspense(node) {
   return <Suspense fallback={<PageFallback />}>{node}</Suspense>
 }
 
+function TabFallback() {
+  return (
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0a0f' }}>
+      <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
+}
+
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
 }
@@ -407,7 +415,7 @@ export default function App() {
   if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />)
 
   // ── App principal: header + conteúdo + bottom nav ─────────
-  return withSuspense(
+  return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden', background: '#0a0a0f' }}>
 
       {/* ── Header fixo ── */}
@@ -467,6 +475,7 @@ export default function App() {
 
       {/* ── Conteúdo das abas ── */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
+        <Suspense fallback={<TabFallback />}>
 
         {/* Mapa — sempre montado, só esconde visualmente */}
         <div style={{
@@ -508,6 +517,7 @@ export default function App() {
             <ProfilePage profile={profile} setProfile={setProfile} onLogout={() => supabase.auth.signOut()} />
           </div>
         )}
+        </Suspense>
       </div>
 
       {/* ── Bottom Nav ── */}
