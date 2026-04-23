@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
 import { toast } from 'sonner'
 import 'leaflet/dist/leaflet.css'
+import PremiumPassModal from './PremiumPassModal.jsx'
 
 const OVERLAP_THRESHOLD = 0.25
 const INITIAL_MAP_CENTER = [15, 0]
@@ -1543,7 +1544,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </AnimatePresence>
 
       <AnimatePresence>
-        {showPremiumModal && <PremiumModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
+        {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
       </AnimatePresence>
 
       <AnimatePresence>

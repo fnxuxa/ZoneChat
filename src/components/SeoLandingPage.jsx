@@ -479,7 +479,8 @@ export default function SeoLandingPage({ page, onStart }) {
         <UseCasesSection />
 
         <section className="landing-section landing-section--adult">
-          <div className="landing-adult-note">
+          <div className="landing-adult-grid">
+            <div className="landing-adult-note">
             <BadgeCheck size={19} />
             <div>
               <p>Chat +18 com consentimento</p>
@@ -490,6 +491,22 @@ export default function SeoLandingPage({ page, onStart }) {
             </div>
             <div className="landing-adult-fire" aria-hidden="true">
               <FireSplineScene />
+            </div>
+            </div>
+            <div className="landing-support-note">
+              <Shield size={19} />
+              <div>
+                <p>Suporte ativo e denúncias</p>
+                <h2>Mensagens individuais podem ser denunciadas e analisadas com rapidez.</h2>
+                <span>
+                  O ZoneChat tem moderação ativa, denúncia por mensagem e controles para reduzir abuso, spam e conteúdo fora das regras sem travar o resto da conversa.
+                </span>
+              </div>
+              <div className="landing-support-points">
+                <span>Denúncia por mensagem</span>
+                <span>Bloqueio e silêncio</span>
+                <span>Suporte ativo</span>
+              </div>
             </div>
           </div>
         </section>

@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Camera, Check, LogOut, User, Bell, BellOff, Shield, Crown, Eye, MessageCircle } from 'lucide-react'
+import { Camera, Check, LogOut, User, Bell, BellOff, Shield, Crown, Eye, MessageCircle, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
+import PremiumPassModal from './PremiumPassModal.jsx'
 
 const AVATAR_COLORS = [
   '#6c63ff', '#00d4aa', '#ff6b6b', '#ffa94d',
@@ -46,12 +47,16 @@ export default function ProfilePage({
   const [askingPermission, setAskingPermission] = useState(false)
   const [profileVisitors, setProfileVisitors] = useState([])
   const [loadingVisitors, setLoadingVisitors] = useState(false)
+  const [showPremiumModal, setShowPremiumModal] = useState(false)
   const fileRef = useRef(null)
 
   const initials = username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = profile.gender === 'male' ? 'Homem' : profile.gender === 'female' ? 'Mulher' : 'Não informado'
   const browserPermission = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   const premiumProfile = hasPremiumProfile(profile)
+  const premiumUntilLabel = profile?.premium_until
+    ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : null
 
   useEffect(() => {
     let cancelled = false
@@ -188,7 +193,7 @@ export default function ProfilePage({
   }
 
   return (
-    <div className="h-full flex flex-col bg-zone-bg overflow-y-auto">
+    <div className="relative h-full flex flex-col bg-zone-bg overflow-y-auto">
       <div className="flex items-center justify-between px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
         <div className="flex items-center gap-2">
           <User className="w-4 h-4 text-zone-muted" />
@@ -345,6 +350,60 @@ export default function ProfilePage({
           </div>
         </motion.div>
 
+        <motion.div layout className="card p-4 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-zone-amber" />
+                Planos e passes
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Compre seu passe premium quando quiser, sem depender do aviso de troca de zona.
+              </p>
+            </div>
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-body font-semibold ${premiumProfile ? 'border-[#ffd166]/25 bg-[#ffd166]/10 text-[#ffd166]' : 'border-zone-border bg-zone-surface text-zone-muted'}`}>
+              {premiumProfile ? <Crown className="w-3 h-3" /> : null}
+              {premiumProfile ? 'premium ativo' : 'gratuito'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-xl border border-zone-border bg-zone-surface p-3">
+              <p className="text-zone-text text-xs font-body font-semibold">Plano atual</p>
+              <p className="text-zone-muted text-[11px] font-body mt-1">
+                {premiumProfile
+                  ? `Seu passe está ativo até ${premiumUntilLabel}.`
+                  : 'Você está no plano gratuito, com limites menores de zona e sem destaque na descoberta.'}
+              </p>
+              <div className="mt-3 space-y-2 text-[10px] font-body text-zone-muted">
+                <p>• Zona grátis por 4h</p>
+                <p>• 1 grupo ativo</p>
+                <p>• Sem destaque na lista da zona</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zone-amber/25 bg-[#ffd166]/[0.06] p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-zone-text text-xs font-body font-semibold">Passe premium 6h</p>
+                  <p className="text-[#ffd166] text-sm font-body font-bold mt-1">R$ 4,90</p>
+                </div>
+                <div className="w-9 h-9 rounded-xl border border-[#ffd166]/25 bg-[#ffd166]/10 flex items-center justify-center text-[#ffd166]">
+                  <Crown className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="mt-3 space-y-2 text-[10px] font-body text-zone-text">
+                <p>• Troque de zona sem esperar o cooldown</p>
+                <p>• Veja quem visitou seu perfil</p>
+                <p>• Apareça em destaque na lista da sua zona</p>
+              </div>
+              <button onClick={() => setShowPremiumModal(true)} className="btn-primary w-full mt-4">
+                {premiumProfile ? 'Comprar mais 6h' : 'Comprar passe agora'}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
         <motion.div layout className="card p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -417,6 +476,7 @@ export default function ProfilePage({
             : <><Check className="w-4 h-4" /> Salvar alterações</>}
         </button>
       </div>
+      {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
     </div>
   )
 }

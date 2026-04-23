@@ -461,6 +461,13 @@
   background: #0d0d14;
 }
 
+.landing-adult-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.9fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
 .landing-adult-note {
   position: relative;
   display: flex;
@@ -473,6 +480,65 @@
   background: rgba(26, 26, 38, 0.72);
   padding: 20px clamp(18px, 4vw, 34px);
   overflow: hidden;
+}
+
+.landing-support-note {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 196px;
+  border: 1px solid rgba(0, 212, 170, 0.18);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.03);
+  padding: 28px 30px;
+}
+
+.landing-support-note > svg {
+  color: #00d4aa;
+  flex-shrink: 0;
+}
+
+.landing-support-note p {
+  margin: 0 0 6px;
+  color: #9bf3df;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.landing-support-note h2 {
+  margin: 0;
+  color: #ffffff;
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(21px, 2.2vw, 30px);
+  line-height: 1.1;
+}
+
+.landing-support-note span {
+  display: block;
+  margin-top: 9px;
+  color: #aaaabe;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.landing-support-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.landing-support-points span {
+  margin-top: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 212, 170, 0.22);
+  background: rgba(0, 212, 170, 0.08);
+  padding: 7px 10px;
+  color: #dffaf4;
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .landing-adult-note svg {
@@ -1251,6 +1317,10 @@
     align-items: flex-start;
   }
 
+  .landing-adult-grid {
+    grid-template-columns: 1fr;
+  }
+
   .landing-adult-fire {
     flex-basis: 190px;
     min-height: 132px;
@@ -1357,5 +1427,10 @@
 
   .landing-adult-fire {
     display: none;
+  }
+
+  .landing-support-note {
+    min-height: 0;
+    padding: 22px 18px;
   }
 }
