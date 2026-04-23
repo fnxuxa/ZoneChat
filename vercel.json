@@ -1,14 +1,4 @@
 {
-  "redirects": [
-    {
-      "source": "/(.*)",
-      "has": [
-        { "type": "host", "value": "www.zonechat.com.br" }
-      ],
-      "destination": "https://zonechat.com.br/$1",
-      "permanent": true
-    }
-  ],
   "rewrites": [
     { "source": "/((?!robots.txt|sitemap.xml|manifest.webmanifest|sw.js|favicon.svg|pwa-icon.svg|pwa-maskable.svg|og-zonechat.svg|assets/.*).*)", "destination": "/index.html" }
   ],
