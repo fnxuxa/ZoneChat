@@ -1,14 +1,32 @@
-import { useState, useRef, useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Camera, Check, LogOut, User, Bell, BellOff, Shield, Crown, Eye, MessageCircle, Sparkles } from 'lucide-react'
-import { supabase } from '../lib/supabaseClient'
+import {
+  Camera,
+  Check,
+  LogOut,
+  User,
+  Bell,
+  BellOff,
+  Shield,
+  Crown,
+  Eye,
+  MessageCircle,
+  Sparkles,
+  ImagePlus,
+  Trash2,
+  Clock3,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { supabase } from '../lib/supabaseClient'
 import PremiumPassModal from './PremiumPassModal.jsx'
 
 const AVATAR_COLORS = [
   '#6c63ff', '#00d4aa', '#ff6b6b', '#ffa94d',
   '#74c0fc', '#f06595', '#a9e34b', '#da77f2',
 ]
+
+const MAX_PROFILE_PHOTOS = 4
+const ACCEPTED_PROFILE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 function hasPremiumProfile(record) {
   return Boolean(
@@ -31,6 +49,26 @@ function formatVisitorTime(iso) {
   return `${days}d`
 }
 
+function photoStatusMeta(status) {
+  switch (status) {
+    case 'approved':
+      return { label: 'aprovada', tone: '#00d4aa', bg: 'rgba(0,212,170,0.12)' }
+    case 'review':
+      return { label: 'em revisão', tone: '#ffd166', bg: 'rgba(255,209,102,0.12)' }
+    case 'rejected':
+      return { label: 'rejeitada', tone: '#ff6b6b', bg: 'rgba(255,107,107,0.12)' }
+    default:
+      return { label: 'pendente', tone: '#74c0fc', bg: 'rgba(116,192,252,0.12)' }
+  }
+}
+
+async function getSignedProfilePhotoUrl(storagePath) {
+  if (!storagePath) return null
+  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
+  if (error || !data?.signedUrl) return null
+  return data.signedUrl
+}
+
 export default function ProfilePage({
   profile,
   setProfile,
@@ -42,13 +80,19 @@ export default function ProfilePage({
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || null)
-  const [uploading, setUploading] = useState(false)
+  const [bio, setBio] = useState(profile.bio || '')
+  const [age, setAge] = useState(profile.age ? String(profile.age) : '')
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [uploadingSlot, setUploadingSlot] = useState(null)
   const [saving, setSaving] = useState(false)
   const [askingPermission, setAskingPermission] = useState(false)
   const [profileVisitors, setProfileVisitors] = useState([])
   const [loadingVisitors, setLoadingVisitors] = useState(false)
+  const [profilePhotos, setProfilePhotos] = useState([])
+  const [loadingPhotos, setLoadingPhotos] = useState(false)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
-  const fileRef = useRef(null)
+  const avatarInputRef = useRef(null)
+  const galleryInputRefs = useRef({})
 
   const initials = username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = profile.gender === 'male' ? 'Homem' : profile.gender === 'female' ? 'Mulher' : 'Não informado'
@@ -57,6 +101,19 @@ export default function ProfilePage({
   const premiumUntilLabel = profile?.premium_until
     ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : null
+
+  const photoSlots = useMemo(() => {
+    const byPosition = new Map(profilePhotos.map((photo) => [photo.position, photo]))
+    return Array.from({ length: MAX_PROFILE_PHOTOS }, (_, index) => byPosition.get(index + 1) || null)
+  }, [profilePhotos])
+
+  useEffect(() => {
+    setUsername(profile.username || '')
+    setAvatarColor(profile.avatar_color || '#6c63ff')
+    setAvatarUrl(profile.avatar_url || null)
+    setBio(profile.bio || '')
+    setAge(profile.age ? String(profile.age) : '')
+  }, [profile])
 
   useEffect(() => {
     let cancelled = false
@@ -96,9 +153,9 @@ export default function ProfilePage({
 
         if (visitorsError) throw visitorsError
 
-        const visitorMap = Object.fromEntries((visitors || []).map(item => [item.id, item]))
+        const visitorMap = Object.fromEntries((visitors || []).map((item) => [item.id, item]))
         const rows = ids
-          .map(id => {
+          .map((id) => {
             const visitor = visitorMap[id]
             if (!visitor) return null
             return { ...visitor, ...latestByViewer.get(id) }
@@ -120,37 +177,196 @@ export default function ProfilePage({
     return () => { cancelled = true }
   }, [premiumProfile, profile.id])
 
-  async function handlePhotoChange(e) {
-    const file = e.target.files?.[0]
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadProfilePhotos() {
+      setLoadingPhotos(true)
+      try {
+        const { data, error } = await supabase
+          .from('profile_photos')
+          .select('*')
+          .eq('user_id', profile.id)
+          .order('position', { ascending: true })
+
+        if (error) throw error
+
+        const rows = await Promise.all((data || []).map(async (photo) => ({
+          ...photo,
+          signed_url: await getSignedProfilePhotoUrl(photo.storage_path),
+        })))
+
+        if (!cancelled) setProfilePhotos(rows)
+      } catch (err) {
+        if (!String(err?.message || '').includes('profile_photos')) {
+          console.error('loadProfilePhotos:', err)
+        }
+        if (!cancelled) setProfilePhotos([])
+      } finally {
+        if (!cancelled) setLoadingPhotos(false)
+      }
+    }
+
+    loadProfilePhotos()
+    return () => { cancelled = true }
+  }, [profile.id])
+
+  async function refreshProfilePhotos() {
+    try {
+      const { data, error } = await supabase
+        .from('profile_photos')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('position', { ascending: true })
+
+      if (error) throw error
+
+      const rows = await Promise.all((data || []).map(async (photo) => ({
+        ...photo,
+        signed_url: await getSignedProfilePhotoUrl(photo.storage_path),
+      })))
+
+      setProfilePhotos(rows)
+    } catch (err) {
+      console.error('refreshProfilePhotos:', err)
+    }
+  }
+
+  async function handleAvatarChange(event) {
+    const file = event.target.files?.[0]
     if (!file) return
-    if (file.size > 5 * 1024 * 1024) { toast.error('Foto máx 5MB'); return }
-    setUploading(true)
+    if (!ACCEPTED_PROFILE_IMAGE_TYPES.includes(file.type)) {
+      toast.error('Envie uma imagem JPG, PNG, WEBP ou GIF')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Foto máxima de avatar: 5 MB')
+      return
+    }
+
+    setUploadingAvatar(true)
     try {
       const ext = file.name.split('.').pop()
       const path = `avatars/${profile.id}.${ext}`
-      const { error: upErr } = await supabase.storage.from('media').upload(path, file, {
-        contentType: file.type, upsert: true,
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
+        contentType: file.type,
+        upsert: true,
       })
-      if (upErr) throw upErr
+      if (uploadError) throw uploadError
       const { data: { publicUrl } } = supabase.storage.from('media').getPublicUrl(path)
       setAvatarUrl(publicUrl)
-      toast.success('Foto atualizada')
-    } catch {
-      toast.error('Erro ao enviar foto')
+      toast.success('Avatar atualizado')
+    } catch (err) {
+      console.error('handleAvatarChange:', err)
+      toast.error('Erro ao enviar avatar')
     } finally {
-      setUploading(false)
-      e.target.value = ''
+      setUploadingAvatar(false)
+      event.target.value = ''
+    }
+  }
+
+  async function moderateProfilePhoto(photoId) {
+    try {
+      const { error } = await supabase.functions.invoke('moderate-profile-photo', {
+        body: { photoId },
+      })
+      if (error) throw error
+    } catch (err) {
+      console.error('moderateProfilePhoto:', err)
+    }
+  }
+
+  async function handleGalleryPhotoChange(position, event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!ACCEPTED_PROFILE_IMAGE_TYPES.includes(file.type)) {
+      toast.error('Envie uma imagem JPG, PNG, WEBP ou GIF')
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Cada foto do perfil pode ter até 8 MB')
+      return
+    }
+
+    setUploadingSlot(position)
+    try {
+      const previousPhoto = profilePhotos.find((photo) => photo.position === position)
+      const ext = file.name.split('.').pop()
+      const path = `profile_photos/${profile.id}/${position}-${Date.now()}-${crypto.randomUUID()}.${ext}`
+
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      })
+      if (uploadError) throw uploadError
+
+      const { data: photoRow, error: photoError } = await supabase
+        .from('profile_photos')
+        .upsert({
+          user_id: profile.id,
+          position,
+          storage_path: path,
+          status: 'pending',
+          moderation_provider: 'sightengine',
+          moderation_summary: 'Aguardando análise automática',
+          review_required: false,
+          review_reason: null,
+        }, { onConflict: 'user_id,position' })
+        .select('*')
+        .single()
+
+      if (photoError) throw photoError
+
+      if (previousPhoto?.storage_path) {
+        await supabase.storage.from('media').remove([previousPhoto.storage_path])
+      }
+
+      await refreshProfilePhotos()
+      toast.success('Foto enviada para análise')
+      await moderateProfilePhoto(photoRow.id)
+      await refreshProfilePhotos()
+    } catch (err) {
+      console.error('handleGalleryPhotoChange:', err)
+      toast.error('Não foi possível enviar a foto do perfil')
+    } finally {
+      setUploadingSlot(null)
+      event.target.value = ''
+    }
+  }
+
+  async function removeProfilePhoto(photo) {
+    try {
+      const { error } = await supabase.from('profile_photos').delete().eq('id', photo.id).eq('user_id', profile.id)
+      if (error) throw error
+      if (photo.storage_path) await supabase.storage.from('media').remove([photo.storage_path])
+      setProfilePhotos((prev) => prev.filter((item) => item.id !== photo.id))
+      toast.success('Foto removida')
+    } catch (err) {
+      console.error('removeProfilePhoto:', err)
+      toast.error('Não foi possível remover a foto')
     }
   }
 
   async function handleSave() {
-    if (username.trim().length < 3) { toast.error('Nome muito curto'); return }
+    if (username.trim().length < 3) {
+      toast.error('Nome muito curto')
+      return
+    }
+
+    const normalizedAge = age.trim() ? Number(age) : null
+    if (normalizedAge !== null && (!Number.isFinite(normalizedAge) || normalizedAge < 18 || normalizedAge > 99)) {
+      toast.error('Idade inválida')
+      return
+    }
+
     setSaving(true)
     try {
       const updates = {
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''),
         avatar_color: avatarColor,
         avatar_url: avatarUrl,
+        bio: bio.trim().slice(0, 240) || null,
+        age: normalizedAge,
       }
       const { error } = await supabase.from('profiles').update(updates).eq('id', profile.id)
       if (error) {
@@ -171,13 +387,16 @@ export default function ProfilePage({
       toast.error('Esse navegador não suporta notificações')
       return
     }
+
     setAskingPermission(true)
     try {
       const permission = await Notification.requestPermission()
       const nextPrefs = { ...notificationPrefs, browserEnabled: permission === 'granted' }
       onUpdateNotificationPrefs(nextPrefs)
       toast[permission === 'granted' ? 'success' : 'error'](
-        permission === 'granted' ? 'Notificações do navegador ativadas' : 'Permissão de notificação negada'
+        permission === 'granted'
+          ? 'Notificações do navegador ativadas'
+          : 'Permissão de notificação negada'
       )
     } finally {
       setAskingPermission(false)
@@ -214,15 +433,15 @@ export default function ProfilePage({
               {avatarUrl ? <img src={avatarUrl} alt="avatar" className="w-full h-full object-cover" /> : initials}
             </div>
             <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={uploadingAvatar}
               className="absolute -bottom-1 -right-1 w-8 h-8 bg-zone-accent rounded-full flex items-center justify-center border-2 border-zone-bg hover:bg-zone-accent/80 transition-colors"
             >
-              {uploading
+              {uploadingAvatar
                 ? <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 : <Camera className="w-3.5 h-3.5 text-white" />}
             </button>
-            <input ref={fileRef} type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+            <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
           </div>
           <div className="text-center">
             <p className="text-zone-text text-sm font-body font-medium">{profile.username}</p>
@@ -230,61 +449,182 @@ export default function ProfilePage({
           </div>
         </div>
 
-        <div>
-          <label className="text-zone-muted text-xs font-body block mb-2">Apelido</label>
-          <input
-            type="text"
-            value={username}
-            onChange={e => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            maxLength={24}
-            className="input-field"
-            placeholder="seu_apelido"
-          />
-          <p className="text-zone-muted text-[10px] font-body mt-1">Apenas letras minúsculas, números e _</p>
-        </div>
-
-        {!avatarUrl && (
+        <div className="card p-4 space-y-4">
           <div>
-            <label className="text-zone-muted text-xs font-body block mb-2">Cor do avatar</label>
-            <div className="flex gap-2 flex-wrap">
-              {AVATAR_COLORS.map((color) => (
-                <button
-                  key={color}
-                  onClick={() => setAvatarColor(color)}
-                  style={{ background: color }}
-                  className={`w-9 h-9 rounded-full transition-all duration-150 ${
-                    avatarColor === color ? 'ring-2 ring-white ring-offset-2 ring-offset-zone-card scale-110' : 'opacity-60 hover:opacity-100'
-                  }`}
-                />
-              ))}
+            <label className="text-zone-muted text-xs font-body block mb-2">Apelido</label>
+            <input
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              maxLength={24}
+              className="input-field"
+              placeholder="seu_apelido"
+            />
+            <p className="text-zone-muted text-[10px] font-body mt-1">Apenas letras minúsculas, números e _</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="text-zone-muted text-xs font-body block mb-2">Idade</label>
+              <input
+                type="number"
+                min="18"
+                max="99"
+                value={age}
+                onChange={(event) => setAge(event.target.value.replace(/[^0-9]/g, ''))}
+                className="input-field"
+                placeholder="18"
+              />
+            </div>
+            <div className="card bg-zone-surface border-zone-border p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-zone-muted text-xs font-body">Gênero</span>
+                <span className="text-zone-text text-xs font-body">{genderLabel}</span>
+              </div>
+              <div className="flex items-center justify-between mt-2">
+                <span className="text-zone-muted text-xs font-body">Tipo de conta</span>
+                <span className="text-zone-text text-xs font-body">{profile.is_guest ? 'Convidado' : 'Email'}</span>
+              </div>
             </div>
           </div>
-        )}
 
-        {avatarUrl && (
-          <button
-            onClick={() => setAvatarUrl(null)}
-            className="text-zone-muted text-xs font-body hover:text-zone-coral transition-colors"
-          >
-            Remover foto e usar cor
-          </button>
-        )}
+          <div>
+            <label className="text-zone-muted text-xs font-body block mb-2">Bio curta</label>
+            <textarea
+              value={bio}
+              onChange={(event) => setBio(event.target.value.slice(0, 240))}
+              rows={4}
+              className="input-field min-h-[110px] resize-none"
+              placeholder="Fale um pouco sobre você, seu bairro, o evento ou o que procura no app."
+            />
+            <div className="flex items-center justify-between mt-1">
+              <p className="text-zone-muted text-[10px] font-body">Opcional. Evite dados muito específicos.</p>
+              <span className="text-zone-muted text-[10px] font-body">{bio.length}/240</span>
+            </div>
+          </div>
 
-        <div className="card p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-zone-muted text-xs font-body">Gênero</span>
-            <span className="text-zone-text text-xs font-body">{genderLabel}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-zone-muted text-xs font-body">Tipo de conta</span>
-            <span className="text-zone-text text-xs font-body">{profile.is_guest ? 'Convidado' : 'Email'}</span>
-          </div>
-          {profile.is_guest && (
-            <p className="text-zone-muted text-[10px] font-body border-t border-zone-border pt-2">
-              Contas convidadas podem perder dados. Crie uma conta com e-mail para salvar seu perfil.
-            </p>
+          {!avatarUrl && (
+            <div>
+              <label className="text-zone-muted text-xs font-body block mb-2">Cor do avatar</label>
+              <div className="flex gap-2 flex-wrap">
+                {AVATAR_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    onClick={() => setAvatarColor(color)}
+                    style={{ background: color }}
+                    className={`w-9 h-9 rounded-full transition-all duration-150 ${
+                      avatarColor === color ? 'ring-2 ring-white ring-offset-2 ring-offset-zone-card scale-110' : 'opacity-60 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {avatarUrl && (
+            <button
+              onClick={() => setAvatarUrl(null)}
+              className="text-zone-muted text-xs font-body hover:text-zone-coral transition-colors"
+            >
+              Remover avatar e voltar para cor
+            </button>
           )}
         </div>
+
+        <motion.div layout className="card p-4 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <ImagePlus className="w-4 h-4 text-zone-accent" />
+                Fotos do perfil
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Você pode ter até 4 fotos. Elas passam por análise automática e também podem ir para revisão manual no staff.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-zone-border bg-zone-surface px-2 py-1 text-[10px] font-body font-semibold text-zone-muted">
+              {profilePhotos.length}/{MAX_PROFILE_PHOTOS}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {photoSlots.map((photo, index) => {
+              const position = index + 1
+              const status = photoStatusMeta(photo?.status)
+              return (
+                <div key={position} className="rounded-2xl border border-zone-border bg-zone-surface p-2">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-zone-card border border-zone-border">
+                    {photo?.signed_url ? (
+                      <img src={photo.signed_url} alt={`foto ${position}`} className="w-full h-full object-cover" />
+                    ) : (
+                      <button
+                        onClick={() => galleryInputRefs.current[position]?.click()}
+                        className="w-full h-full flex flex-col items-center justify-center gap-2 text-zone-muted hover:text-zone-text transition-colors"
+                      >
+                        {uploadingSlot === position ? (
+                          <div className="w-6 h-6 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <>
+                            <ImagePlus className="w-5 h-5" />
+                            <span className="text-[11px] font-body">Adicionar foto</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {photo && (
+                      <>
+                        <div
+                          className="absolute top-2 left-2 rounded-full px-2 py-1 text-[10px] font-body font-semibold"
+                          style={{ color: status.tone, background: status.bg, border: `1px solid ${status.tone}30` }}
+                        >
+                          {status.label}
+                        </div>
+                        <button
+                          onClick={() => removeProfilePhoto(photo)}
+                          className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 text-white flex items-center justify-center border border-white/10 hover:bg-black/75 transition-colors"
+                          title="Remover foto"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="mt-2 space-y-2">
+                    <input
+                      ref={(node) => { galleryInputRefs.current[position] = node }}
+                      type="file"
+                      accept="image/*"
+                      onChange={(event) => handleGalleryPhotoChange(position, event)}
+                      className="hidden"
+                    />
+
+                    <button
+                      onClick={() => galleryInputRefs.current[position]?.click()}
+                      className="w-full rounded-xl border border-zone-border bg-zone-card px-3 py-2 text-xs font-body text-zone-text hover:border-zone-accent/30 transition-colors"
+                    >
+                      {photo ? 'Trocar foto' : 'Enviar foto'}
+                    </button>
+
+                    {photo?.moderation_summary && (
+                      <p className="text-zone-muted text-[10px] font-body leading-4">
+                        {photo.moderation_summary}
+                      </p>
+                    )}
+
+                    {photo?.status === 'review' && (
+                      <div className="flex items-center gap-1.5 text-[10px] font-body text-[#ffd166]">
+                        <Clock3 className="w-3.5 h-3.5" />
+                        Revisão manual aguardando decisão no /staff
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </motion.div>
 
         <motion.div layout className="card p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -443,7 +783,7 @@ export default function ProfilePage({
             </div>
           ) : (
             <div className="space-y-2">
-              {profileVisitors.map(visitor => (
+              {profileVisitors.map((visitor) => (
                 <div key={visitor.id} className="flex items-center gap-3 rounded-xl border border-zone-border bg-zone-surface px-3 py-2">
                   <div
                     className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
@@ -470,12 +810,21 @@ export default function ProfilePage({
           )}
         </motion.div>
 
+        {profile.is_guest && (
+          <div className="rounded-xl border border-zone-border bg-zone-surface p-3">
+            <p className="text-zone-muted text-[10px] font-body">
+              Contas convidadas podem perder dados. Crie uma conta com e-mail para salvar seu perfil.
+            </p>
+          </div>
+        )}
+
         <button onClick={handleSave} disabled={saving} className="btn-primary w-full flex items-center justify-center gap-2">
           {saving
             ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             : <><Check className="w-4 h-4" /> Salvar alterações</>}
         </button>
       </div>
+
       {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
     </div>
   )

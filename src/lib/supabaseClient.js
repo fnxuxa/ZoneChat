@@ -31,6 +31,8 @@ export const supabase = createClient(
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
   - profiles.last_seen_at para limpeza de convidados inativos
   - profile_visits para "quem visitou seu perfil"
+  - profiles.bio, profiles.age
+  - profile_photos para galeria de até 4 fotos com status de moderação
   - reports.target_type, staff_note, resolved_by, resolved_at
   - admin_bans
   - admin_actions
@@ -41,6 +43,11 @@ export const supabase = createClient(
   Para apagar convidados inativos ha 15 dias:
   - Rode supabase/cleanup-guest-accounts.sql
   - O app atualiza profiles.last_seen_at para guests a cada ~6h.
+
+  Para bio, idade e fotos moderadas no perfil:
+  - Rode supabase/profile-photos-moderation.sql
+  - Configure a Edge Function moderate-profile-photo
+  - Se a automação de moderação não estiver configurada, as fotos ficam em revisão manual no /staff
 
   ============================================================
   SQL MODOS DE ZONA / +18 / COOLDOWN

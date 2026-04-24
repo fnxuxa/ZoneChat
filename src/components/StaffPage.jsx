@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Ban, Flame, Map, MessageCircle, RefreshCcw, ShieldAlert, Users } from 'lucide-react'
-import { supabase } from '../lib/supabaseClient'
+import { Ban, Check, Eye, Flame, ImagePlus, Map, MessageCircle, RefreshCcw, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { supabase } from '../lib/supabaseClient'
 
 const STAFF_ROLES = ['staff', 'admin', 'owner']
 
@@ -41,25 +41,45 @@ function areaCenter(bounds) {
   }
 }
 
+function photoStatusMeta(status) {
+  switch (status) {
+    case 'approved':
+      return { label: 'aprovada', tone: '#00d4aa', bg: 'rgba(0,212,170,0.12)' }
+    case 'review':
+      return { label: 'em revisão', tone: '#ffd166', bg: 'rgba(255,209,102,0.12)' }
+    case 'rejected':
+      return { label: 'rejeitada', tone: '#ff6b6b', bg: 'rgba(255,107,107,0.12)' }
+    default:
+      return { label: 'pendente', tone: '#74c0fc', bg: 'rgba(116,192,252,0.12)' }
+  }
+}
+
+async function getSignedMediaUrl(storagePath) {
+  if (!storagePath) return null
+  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
+  if (error || !data?.signedUrl) return null
+  return data.signedUrl
+}
+
 function MiniHeatmap({ zones }) {
   const points = zones
-    .map(z => areaCenter(z.bounds))
+    .map((zone) => areaCenter(zone.bounds))
     .filter(Boolean)
-    .map(p => ({
-      x: ((p.lng + 180) / 360) * 100,
-      y: ((90 - p.lat) / 180) * 100,
+    .map((point) => ({
+      x: ((point.lng + 180) / 360) * 100,
+      y: ((90 - point.lat) / 180) * 100,
     }))
 
   return (
     <div className="staff-map" aria-label="Minimapa de atividade por zonas">
       <div className="staff-map__grid" />
-      {points.map((p, index) => (
+      {points.map((point, index) => (
         <span
-          key={`${p.x}-${p.y}-${index}`}
+          key={`${point.x}-${point.y}-${index}`}
           className="staff-map__heat"
           style={{
-            left: `${Math.max(3, Math.min(97, p.x))}%`,
-            top: `${Math.max(4, Math.min(96, p.y))}%`,
+            left: `${Math.max(3, Math.min(97, point.x))}%`,
+            top: `${Math.max(4, Math.min(96, point.y))}%`,
           }}
         />
       ))}
@@ -74,9 +94,7 @@ function AccessDenied({ profile }) {
       <section className="staff-denied">
         <ShieldAlert size={30} />
         <h1>Acesso restrito</h1>
-        <p>
-          A página `/staff` só abre para perfis com `role` igual a `staff`, `admin` ou `owner`.
-        </p>
+        <p>A página `/staff` só abre para perfis com `role` igual a `staff`, `admin` ou `owner`.</p>
         <p className="staff-denied__hint">
           Perfil atual: {profile?.username || 'sem perfil'} · role: {profile?.role || 'user'}
         </p>
@@ -93,15 +111,17 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [zones, setZones] = useState([])
   const [profileMap, setProfileMap] = useState({})
   const [messageMap, setMessageMap] = useState({})
+  const [photoQueue, setPhotoQueue] = useState([])
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
   const [banHours, setBanHours] = useState('')
 
   const stats = useMemo(() => {
-    const openReports = reports.filter(r => r.status === 'open').length
-    const bannedUsers = profiles.filter(p => p.is_banned).length
-    return { openReports, bannedUsers }
-  }, [reports, profiles])
+    const openReports = reports.filter((report) => report.status === 'open').length
+    const bannedUsers = profiles.filter((item) => item.is_banned).length
+    const photosPending = photoQueue.filter((photo) => photo.status === 'pending' || photo.status === 'review').length
+    return { openReports, bannedUsers, photosPending }
+  }, [reports, profiles, photoQueue])
 
   useEffect(() => {
     document.title = 'Staff | ZoneChat'
@@ -123,11 +143,11 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     setLoading(true)
     setLoadError('')
     try {
-      const [reportsResult, profilesResult, zonesResult] = await Promise.all([
+      const [reportsResult, profilesResult, zonesResult, photosResult] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
           .from('profiles')
-          .select('id, username, gender, is_guest, avatar_color, avatar_url, premium_until, role, is_banned, ban_reason, banned_until, cooldown_until, cooldown_reason, cooldown_scope, created_at')
+          .select('id, username, gender, age, bio, is_guest, avatar_color, avatar_url, premium_until, role, is_banned, ban_reason, banned_until, cooldown_until, cooldown_reason, cooldown_scope, created_at')
           .order('created_at', { ascending: false })
           .limit(120),
         supabase
@@ -135,6 +155,11 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           .select('user_id, bounds, is_active, expires_at, updated_at, created_at')
           .eq('is_active', true)
           .limit(500),
+        supabase
+          .from('profile_photos')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(80),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -143,7 +168,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       if (profilesResult.error) {
         const fallback = await supabase
           .from('profiles')
-          .select('id, username, gender, is_guest, avatar_color, avatar_url, premium_until, created_at')
+          .select('id, username, gender, age, bio, is_guest, avatar_color, avatar_url, premium_until, created_at')
           .order('created_at', { ascending: false })
           .limit(120)
         if (fallback.error) throw fallback.error
@@ -151,37 +176,54 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       }
 
       const nextReports = reportsResult.data || []
-      const relatedIds = [...new Set(nextReports.flatMap(r => [r.reporter_id, r.reported_user_id]).filter(Boolean))]
+      const relatedIds = [
+        ...new Set([
+          ...nextReports.flatMap((report) => [report.reporter_id, report.reported_user_id]).filter(Boolean),
+          ...(photosResult.data || []).map((photo) => photo.user_id).filter(Boolean),
+        ]),
+      ]
+
       let relatedProfiles = []
       if (relatedIds.length) {
         const related = await supabase
           .from('profiles')
-          .select('id, username, gender, is_guest, avatar_color, avatar_url, role, is_banned')
+          .select('id, username, gender, age, bio, is_guest, avatar_color, avatar_url, role, is_banned')
           .in('id', relatedIds)
         relatedProfiles = related.data || []
       }
 
       const allProfiles = [...nextProfiles, ...relatedProfiles]
-      setProfileMap(Object.fromEntries(allProfiles.map(p => [p.id, p])))
+      const nextProfileMap = Object.fromEntries(allProfiles.map((item) => [item.id, item]))
+      setProfileMap(nextProfileMap)
       setProfiles(nextProfiles)
       setReports(nextReports)
-      setZones((zonesResult.data || []).filter(z => !z.expires_at || new Date(z.expires_at).getTime() > Date.now()))
+      setZones((zonesResult.data || []).filter((zone) => !zone.expires_at || new Date(zone.expires_at).getTime() > Date.now()))
 
-      const messageIds = [...new Set(nextReports.map(r => r.message_id).filter(Boolean))]
+      const messageIds = [...new Set(nextReports.map((report) => report.message_id).filter(Boolean))]
       if (messageIds.length) {
         const [directMessages, groupMessages] = await Promise.all([
           supabase.from('messages').select('id, sender_id, type, content, created_at').in('id', messageIds),
           supabase.from('group_messages').select('id, sender_id, type, content, created_at, group_id').in('id', messageIds),
         ])
         const messages = [...(directMessages.data || []), ...(groupMessages.data || [])]
-        setMessageMap(Object.fromEntries(messages.map(m => [m.id, m])))
+        setMessageMap(Object.fromEntries(messages.map((message) => [message.id, message])))
       } else {
         setMessageMap({})
       }
+
+      if (photosResult.error && !String(photosResult.error.message || '').includes('profile_photos')) {
+        throw photosResult.error
+      }
+      const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
+        ...photo,
+        previewUrl: await getSignedMediaUrl(photo.storage_path),
+        user: nextProfileMap[photo.user_id] || null,
+      })))
+      setPhotoQueue(nextPhotoRows)
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
-      toast.error('Não foi possível carregar o staff. Confira o SQL e as políticas RLS.')
+      toast.error('Não foi possível carregar o staff. Confira o SQL, as policies e a Edge Function.')
     } finally {
       setLoading(false)
     }
@@ -199,7 +241,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         ;({ error } = await supabase.from('reports').update({ status }).eq('id', report.id))
       }
       if (error) throw error
-      setReports(prev => prev.map(r => r.id === report.id ? { ...r, status } : r))
+      setReports((prev) => prev.map((item) => (item.id === report.id ? { ...item, status } : item)))
       toast.success('Denúncia atualizada')
     } catch (err) {
       console.error('updateReportStatus:', err)
@@ -226,11 +268,19 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         },
       })
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: true, ban_reason: reason, banned_until: bannedUntil } : p))
-      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: true, ban_reason: reason, banned_until: bannedUntil } }))
-      setZones(prev => prev.filter(z => z.user_id !== userId))
+
+      setProfiles((prev) => prev.map((item) => (
+        item.id === userId
+          ? { ...item, is_banned: true, ban_reason: reason, banned_until: bannedUntil }
+          : item
+      )))
+      setProfileMap((prev) => ({
+        ...prev,
+        [userId]: { ...(prev[userId] || {}), is_banned: true, ban_reason: reason, banned_until: bannedUntil },
+      }))
+      setZones((prev) => prev.filter((zone) => zone.user_id !== userId))
       toast.success('Usuário banido')
-      if (data?.authBanWarning) toast.info('Perfil banido. Banimento no Auth retornou aviso, mas o app já bloqueia o perfil.')
+      if (data?.authBanWarning) toast.info('Perfil banido. O Auth retornou aviso, mas o app já bloqueia o perfil.')
     } catch (err) {
       console.error('banUser:', err)
       toast.error(err?.context?.error || err?.message || 'Não foi possível banir pelo backend.')
@@ -243,8 +293,16 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         body: { targetUserId: userId },
       })
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, is_banned: false, ban_reason: null, banned_until: null } : p))
-      setProfileMap(prev => ({ ...prev, [userId]: { ...(prev[userId] || {}), is_banned: false, ban_reason: null, banned_until: null } }))
+
+      setProfiles((prev) => prev.map((item) => (
+        item.id === userId
+          ? { ...item, is_banned: false, ban_reason: null, banned_until: null }
+          : item
+      )))
+      setProfileMap((prev) => ({
+        ...prev,
+        [userId]: { ...(prev[userId] || {}), is_banned: false, ban_reason: null, banned_until: null },
+      }))
       toast.success('Usuário desbanido')
     } catch (err) {
       console.error('unbanUser:', err)
@@ -260,11 +318,20 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         .update({ cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until })
         .eq('id', userId)
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until } : p))
+
+      setProfiles((prev) => prev.map((item) => (
+        item.id === userId
+          ? { ...item, cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until }
+          : item
+      )))
+      setProfileMap((prev) => ({
+        ...prev,
+        [userId]: { ...(prev[userId] || {}), cooldown_scope: scope, cooldown_reason: reason, cooldown_until: until },
+      }))
       toast.success('Cooldown aplicado')
     } catch (err) {
       console.error('applyCooldown:', err)
-      toast.error('Não foi possível aplicar cooldown. Rode o SQL de modos/cooldown.')
+      toast.error('Não foi possível aplicar cooldown. Rode o SQL de modos e cooldown.')
     }
   }
 
@@ -275,11 +342,44 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         .update({ cooldown_scope: null, cooldown_reason: null, cooldown_until: null })
         .eq('id', userId)
       if (error) throw error
-      setProfiles(prev => prev.map(p => p.id === userId ? { ...p, cooldown_scope: null, cooldown_reason: null, cooldown_until: null } : p))
+
+      setProfiles((prev) => prev.map((item) => (
+        item.id === userId
+          ? { ...item, cooldown_scope: null, cooldown_reason: null, cooldown_until: null }
+          : item
+      )))
+      setProfileMap((prev) => ({
+        ...prev,
+        [userId]: { ...(prev[userId] || {}), cooldown_scope: null, cooldown_reason: null, cooldown_until: null },
+      }))
       toast.success('Cooldown removido')
     } catch (err) {
       console.error('clearCooldown:', err)
       toast.error('Não foi possível remover cooldown')
+    }
+  }
+
+  async function reviewProfilePhoto(photoId, nextStatus, reason = '') {
+    try {
+      const updates = {
+        status: nextStatus,
+        review_required: nextStatus === 'review',
+        review_reason: reason || null,
+        reviewed_by: profile.id,
+        reviewed_at: new Date().toISOString(),
+      }
+      const { error } = await supabase.from('profile_photos').update(updates).eq('id', photoId)
+      if (error) throw error
+
+      setPhotoQueue((prev) => prev.map((photo) => (
+        photo.id === photoId
+          ? { ...photo, ...updates }
+          : photo
+      )))
+      toast.success(`Foto ${nextStatus === 'approved' ? 'aprovada' : nextStatus === 'rejected' ? 'rejeitada' : 'marcada para revisão'}`)
+    } catch (err) {
+      console.error('reviewProfilePhoto:', err)
+      toast.error('Não foi possível atualizar a foto')
     }
   }
 
@@ -308,14 +408,14 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           <p>denúncias abertas</p>
         </article>
         <article>
+          <ImagePlus size={18} />
+          <span>{stats.photosPending}</span>
+          <p>fotos para revisar</p>
+        </article>
+        <article>
           <Users size={18} />
           <span>{onlineCount}</span>
           <p>online agora</p>
-        </article>
-        <article>
-          <Map size={18} />
-          <span>{zones.length}</span>
-          <p>zonas ativas</p>
         </article>
         <article>
           <Ban size={18} />
@@ -343,7 +443,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             )}
             {reports.length === 0 ? (
               <div className="staff-empty">Nenhuma denúncia encontrada.</div>
-            ) : reports.map(report => {
+            ) : reports.map((report) => {
               const reporter = profileMap[report.reporter_id]
               const reported = profileMap[report.reported_user_id]
               const message = messageMap[report.message_id]
@@ -410,17 +510,17 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           </div>
           <label className="staff-field">
             ID do usuário
-            <input value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)} placeholder="uuid do perfil" />
+            <input value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)} placeholder="uuid do perfil" />
           </label>
           <label className="staff-field">
             Motivo
-            <textarea value={banReason} onChange={e => setBanReason(e.target.value)} rows={3} />
+            <textarea value={banReason} onChange={(event) => setBanReason(event.target.value)} rows={3} />
           </label>
           <label className="staff-field">
             Duração em horas
             <input
               value={banHours}
-              onChange={e => setBanHours(e.target.value)}
+              onChange={(event) => setBanHours(event.target.value)}
               inputMode="numeric"
               placeholder="vazio = permanente"
             />
@@ -430,9 +530,99 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             Banir conta
           </button>
           <p className="staff-hint">
-            O banimento agora roda por Edge Function com service role: bloqueia o perfil, registra auditoria, derruba zonas ativas e tenta aplicar banimento no Auth. IP só fica confiável depois de salvar hash de IP no backend.
+            O banimento roda por Edge Function com service role: bloqueia o perfil, registra auditoria, derruba zonas ativas e tenta aplicar banimento no Auth.
           </p>
         </aside>
+
+        <div className="staff-panel staff-panel--wide">
+          <div className="staff-panel__head">
+            <div>
+              <p>Fotos do perfil</p>
+              <h2>Moderação de mídia</h2>
+            </div>
+          </div>
+
+          <div className="staff-list">
+            {photoQueue.length === 0 ? (
+              <div className="staff-empty">Nenhuma foto encontrada.</div>
+            ) : photoQueue.map((photo) => {
+              const user = photo.user || profileMap[photo.user_id]
+              const status = photoStatusMeta(photo.status)
+              return (
+                <article key={photo.id} className="staff-report">
+                  <div className="flex flex-col gap-4 md:flex-row">
+                    <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
+                      {photo.previewUrl ? (
+                        <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
+                      ) : (
+                        <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
+                          sem preview
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="staff-report__top">
+                        <span className="staff-status" style={{ color: status.tone, background: status.bg }}>
+                          {status.label}
+                        </span>
+                        <span>slot {photo.position}</span>
+                        <span>{fmtDate(photo.created_at)}</span>
+                      </div>
+                      <h3>{user?.username || photo.user_id}</h3>
+                      <p>
+                        {user?.gender || 'sem gênero'}
+                        {user?.age ? ` · ${user.age} anos` : ''}
+                        {user?.bio ? ` · ${user.bio}` : ''}
+                      </p>
+                      <div className="staff-report__meta">
+                        <span>score: {photo.moderation_score != null ? Number(photo.moderation_score).toFixed(2) : 'n/d'}</span>
+                        <span>{photo.moderation_provider || 'sem provider'}</span>
+                        {photo.review_required && <span>revisão obrigatória</span>}
+                      </div>
+                      {photo.moderation_summary && (
+                        <div className="staff-message">
+                          <span>resumo automático</span>
+                          <p>{photo.moderation_summary}</p>
+                        </div>
+                      )}
+                      {photo.review_reason && (
+                        <div className="staff-message">
+                          <span>observação da revisão</span>
+                          <p>{photo.review_reason}</p>
+                        </div>
+                      )}
+                      <div className="staff-row">
+                        <button onClick={() => onOpenChat?.(user)} disabled={!user}>
+                          <MessageCircle size={13} />
+                          Chat
+                        </button>
+                        <button onClick={() => reviewProfilePhoto(photo.id, 'approved', 'Aprovada no staff')}>
+                          <Check size={13} />
+                          Aprovar
+                        </button>
+                        <button onClick={() => reviewProfilePhoto(photo.id, 'review', 'Marcação manual para revisão aprofundada')}>
+                          <Eye size={13} />
+                          Revisão
+                        </button>
+                        <button onClick={() => reviewProfilePhoto(photo.id, 'rejected', 'Rejeitada no staff por conteúdo sensível')}>
+                          <X size={13} />
+                          Rejeitar
+                        </button>
+                        <button onClick={() => applyCooldown(photo.user_id, 'all', 24, 'Foto de perfil sinalizada na moderação')}>
+                          CD 24h
+                        </button>
+                        <button className="danger" onClick={() => banUser(photo.user_id, 'Foto de perfil imprópria')}>
+                          Banir
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
 
         <div className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
@@ -442,7 +632,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             </div>
           </div>
           <div className="staff-users">
-            {profiles.filter(Boolean).map(user => (
+            {profiles.filter(Boolean).map((user) => (
               <article key={user.id} className="staff-user">
                 <div className="staff-avatar" style={{ background: user.avatar_color || '#6c63ff' }}>
                   {initials(user.username)}
@@ -451,6 +641,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                   <h3>{user.username || 'sem nome'}</h3>
                   <p>{user.is_guest ? 'convidado' : 'conta'} · {user.gender || 'sem gênero'} · {fmtDate(user.created_at)}</p>
                   <span>{user.id}</span>
+                  {user.bio && <p>{user.bio}</p>}
                   {user.is_banned && (
                     <strong>
                       Banido: {user.ban_reason || 'sem motivo'} {user.banned_until ? `até ${fmtDate(user.banned_until)}` : 'permanente'}
