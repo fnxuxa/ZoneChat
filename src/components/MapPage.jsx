@@ -1402,14 +1402,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       <div
         style={{
           position: 'absolute',
-          top: isCompactMapUi ? 58 : 12,
-          right: 14,
+          top: isCompactMapUi ? 'auto' : 12,
+          bottom: isCompactMapUi ? 76 : 'auto',
+          left: isCompactMapUi ? 12 : 'auto',
+          right: isCompactMapUi ? 'auto' : 14,
           zIndex: 1000,
-          width: isCompactMapUi ? 'calc(100% - 28px)' : 340,
-          maxWidth: 'calc(100% - 28px)',
+          width: isCompactMapUi ? 'calc(100% - 108px)' : 360,
+          maxWidth: isCompactMapUi ? 270 : 'calc(100% - 28px)',
         }}
       >
-        <div style={{ background: 'rgba(10,10,15,0.92)', border: '1px solid #2a2a3d', borderRadius: 16, padding: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
+        <div style={{ background: 'rgba(10,10,15,0.92)', border: '1px solid #2a2a3d', borderRadius: 18, padding: isCompactMapUi ? 8 : 10, boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="text"
@@ -1423,25 +1425,25 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
               }}
               placeholder="Buscar bairro, cidade ou lugar"
               className="input-field"
-              style={{ flex: 1, minWidth: 0, height: 40, margin: 0 }}
+              style={{ flex: 1, minWidth: 0, height: isCompactMapUi ? 38 : 40, margin: 0, fontSize: isCompactMapUi ? 12 : 14 }}
             />
             <button
               type="button"
               onClick={handleAddressSearch}
               disabled={searchLoading}
               className="btn-ghost"
-              style={{ height: 40, padding: '0 14px', flexShrink: 0, opacity: searchLoading ? 0.7 : 1 }}
+              style={{ height: isCompactMapUi ? 38 : 40, padding: isCompactMapUi ? '0 12px' : '0 14px', flexShrink: 0, opacity: searchLoading ? 0.7 : 1, fontSize: isCompactMapUi ? 12 : 13 }}
             >
               {searchLoading ? 'Buscando...' : 'Buscar'}
             </button>
           </div>
           {(searchHint || searchError) && (
-            <p style={{ margin: '8px 2px 0', color: searchError ? '#ff6b6b' : '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+            <p style={{ margin: '8px 2px 0', color: searchError ? '#ff6b6b' : '#7a7a9a', fontSize: isCompactMapUi ? 10 : 11, fontFamily: 'DM Sans, sans-serif', lineHeight: 1.35 }}>
               {searchError || searchHint}
             </p>
           )}
           {searchResults.length > 0 && (
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10, maxHeight: isCompactMapUi ? 210 : 260, overflowY: 'auto', paddingRight: 2 }}>
               {searchResults.map((result) => (
                 <button
                   key={result.id}
@@ -1450,15 +1452,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
                   style={{
                     width: '100%',
                     textAlign: 'left',
-                    border: '1px solid #2a2a3d',
-                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    background: 'linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.025))',
                     color: '#e8e8f0',
-                    borderRadius: 12,
-                    padding: '10px 12px',
+                    borderRadius: 14,
+                    padding: isCompactMapUi ? '11px 12px' : '13px 14px',
                     cursor: 'pointer',
                     fontFamily: 'DM Sans, sans-serif',
-                    fontSize: 12,
-                    lineHeight: 1.35,
+                    fontSize: isCompactMapUi ? 12 : 13,
+                    lineHeight: 1.45,
+                    boxShadow: '0 6px 18px rgba(0,0,0,0.18)',
                   }}
                 >
                   {result.label}
@@ -1496,23 +1499,32 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       <AnimatePresence>
         {myZone && (
           <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
-            style={{ position: 'absolute', top: isCompactMapUi ? 56 : 12, left: '50%', zIndex: 1000, pointerEvents: 'none', width: isCompactMapUi ? 'calc(100% - 126px)' : undefined, maxWidth: isCompactMapUi ? 290 : undefined }}>
-            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: isCompactMapUi ? 'wrap' : 'nowrap', justifyContent: isCompactMapUi ? 'center' : 'flex-start', pointerEvents: 'auto' }}>
+            style={{
+              position: 'absolute',
+              top: isCompactMapUi ? 56 : 12,
+              left: isCompactMapUi ? 'auto' : '50%',
+              right: isCompactMapUi ? 12 : 'auto',
+              zIndex: 1000,
+              pointerEvents: 'none',
+              width: isCompactMapUi ? 'auto' : undefined,
+              maxWidth: isCompactMapUi ? 220 : undefined,
+            }}>
+            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: isCompactMapUi ? '5px 10px' : '6px 14px', display: 'flex', alignItems: 'center', gap: isCompactMapUi ? 6 : 8, flexWrap: isCompactMapUi ? 'wrap' : 'nowrap', justifyContent: isCompactMapUi ? 'flex-start' : 'flex-start', pointerEvents: 'auto' }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
-              <span style={{ fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
-              {(() => { const s = getScale(myZone); return <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: '1px 8px' }}>{s.label}</span> })()}
+              <span style={{ fontSize: isCompactMapUi ? 11 : 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
+              {(() => { const s = getScale(myZone); return <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: isCompactMapUi ? '1px 6px' : '1px 8px' }}>{s.label}</span> })()}
               {myZoneExpiresAt && (
-                <span style={{ fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: '1px 7px' }}>
+                <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {zoneRemainingMs > 0 ? formatRemaining(zoneRemainingMs) : 'liberada'}
                 </span>
               )}
               {!hasPremium(profile) && zoneRemainingMs > 0 && (
-                <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: availableFreeChanges > 0 ? '#74c0fc' : '#7a7a9a', background: 'rgba(116,192,252,0.12)', borderRadius: 99, padding: '1px 7px' }}>
+                <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: availableFreeChanges > 0 ? '#74c0fc' : '#7a7a9a', background: 'rgba(116,192,252,0.12)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {availableFreeChanges > 0 ? `${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''}` : 'travada'}
                 </span>
               )}
               {todayAreaCount > 0 && (
-                <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0', background: 'rgba(255,255,255,0.08)', borderRadius: 99, padding: '1px 7px' }}>
+                <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0', background: 'rgba(255,255,255,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {todayAreaCount} hoje
                 </span>
               )}
