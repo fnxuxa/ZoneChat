@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Camera,
@@ -54,7 +54,7 @@ function photoStatusMeta(status) {
     case 'approved':
       return { label: 'aprovada', tone: '#00d4aa', bg: 'rgba(0,212,170,0.12)' }
     case 'review':
-      return { label: 'em revisão', tone: '#ffd166', bg: 'rgba(255,209,102,0.12)' }
+      return { label: 'em análise profunda', tone: '#ffd166', bg: 'rgba(255,209,102,0.12)' }
     case 'rejected':
       return { label: 'rejeitada', tone: '#ff6b6b', bg: 'rgba(255,107,107,0.12)' }
     default:
@@ -265,17 +265,6 @@ export default function ProfilePage({
     }
   }
 
-  async function moderateProfilePhoto(photoId) {
-    try {
-      const { error } = await supabase.functions.invoke('moderate-profile-photo', {
-        body: { photoId },
-      })
-      if (error) throw error
-    } catch (err) {
-      console.error('moderateProfilePhoto:', err)
-    }
-  }
-
   async function handleGalleryPhotoChange(position, event) {
     const file = event.target.files?.[0]
     if (!file) return
@@ -300,20 +289,18 @@ export default function ProfilePage({
       })
       if (uploadError) throw uploadError
 
-      const { data: photoRow, error: photoError } = await supabase
+      const { error: photoError } = await supabase
         .from('profile_photos')
         .upsert({
           user_id: profile.id,
           position,
           storage_path: path,
           status: 'pending',
-          moderation_provider: 'sightengine',
-          moderation_summary: 'Aguardando análise automática',
-          review_required: false,
-          review_reason: null,
+          moderation_provider: 'manual',
+          moderation_summary: 'Aguardando aprovação manual no staff',
+          review_required: true,
+          review_reason: 'Aguardando triagem manual',
         }, { onConflict: 'user_id,position' })
-        .select('*')
-        .single()
 
       if (photoError) throw photoError
 
@@ -322,9 +309,7 @@ export default function ProfilePage({
       }
 
       await refreshProfilePhotos()
-      toast.success('Foto enviada para análise')
-      await moderateProfilePhoto(photoRow.id)
-      await refreshProfilePhotos()
+      toast.success('Foto enviada para revisão manual')
     } catch (err) {
       console.error('handleGalleryPhotoChange:', err)
       toast.error('Não foi possível enviar a foto do perfil')
@@ -539,7 +524,7 @@ export default function ProfilePage({
                 Fotos do perfil
               </p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Você pode ter até 4 fotos. Elas passam por análise automática e também podem ir para revisão manual no staff.
+                Você pode ter até 4 fotos. Todas passam por aprovação manual no staff antes de aparecer para outras pessoas.
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full border border-zone-border bg-zone-surface px-2 py-1 text-[10px] font-body font-semibold text-zone-muted">
@@ -829,3 +814,4 @@ export default function ProfilePage({
     </div>
   )
 }
+

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+﻿import { createClient } from '@supabase/supabase-js'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -32,7 +32,7 @@ export const supabase = createClient(
   - profiles.last_seen_at para limpeza de convidados inativos
   - profile_visits para "quem visitou seu perfil"
   - profiles.bio, profiles.age
-  - profile_photos para galeria de até 4 fotos com status de moderação
+  - profile_photos para galeria de até 4 fotos com aprovação manual
   - reports.target_type, staff_note, resolved_by, resolved_at
   - admin_bans
   - admin_actions
@@ -46,8 +46,8 @@ export const supabase = createClient(
 
   Para bio, idade e fotos moderadas no perfil:
   - Rode supabase/profile-photos-moderation.sql
-  - Configure a Edge Function moderate-profile-photo
-  - Se a automação de moderação não estiver configurada, as fotos ficam em revisão manual no /staff
+  - Todas as fotos do perfil entram em aprovação manual no /staff
+  - Somente fotos aprovadas manualmente ficam públicas para outros usuários
 
   ============================================================
   SQL MODOS DE ZONA / +18 / COOLDOWN
@@ -450,3 +450,4 @@ export const supabase = createClient(
 
   ============================================================
 */
+

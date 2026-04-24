@@ -1,4 +1,4 @@
--- Perfil mínimo + fotos moderadas
+﻿-- Perfil mínimo + fotos com aprovação manual
 -- Rode este arquivo no Supabase SQL Editor.
 
 create extension if not exists "uuid-ossp";
@@ -27,7 +27,7 @@ create table if not exists public.profile_photos (
   storage_path text not null,
   position int not null,
   status text not null default 'pending',
-  review_required boolean not null default false,
+  review_required boolean not null default true,
   moderation_provider text,
   moderation_score float8,
   moderation_summary text,
@@ -129,3 +129,4 @@ for delete using (
     or public.is_staff()
   )
 );
+

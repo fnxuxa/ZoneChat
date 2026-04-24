@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import { Ban, Check, Eye, Flame, ImagePlus, Map, MessageCircle, RefreshCcw, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
@@ -31,6 +32,31 @@ function fmtDate(value) {
 
 function initials(name) {
   return String(name || '?').slice(0, 2).toUpperCase()
+}
+
+function SwipeHint({ side, active, label }) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 12,
+        [side]: 12,
+        zIndex: 2,
+        padding: '6px 10px',
+        borderRadius: 999,
+        fontSize: 11,
+        fontWeight: 700,
+        letterSpacing: '0.02em',
+        color: active ? '#08120f' : 'rgba(255,255,255,0.78)',
+        background: active ? '#00d4aa' : 'rgba(8, 10, 18, 0.78)',
+        border: active ? '1px solid rgba(0,212,170,0.35)' : '1px solid rgba(255,255,255,0.1)',
+        transition: 'all 120ms ease',
+        pointerEvents: 'none',
+      }}
+    >
+      {label}
+    </div>
+  )
 }
 
 function areaCenter(bounds) {
@@ -122,6 +148,17 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     const photosPending = photoQueue.filter((photo) => photo.status === 'pending' || photo.status === 'review').length
     return { openReports, bannedUsers, photosPending }
   }, [reports, profiles, photoQueue])
+
+  const pendingPhotos = useMemo(
+    () => photoQueue.filter((photo) => photo.status === 'pending'),
+    [photoQueue],
+  )
+
+  const deepReviewPhotos = useMemo(
+    () => photoQueue.filter((photo) => photo.status === 'review' || photo.status === 'rejected'),
+    [photoQueue],
+  )
+
 
   useEffect(() => {
     document.title = 'Staff | ZoneChat'
@@ -538,89 +575,187 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           <div className="staff-panel__head">
             <div>
               <p>Fotos do perfil</p>
-              <h2>Moderação de mídia</h2>
+              <h2>Revisão manual estilo fila</h2>
             </div>
           </div>
 
-          <div className="staff-list">
-            {photoQueue.length === 0 ? (
-              <div className="staff-empty">Nenhuma foto encontrada.</div>
-            ) : photoQueue.map((photo) => {
-              const user = photo.user || profileMap[photo.user_id]
-              const status = photoStatusMeta(photo.status)
-              return (
-                <article key={photo.id} className="staff-report">
-                  <div className="flex flex-col gap-4 md:flex-row">
-                    <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
-                      {photo.previewUrl ? (
-                        <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
-                      ) : (
-                        <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
-                          sem preview
-                        </div>
-                      )}
-                    </div>
+          <div className="space-y-6">
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-zone-text text-sm font-semibold">Fila principal</p>
+                  <p className="text-zone-muted text-xs">Arraste para a direita para aprovar. Arraste para a esquerda para mandar para análise profunda.</p>
+                </div>
+                <span className="staff-status" style={{ color: '#74c0fc', background: 'rgba(116,192,252,0.12)' }}>
+                  {pendingPhotos.length} pendentes
+                </span>
+              </div>
+              {pendingPhotos.length === 0 ? (
+                <div className="staff-empty">Nenhuma foto pendente na fila principal.</div>
+              ) : (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {pendingPhotos.map((photo) => {
+                    const user = photo.user || profileMap[photo.user_id]
+                    const status = photoStatusMeta(photo.status)
+                    return (
+                      <article key={photo.id} className="staff-report">
+                        <div className="flex flex-col gap-4">
+                          <motion.div
+                            drag="x"
+                            dragConstraints={{ left: 0, right: 0 }}
+                            dragElastic={0.18}
+                            onDragEnd={(_, info) => {
+                              if (info.offset.x > 120) {
+                                reviewProfilePhoto(photo.id, 'approved', 'Aprovada por gesto no staff')
+                                return
+                              }
+                              if (info.offset.x < -120) {
+                                reviewProfilePhoto(photo.id, 'review', 'Separada para análise profunda no staff')
+                              }
+                            }}
+                            className="relative mx-auto w-full max-w-[280px] cursor-grab active:cursor-grabbing rounded-xl overflow-hidden border border-zone-border bg-zone-surface"
+                          >
+                            <SwipeHint side="left" active={false} label="análise profunda" />
+                            <SwipeHint side="right" active={false} label="aprovar" />
+                            {photo.previewUrl ? (
+                              <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
+                            ) : (
+                              <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
+                                sem preview
+                              </div>
+                            )}
+                          </motion.div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="staff-report__top">
-                        <span className="staff-status" style={{ color: status.tone, background: status.bg }}>
-                          {status.label}
-                        </span>
-                        <span>slot {photo.position}</span>
-                        <span>{fmtDate(photo.created_at)}</span>
-                      </div>
-                      <h3>{user?.username || photo.user_id}</h3>
-                      <p>
-                        {user?.gender || 'sem gênero'}
-                        {user?.age ? ` · ${user.age} anos` : ''}
-                        {user?.bio ? ` · ${user.bio}` : ''}
-                      </p>
-                      <div className="staff-report__meta">
-                        <span>score: {photo.moderation_score != null ? Number(photo.moderation_score).toFixed(2) : 'n/d'}</span>
-                        <span>{photo.moderation_provider || 'sem provider'}</span>
-                        {photo.review_required && <span>revisão obrigatória</span>}
-                      </div>
-                      {photo.moderation_summary && (
-                        <div className="staff-message">
-                          <span>resumo automático</span>
-                          <p>{photo.moderation_summary}</p>
+                          <div className="flex-1 min-w-0">
+                            <div className="staff-report__top">
+                              <span className="staff-status" style={{ color: status.tone, background: status.bg }}>
+                                {status.label}
+                              </span>
+                              <span>slot {photo.position}</span>
+                              <span>{fmtDate(photo.created_at)}</span>
+                            </div>
+                            <h3>{user?.username || photo.user_id}</h3>
+                            <p>
+                              {user?.gender || 'sem gênero'}
+                              {user?.age ? ` · ${user.age} anos` : ''}
+                              {user?.bio ? ` · ${user.bio}` : ''}
+                            </p>
+                            <div className="staff-report__meta">
+                              <span>manual</span>
+                              <span>aprovação obrigatória</span>
+                            </div>
+                            {photo.moderation_summary && (
+                              <div className="staff-message">
+                                <span>status da fila</span>
+                                <p>{photo.moderation_summary}</p>
+                              </div>
+                            )}
+                            <div className="staff-row">
+                              <button onClick={() => onOpenChat?.(user)} disabled={!user}>
+                                <MessageCircle size={13} />
+                                Chat
+                              </button>
+                              <button onClick={() => reviewProfilePhoto(photo.id, 'approved', 'Aprovada no staff')}>
+                                <Check size={13} />
+                                Aprovar
+                              </button>
+                              <button onClick={() => reviewProfilePhoto(photo.id, 'review', 'Separada para análise profunda no staff')}>
+                                <Eye size={13} />
+                                Análise profunda
+                              </button>
+                              <button onClick={() => applyCooldown(photo.user_id, 'all', 24, 'Foto de perfil sinalizada na moderação manual')}>
+                                CD 24h
+                              </button>
+                              <button className="danger" onClick={() => banUser(photo.user_id, 'Foto de perfil imprópria')}>
+                                Banir
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      )}
-                      {photo.review_reason && (
-                        <div className="staff-message">
-                          <span>observação da revisão</span>
-                          <p>{photo.review_reason}</p>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-zone-text text-sm font-semibold">Análise profunda</p>
+                  <p className="text-zone-muted text-xs">Essas fotos já ficam recusadas para o público e aguardam sua decisão final.</p>
+                </div>
+                <span className="staff-status" style={{ color: '#ffd166', background: 'rgba(255,209,102,0.12)' }}>
+                  {deepReviewPhotos.length} em análise
+                </span>
+              </div>
+              {deepReviewPhotos.length === 0 ? (
+                <div className="staff-empty">Nenhuma foto separada para análise profunda.</div>
+              ) : (
+                <div className="staff-list">
+                  {deepReviewPhotos.map((photo) => {
+                    const user = photo.user || profileMap[photo.user_id]
+                    const status = photoStatusMeta(photo.status)
+                    return (
+                      <article key={photo.id} className="staff-report">
+                        <div className="flex flex-col gap-4 md:flex-row">
+                          <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
+                            {photo.previewUrl ? (
+                              <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
+                            ) : (
+                              <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
+                                sem preview
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="staff-report__top">
+                              <span className="staff-status" style={{ color: status.tone, background: status.bg }}>
+                                {status.label}
+                              </span>
+                              <span>slot {photo.position}</span>
+                              <span>{fmtDate(photo.created_at)}</span>
+                            </div>
+                            <h3>{user?.username || photo.user_id}</h3>
+                            <p>
+                              {user?.gender || 'sem gênero'}
+                              {user?.age ? ` · ${user.age} anos` : ''}
+                              {user?.bio ? ` · ${user.bio}` : ''}
+                            </p>
+                            {photo.review_reason && (
+                              <div className="staff-message">
+                                <span>motivo interno</span>
+                                <p>{photo.review_reason}</p>
+                              </div>
+                            )}
+                            <div className="staff-row">
+                              <button onClick={() => onOpenChat?.(user)} disabled={!user}>
+                                <MessageCircle size={13} />
+                                Chat
+                              </button>
+                              <button onClick={() => reviewProfilePhoto(photo.id, 'approved', 'Aprovada após análise profunda')}>
+                                <Check size={13} />
+                                Aprovar
+                              </button>
+                              <button onClick={() => reviewProfilePhoto(photo.id, 'rejected', 'Recusada após análise profunda')}>
+                                <X size={13} />
+                                Recusar
+                              </button>
+                              <button onClick={() => applyCooldown(photo.user_id, 'all', 24, 'Foto de perfil separada para análise profunda')}>
+                                CD 24h
+                              </button>
+                              <button className="danger" onClick={() => banUser(photo.user_id, 'Foto de perfil grave na análise profunda')}>
+                                Banir
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      )}
-                      <div className="staff-row">
-                        <button onClick={() => onOpenChat?.(user)} disabled={!user}>
-                          <MessageCircle size={13} />
-                          Chat
-                        </button>
-                        <button onClick={() => reviewProfilePhoto(photo.id, 'approved', 'Aprovada no staff')}>
-                          <Check size={13} />
-                          Aprovar
-                        </button>
-                        <button onClick={() => reviewProfilePhoto(photo.id, 'review', 'Marcação manual para revisão aprofundada')}>
-                          <Eye size={13} />
-                          Revisão
-                        </button>
-                        <button onClick={() => reviewProfilePhoto(photo.id, 'rejected', 'Rejeitada no staff por conteúdo sensível')}>
-                          <X size={13} />
-                          Rejeitar
-                        </button>
-                        <button onClick={() => applyCooldown(photo.user_id, 'all', 24, 'Foto de perfil sinalizada na moderação')}>
-                          CD 24h
-                        </button>
-                        <button className="danger" onClick={() => banUser(photo.user_id, 'Foto de perfil imprópria')}>
-                          Banir
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
           </div>
         </div>
 
@@ -673,3 +808,4 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     </main>
   )
 }
+
