@@ -413,7 +413,27 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
 function NavGuard({ active }) {
   const map = useMap()
   useEffect(() => {
-    if (active) { map.dragging.enable(); map.touchZoom.enable(); map.scrollWheelZoom.enable() }
+    const container = map.getContainer()
+    if (active) {
+      map.dragging.enable()
+      map.touchZoom.enable()
+      map.doubleClickZoom.enable()
+      map.scrollWheelZoom.enable()
+      container.style.touchAction = 'auto'
+    } else {
+      map.dragging.disable()
+      map.touchZoom.disable()
+      map.doubleClickZoom.disable()
+      map.scrollWheelZoom.disable()
+      container.style.touchAction = 'none'
+    }
+    return () => {
+      map.dragging.enable()
+      map.touchZoom.enable()
+      map.doubleClickZoom.enable()
+      map.scrollWheelZoom.enable()
+      container.style.touchAction = 'auto'
+    }
   }, [active, map])
   return null
 }
