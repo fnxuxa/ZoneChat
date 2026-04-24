@@ -11,6 +11,31 @@ import {
 
 const POLL_INTERVAL = 10000
 
+function getMessagePreview(lastMsg) {
+  if (!lastMsg) return 'Nenhuma mensagem ainda'
+  if (lastMsg.type === 'image') return 'Foto'
+  if (lastMsg.type === 'audio') return 'Áudio'
+  if (lastMsg.type === 'video') return 'Vídeo'
+  if (lastMsg.type === 'adult_request') return 'Solicitou chat +18'
+  if (lastMsg.type === 'adult_response') {
+    try {
+      const data = JSON.parse(lastMsg.content || '{}')
+      return data.accepted ? 'Chat +18 ativado' : 'Chat +18 recusado'
+    } catch {
+      return 'Resposta do chat +18'
+    }
+  }
+  if (lastMsg.type === 'system') {
+    try {
+      const data = JSON.parse(lastMsg.content || '{}')
+      return data.text || 'Mensagem do sistema'
+    } catch {
+      return 'Mensagem do sistema'
+    }
+  }
+  return lastMsg.content
+}
+
 function getRecentGroupIds(profileId) {
   try {
     const raw = JSON.parse(window.localStorage.getItem(`zonechat_recent_groups_${profileId}`) || '[]')
@@ -39,12 +64,7 @@ function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap
     ? new Date(lastMsg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
 
-  const preview = lastMsg
-    ? lastMsg.type === 'image' ? 'Foto'
-    : lastMsg.type === 'audio' ? 'Áudio'
-    : lastMsg.type === 'video' ? 'Vídeo'
-    : lastMsg.content
-    : 'Nenhuma mensagem ainda'
+  const preview = getMessagePreview(lastMsg)
 
   return (
     <motion.button
@@ -129,10 +149,7 @@ function GroupItem({ entry, onOpen }) {
     ? new Date(lastMsg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
   const preview = lastMsg
-    ? lastMsg.type === 'image' ? 'Foto'
-    : lastMsg.type === 'audio' ? 'Áudio'
-    : lastMsg.type === 'video' ? 'Vídeo'
-    : lastMsg.content
+    ? getMessagePreview(lastMsg)
     : entry.is_member ? 'Sem mensagens ainda' : 'Toque para abrir o grupo'
 
   return (
@@ -472,4 +489,5 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
     </div>
   )
 }
+
 

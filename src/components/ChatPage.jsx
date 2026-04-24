@@ -823,7 +823,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const replyGate = getReplyGate(messages, profile.id, target.id)
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-zone-bg relative">
+    <div className="h-[100dvh] w-full flex flex-col bg-zone-bg relative overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
         <button onClick={onBack} className="p-1.5 text-zone-muted hover:text-zone-text transition-colors">
@@ -1046,7 +1046,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       </AnimatePresence>
 
       {/* Input */}
-      <div className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0">
+      <div
+        className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0"
+        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+      >
         {blocked ? (
           <div className="w-full rounded-xl bg-zone-coral/10 border border-zone-coral/20 px-3 py-2 text-zone-coral text-xs font-body text-center">
             Usuário bloqueado. Você não pode enviar novas mensagens.
