@@ -341,74 +341,126 @@ function MapFit() {
 function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
   const map = useMap()
   const startRef = useRef(null)
+  const isDraggingRef = useRef(false)
   const [start, setStart] = useState(null)
   const [current, setCurrent] = useState(null)
 
-  function touchToLatLng(touch) {
+  function clientToLatLng(clientX, clientY) {
     const rect = map.getContainer().getBoundingClientRect()
-    const point = map.containerPointToLatLng([
-      touch.clientX - rect.left,
-      touch.clientY - rect.top,
-    ])
-    return point
+    return map.containerPointToLatLng([clientX - rect.left, clientY - rect.top])
   }
 
   function finish(s, end) {
     const latDiff = Math.abs(s.lat - end.lat)
     const lngDiff = Math.abs(s.lng - end.lng)
     if (latDiff > 0.005 && lngDiff > 0.005) {
-      onSelectionDone({ north: Math.max(s.lat, end.lat), south: Math.min(s.lat, end.lat), east: Math.max(s.lng, end.lng), west: Math.min(s.lng, end.lng) })
+      onSelectionDone({
+        north: Math.max(s.lat, end.lat),
+        south: Math.min(s.lat, end.lat),
+        east: Math.max(s.lng, end.lng),
+        west: Math.min(s.lng, end.lng),
+      })
     } else {
-      toast.info('Toque em dois pontos mais distantes para criar a ?rea')
+      toast.info('Arraste mais para criar uma área maior')
     }
+    startRef.current = null
+    isDraggingRef.current = false
+    setStart(null)
+    setCurrent(null)
   }
 
+  // Reset when deactivated
+  useEffect(() => {
+    if (!active) {
+      startRef.current = null
+      isDraggingRef.current = false
+      setStart(null)
+      setCurrent(null)
+    }
+  }, [active])
+
+  // ── Overlay touch handlers (attached directly to DOM, bypass Leaflet) ──
+  useEffect(() => {
+    if (!active) return
+    const container = map.getContainer()
+
+    function onTouchStart(e) {
+      if (e.touches.length !== 1) return
+      e.preventDefault()
+      e.stopPropagation()
+      const t = e.touches[0]
+      const pt = clientToLatLng(t.clientX, t.clientY)
+      startRef.current = pt
+      isDraggingRef.current = false
+      setStart(pt)
+      setCurrent(pt)
+    }
+
+    function onTouchMove(e) {
+      if (!startRef.current || e.touches.length !== 1) return
+      e.preventDefault()
+      e.stopPropagation()
+      const t = e.touches[0]
+      const pt = clientToLatLng(t.clientX, t.clientY)
+      isDraggingRef.current = true
+      setCurrent(pt)
+    }
+
+    function onTouchEnd(e) {
+      if (!startRef.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!isDraggingRef.current) {
+        // Tap without drag — cancel silently (user just tapped)
+        startRef.current = null
+        isDraggingRef.current = false
+        setStart(null)
+        setCurrent(null)
+        return
+      }
+      const t = e.changedTouches[0]
+      finish(startRef.current, clientToLatLng(t.clientX, t.clientY))
+    }
+
+    // { capture: true } ensures we get events before Leaflet does
+    container.addEventListener('touchstart', onTouchStart, { passive: false, capture: true })
+    container.addEventListener('touchmove',  onTouchMove,  { passive: false, capture: true })
+    container.addEventListener('touchend',   onTouchEnd,   { passive: false, capture: true })
+
+    return () => {
+      container.removeEventListener('touchstart', onTouchStart, { capture: true })
+      container.removeEventListener('touchmove',  onTouchMove,  { capture: true })
+      container.removeEventListener('touchend',   onTouchEnd,   { capture: true })
+    }
+  }, [active, map])
+
+  // ── Desktop mouse handlers via Leaflet events ──
   useMapEvents({
     mousedown(e) {
       if (!active || e.originalEvent.button !== 0) return
       map.dragging.disable()
-      startRef.current = e.latlng; setStart(e.latlng); setCurrent(e.latlng)
+      startRef.current = e.latlng
+      setStart(e.latlng)
+      setCurrent(e.latlng)
     },
-    mousemove(e) { if (!active || !startRef.current) return; setCurrent(e.latlng) },
+    mousemove(e) {
+      if (!active || !startRef.current) return
+      setCurrent(e.latlng)
+    },
     mouseup(e) {
       if (!active || !startRef.current) return
       map.dragging.enable()
       finish(startRef.current, e.latlng)
-      startRef.current = null; setStart(null); setCurrent(null)
-    },
-    touchstart(e) {
-      if (!active) return
-      e.originalEvent.preventDefault()
-      e.originalEvent.stopPropagation()
-      const t = e.originalEvent.touches[0]
-      const pt = touchToLatLng(t)
-      if (!startRef.current) {
-        startRef.current = pt; setStart(pt); setCurrent(pt)
-        toast.info('Primeiro canto marcado. Toque no segundo ponto para fechar a ?rea.', { duration: 1800 })
-      } else {
-        setCurrent(pt)
-      }
-    },
-    touchmove(e) {
-      if (!active || !startRef.current) return
-      e.originalEvent.preventDefault()
-      e.originalEvent.stopPropagation()
-    },
-    touchend(e) {
-      if (!active || !startRef.current) return
-      const t = e.originalEvent.changedTouches[0]
-      const endPoint = touchToLatLng(t)
-      const samePoint = Math.abs(endPoint.lat - startRef.current.lat) < 0.0005 && Math.abs(endPoint.lng - startRef.current.lng) < 0.0005
-      if (samePoint) return
-      finish(startRef.current, endPoint)
-      startRef.current = null; setStart(null); setCurrent(null)
     },
   })
 
   if (!start || !current) return null
   return (
     <Rectangle
-      bounds={[[Math.min(start.lat, current.lat), Math.min(start.lng, current.lng)], [Math.max(start.lat, current.lat), Math.max(start.lng, current.lng)]]}
+      bounds={[
+        [Math.min(start.lat, current.lat), Math.min(start.lng, current.lng)],
+        [Math.max(start.lat, current.lat), Math.max(start.lng, current.lng)],
+      ]}
       pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.15 }}
     />
   )
@@ -418,18 +470,23 @@ function NavGuard({ active }) {
   const map = useMap()
   useEffect(() => {
     const container = map.getContainer()
+    // Also find the pane that leaflet uses for touch handling
+    const panes = container.querySelectorAll('.leaflet-map-pane, .leaflet-tile-pane')
     if (active) {
       map.dragging.enable()
       map.touchZoom.enable()
       map.doubleClickZoom.enable()
       map.scrollWheelZoom.enable()
       container.style.touchAction = 'auto'
+      panes.forEach(p => { p.style.touchAction = 'auto' })
     } else {
       map.dragging.disable()
       map.touchZoom.disable()
       map.doubleClickZoom.disable()
       map.scrollWheelZoom.disable()
+      // 'none' blocks native pan/pinch so our touch handlers work cleanly
       container.style.touchAction = 'none'
+      panes.forEach(p => { p.style.touchAction = 'none' })
     }
     return () => {
       map.dragging.enable()
@@ -437,6 +494,7 @@ function NavGuard({ active }) {
       map.doubleClickZoom.enable()
       map.scrollWheelZoom.enable()
       container.style.touchAction = 'auto'
+      panes.forEach(p => { p.style.touchAction = 'auto' })
     }
   }, [active, map])
   return null
@@ -1189,7 +1247,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
       toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua ?rea'}${suffix}`, { duration: 2500 })
     }
-    if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a ?rea do grupo' : 'Arraste para definir a ?rea do grupo', { duration: 2000 })
+    if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a área do grupo' : 'Arraste para definir a área do grupo', { duration: 2000 })
   }
 
   return (
@@ -1374,5 +1432,3 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     </div>
   )
 }
-
-
