@@ -359,7 +359,7 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
     if (latDiff > 0.005 && lngDiff > 0.005) {
       onSelectionDone({ north: Math.max(s.lat, end.lat), south: Math.min(s.lat, end.lat), east: Math.max(s.lng, end.lng), west: Math.min(s.lng, end.lng) })
     } else {
-      toast.info('Arraste um pouco mais para criar a área')
+      toast.info('Toque em dois pontos mais distantes para criar a ?rea')
     }
   }
 
@@ -380,23 +380,27 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
       if (!active) return
       e.originalEvent.preventDefault()
       e.originalEvent.stopPropagation()
-      map.dragging.disable(); map.touchZoom.disable()
       const t = e.originalEvent.touches[0]
       const pt = touchToLatLng(t)
-      startRef.current = pt; setStart(pt); setCurrent(pt)
+      if (!startRef.current) {
+        startRef.current = pt; setStart(pt); setCurrent(pt)
+        toast.info('Primeiro canto marcado. Toque no segundo ponto para fechar a ?rea.', { duration: 1800 })
+      } else {
+        setCurrent(pt)
+      }
     },
     touchmove(e) {
       if (!active || !startRef.current) return
       e.originalEvent.preventDefault()
       e.originalEvent.stopPropagation()
-      const t = e.originalEvent.touches[0]
-      setCurrent(touchToLatLng(t))
     },
     touchend(e) {
       if (!active || !startRef.current) return
-      map.dragging.enable(); map.touchZoom.enable()
       const t = e.originalEvent.changedTouches[0]
-      finish(startRef.current, touchToLatLng(t))
+      const endPoint = touchToLatLng(t)
+      const samePoint = Math.abs(endPoint.lat - startRef.current.lat) < 0.0005 && Math.abs(endPoint.lng - startRef.current.lng) < 0.0005
+      if (samePoint) return
+      finish(startRef.current, endPoint)
       startRef.current = null; setStart(null); setCurrent(null)
     },
   })
@@ -1183,9 +1187,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMapMode(newMode)
     if (newMode === 'select') {
       const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-      toast.info(`Arraste para definir sua área${suffix}`, { duration: 2500 })
+      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua ?rea'}${suffix}`, { duration: 2500 })
     }
-    if (newMode === 'group') toast.info('Arraste para definir a área do grupo', { duration: 2000 })
+    if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a ?rea do grupo' : 'Arraste para definir a ?rea do grupo', { duration: 2000 })
   }
 
   return (
