@@ -548,7 +548,7 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
   )
 }
 
-function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPeople, onCreateGroup }) {
+function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPeople, onOpenGroups, onCreateGroup }) {
   if (!result) return null
   return (
     <motion.div
@@ -615,7 +615,9 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
         </button>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button onClick={onOpenPeople} className="btn-primary flex-1">Ver pessoas</button>
-          <button onClick={onCreateGroup} className="btn-ghost flex-1">Criar grupo</button>
+          <button onClick={result.groupCount > 0 ? onOpenGroups : onCreateGroup} className="btn-ghost flex-1">
+            {result.groupCount > 0 ? 'Ver grupos' : 'Criar grupo'}
+          </button>
         </div>
       </div>
     </motion.div>
@@ -1314,7 +1316,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             alertEnabled={areaAlertEnabled}
             onToggleAlert={toggleAreaAlert}
             onClose={() => setZoneResult(null)}
-            onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
+            onOpenPeople={() => { setZoneResult(null); onOpenPeople?.('people') }}
+            onOpenGroups={() => { setZoneResult(null); onOpenPeople?.('groups') }}
             onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a área do grupo', { duration: 2000 }) }}
           />
         )}

@@ -203,6 +203,7 @@ export default function App() {
   const [myZoneMode, setMyZoneMode] = useState('normal')
   const [nearbyPeople, setNearbyPeople] = useState([])
   const [areaQueueCount, setAreaQueueCount] = useState(0)
+  const [peopleInitialTab, setPeopleInitialTab] = useState('people')
   const [loadingPeople, setLoadingPeople] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
@@ -596,7 +597,7 @@ export default function App() {
             setMyZoneMode={setMyZoneMode}
             setNearbyPeople={setNearbyPeople}
             onAreaQueueCountChange={setAreaQueueCount}
-            onOpenPeople={() => setTab('people')}
+            onOpenPeople={(nextTab = 'people') => { setPeopleInitialTab(nextTab); setTab('people') }}
           />
         </div>
 
@@ -607,6 +608,7 @@ export default function App() {
               profile={profile} myZone={myZone} myZoneMode={myZoneMode}
               nearbyPeople={nearbyPeople} loading={loadingPeople} todayAreaCount={areaQueueCount}
               presenceMap={presenceMap}
+              initialTab={peopleInitialTab}
               onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
             />
           </div>

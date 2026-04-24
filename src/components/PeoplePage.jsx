@@ -195,8 +195,8 @@ function GroupCard({ group, onOpenGroup }) {
   )
 }
 
-export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {}, todayAreaCount = 0 }) {
-  const [tab, setTab] = useState('people')
+export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {}, todayAreaCount = 0, initialTab = 'people' }) {
+  const [tab, setTab] = useState(initialTab)
   const [groups, setGroups] = useState([])
   const [loadingGroups, setLoadingGroups] = useState(false)
   const [inviteTarget, setInviteTarget] = useState(null)
@@ -210,6 +210,10 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
       fetchInvites()
     }
   }, [tab, myZone])
+
+  useEffect(() => {
+    setTab(initialTab)
+  }, [initialTab])
 
   async function fetchGroups() {
     if (!myZone) return
