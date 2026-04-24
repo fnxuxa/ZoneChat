@@ -129,6 +129,24 @@ function AccessDenied({ profile }) {
   )
 }
 
+function PaginationControls({ page, totalPages, onPageChange }) {
+  if (totalPages <= 1) return null
+
+  return (
+    <div className="staff-row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+      <span className="text-zone-muted text-xs">Página {page} de {totalPages}</span>
+      <div className="staff-row">
+        <button onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page <= 1}>
+          Anterior
+        </button>
+        <button onClick={() => onPageChange(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
+          Próxima
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -141,6 +159,14 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
   const [banHours, setBanHours] = useState('')
+  const [reportsPage, setReportsPage] = useState(1)
+  const [pendingPhotosPage, setPendingPhotosPage] = useState(1)
+  const [deepReviewPage, setDeepReviewPage] = useState(1)
+  const [profilesPage, setProfilesPage] = useState(1)
+
+  const REPORTS_PER_PAGE = 8
+  const PHOTOS_PER_PAGE = 6
+  const USERS_PER_PAGE = 8
 
   const stats = useMemo(() => {
     const openReports = reports.filter((report) => report.status === 'open').length
@@ -159,6 +185,31 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     [photoQueue],
   )
 
+  const reportsTotalPages = Math.max(1, Math.ceil(reports.length / REPORTS_PER_PAGE))
+  const pendingPhotosTotalPages = Math.max(1, Math.ceil(pendingPhotos.length / PHOTOS_PER_PAGE))
+  const deepReviewTotalPages = Math.max(1, Math.ceil(deepReviewPhotos.length / PHOTOS_PER_PAGE))
+  const profilesTotalPages = Math.max(1, Math.ceil(profiles.filter(Boolean).length / USERS_PER_PAGE))
+
+  const visibleReports = useMemo(
+    () => reports.slice((reportsPage - 1) * REPORTS_PER_PAGE, reportsPage * REPORTS_PER_PAGE),
+    [reports, reportsPage],
+  )
+
+  const visiblePendingPhotos = useMemo(
+    () => pendingPhotos.slice((pendingPhotosPage - 1) * PHOTOS_PER_PAGE, pendingPhotosPage * PHOTOS_PER_PAGE),
+    [pendingPhotos, pendingPhotosPage],
+  )
+
+  const visibleDeepReviewPhotos = useMemo(
+    () => deepReviewPhotos.slice((deepReviewPage - 1) * PHOTOS_PER_PAGE, deepReviewPage * PHOTOS_PER_PAGE),
+    [deepReviewPhotos, deepReviewPage],
+  )
+
+  const visibleProfiles = useMemo(
+    () => profiles.filter(Boolean).slice((profilesPage - 1) * USERS_PER_PAGE, profilesPage * USERS_PER_PAGE),
+    [profiles, profilesPage],
+  )
+
 
   useEffect(() => {
     document.title = 'Staff | ZoneChat'
@@ -175,6 +226,22 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     if (!isStaff(profile)) return
     loadData()
   }, [profile?.id])
+
+  useEffect(() => {
+    setReportsPage((page) => Math.min(page, reportsTotalPages))
+  }, [reportsTotalPages])
+
+  useEffect(() => {
+    setPendingPhotosPage((page) => Math.min(page, pendingPhotosTotalPages))
+  }, [pendingPhotosTotalPages])
+
+  useEffect(() => {
+    setDeepReviewPage((page) => Math.min(page, deepReviewTotalPages))
+  }, [deepReviewTotalPages])
+
+  useEffect(() => {
+    setProfilesPage((page) => Math.min(page, profilesTotalPages))
+  }, [profilesTotalPages])
 
   async function loadData() {
     setLoading(true)
@@ -480,7 +547,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             )}
             {reports.length === 0 ? (
               <div className="staff-empty">Nenhuma denúncia encontrada.</div>
-            ) : reports.map((report) => {
+            ) : visibleReports.map((report) => {
               const reporter = profileMap[report.reporter_id]
               const reported = profileMap[report.reported_user_id]
               const message = messageMap[report.message_id]
@@ -521,6 +588,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                 </article>
               )
             })}
+            <PaginationControls page={reportsPage} totalPages={reportsTotalPages} onPageChange={setReportsPage} />
           </div>
         </div>
 
@@ -593,8 +661,9 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
               {pendingPhotos.length === 0 ? (
                 <div className="staff-empty">Nenhuma foto pendente na fila principal.</div>
               ) : (
+                <>
                 <div className="grid gap-4 lg:grid-cols-2">
-                  {pendingPhotos.map((photo) => {
+                  {visiblePendingPhotos.map((photo) => {
                     const user = photo.user || profileMap[photo.user_id]
                     const status = photoStatusMeta(photo.status)
                     return (
@@ -676,6 +745,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                     )
                   })}
                 </div>
+                <PaginationControls page={pendingPhotosPage} totalPages={pendingPhotosTotalPages} onPageChange={setPendingPhotosPage} />
+                </>
               )}
             </section>
 
@@ -692,8 +763,9 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
               {deepReviewPhotos.length === 0 ? (
                 <div className="staff-empty">Nenhuma foto separada para análise profunda.</div>
               ) : (
+                <>
                 <div className="staff-list">
-                  {deepReviewPhotos.map((photo) => {
+                  {visibleDeepReviewPhotos.map((photo) => {
                     const user = photo.user || profileMap[photo.user_id]
                     const status = photoStatusMeta(photo.status)
                     return (
@@ -754,6 +826,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                     )
                   })}
                 </div>
+                <PaginationControls page={deepReviewPage} totalPages={deepReviewTotalPages} onPageChange={setDeepReviewPage} />
+                </>
               )}
             </section>
           </div>
@@ -767,7 +841,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             </div>
           </div>
           <div className="staff-users">
-            {profiles.filter(Boolean).map((user) => (
+            {visibleProfiles.map((user) => (
               <article key={user.id} className="staff-user">
                 <div className="staff-avatar" style={{ background: user.avatar_color || '#6c63ff' }}>
                   {initials(user.username)}
@@ -803,6 +877,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
               </article>
             ))}
           </div>
+          <PaginationControls page={profilesPage} totalPages={profilesTotalPages} onPageChange={setProfilesPage} />
         </div>
       </section>
     </main>
