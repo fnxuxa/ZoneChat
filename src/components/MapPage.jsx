@@ -1403,14 +1403,14 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           style={{
             position: 'absolute',
             top: isCompactMapUi ? 'auto' : 12,
-            bottom: isCompactMapUi ? 76 : 'auto',
+            bottom: isCompactMapUi ? 18 : 'auto',
             left: isCompactMapUi ? 12 : 'auto',
             right: isCompactMapUi ? 'auto' : 14,
             zIndex: 1000,
             width: isCompactMapUi ? 'calc(100% - 108px)' : 360,
-            maxWidth: isCompactMapUi ? 270 : 'calc(100% - 28px)',
-        }}
-      >
+            maxWidth: isCompactMapUi ? 248 : 'calc(100% - 28px)',
+          }}
+        >
         <div style={{ background: 'rgba(10,10,15,0.92)', border: '1px solid #2a2a3d', borderRadius: 18, padding: isCompactMapUi ? 8 : 10, boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
@@ -1501,29 +1501,29 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
               style={{
                 position: 'absolute',
-                top: isCompactMapUi ? 10 : 12,
+                top: isCompactMapUi ? 8 : 12,
                 left: isCompactMapUi ? 'auto' : '50%',
                 right: isCompactMapUi ? 12 : 'auto',
                 zIndex: 1000,
                 pointerEvents: 'none',
                 width: isCompactMapUi ? 'auto' : undefined,
-              maxWidth: isCompactMapUi ? 220 : undefined,
+                maxWidth: isCompactMapUi ? 164 : undefined,
             }}>
-            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: isCompactMapUi ? '5px 10px' : '6px 14px', display: 'flex', alignItems: 'center', gap: isCompactMapUi ? 6 : 8, flexWrap: isCompactMapUi ? 'wrap' : 'nowrap', justifyContent: isCompactMapUi ? 'flex-start' : 'flex-start', pointerEvents: 'auto' }}>
+            <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: isCompactMapUi ? '4px 8px' : '6px 14px', display: 'flex', alignItems: 'center', gap: isCompactMapUi ? 5 : 8, flexWrap: isCompactMapUi ? 'nowrap' : 'nowrap', justifyContent: 'flex-start', pointerEvents: 'auto' }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
-              <span style={{ fontSize: isCompactMapUi ? 11 : 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
+              <span style={{ fontSize: isCompactMapUi ? 10 : 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color, whiteSpace: 'nowrap' }}>{zoneMeta.label} ativa</span>
               {!isCompactMapUi && (() => { const s = getScale(myZone); return <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: isCompactMapUi ? '1px 6px' : '1px 8px' }}>{s.label}</span> })()}
               {myZoneExpiresAt && (
-                <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
+                <span style={{ fontSize: isCompactMapUi ? 8 : 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 4px' : '1px 7px', whiteSpace: 'nowrap' }}>
                   {zoneRemainingMs > 0 ? formatRemaining(zoneRemainingMs) : 'liberada'}
                 </span>
               )}
-              {!hasPremium(profile) && zoneRemainingMs > 0 && (
+              {!isCompactMapUi && !hasPremium(profile) && zoneRemainingMs > 0 && (
                 <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: availableFreeChanges > 0 ? '#74c0fc' : '#7a7a9a', background: 'rgba(116,192,252,0.12)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {availableFreeChanges > 0 ? `${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''}` : 'travada'}
                 </span>
               )}
-              {todayAreaCount > 0 && (
+              {!isCompactMapUi && todayAreaCount > 0 && (
                 <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0', background: 'rgba(255,255,255,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {todayAreaCount} hoje
                 </span>
