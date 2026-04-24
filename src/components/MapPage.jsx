@@ -27,6 +27,8 @@ const FREE_GROUP_HOURS = 48
 const PREMIUM_GROUP_HOURS = 168
 const FREE_ACTIVE_GROUP_LIMIT = 1
 const PREMIUM_ACTIVE_GROUP_LIMIT = 5
+const ADMIN_MAX_GROUP_KM2 = 20000000
+const ADMIN_ACTIVE_GROUP_LIMIT = 50
 const AREA_ALERT_POLL_MS = 60000
 const AREA_TUTORIAL_KEY = 'zonechat-map-tutorial-v2'
 const AREA_ALERT_KEY_PREFIX = 'zonechat-area-alert'
@@ -51,6 +53,10 @@ function hasPremium(profile) {
     profile?.subscription_tier === 'premium' ||
     (profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
   )
+}
+
+function hasAdminGroupBypass(profile) {
+  return profile?.role === 'admin' || profile?.role === 'owner'
 }
 
 function sortNearbyPeopleList(list) {
@@ -204,10 +210,10 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, color: '#f4f4fb' }}>
-                Confirmar Ã¡rea +18?
+                Confirmar área +18?
               </p>
               <p style={{ margin: '5px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 12, lineHeight: 1.45, color: '#b8b8cc' }}>
-                A Ã¡rea +18 sÃ³ encontra pessoas que tambÃ©m escolheram +18. Usar Ã¡reas normais para conversa +18 pode gerar cooldown ou banimento.
+                A área +18 só encontra pessoas que também escolheram +18. Usar áreas normais para conversa +18 pode gerar cooldown ou banimento.
               </p>
             </div>
             <button
@@ -291,9 +297,10 @@ function calcOverlap(myB, oB) {
 function validateBoundsSize(bounds, type, profile) {
   const km2 = calcAreaKm2(bounds)
   const premium = hasPremium(profile)
+  const adminBypass = hasAdminGroupBypass(profile)
   const min = type === 'group' ? MIN_GROUP_KM2 : MIN_ZONE_KM2
   const max = type === 'group'
-    ? (premium ? PREMIUM_MAX_GROUP_KM2 : FREE_MAX_GROUP_KM2)
+    ? (adminBypass ? ADMIN_MAX_GROUP_KM2 : (premium ? PREMIUM_MAX_GROUP_KM2 : FREE_MAX_GROUP_KM2))
     : (premium ? PREMIUM_MAX_ZONE_KM2 : FREE_MAX_ZONE_KM2)
 
   if (km2 < min) {
@@ -343,7 +350,7 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
     if (latDiff > 0.005 && lngDiff > 0.005) {
       onSelectionDone({ north: Math.max(s.lat, end.lat), south: Math.min(s.lat, end.lat), east: Math.max(s.lng, end.lng), west: Math.min(s.lng, end.lng) })
     } else {
-      toast.info('Arraste um pouco mais para criar a Ã¡rea')
+      toast.info('Arraste um pouco mais para criar a área')
     }
   }
 
@@ -469,10 +476,10 @@ function ModeControls({ mode, onChange }) {
   return (
     <div style={{ position: 'absolute', bottom: 20, right: 16, zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
       {btn('navigate', Move,      '#00d4aa', '#006655', 'Navegar')}
-      {btn('select',   Crosshair, '#6c63ff', '#3d3880', 'Minha Ã¡rea')}
+      {btn('select',   Crosshair, '#6c63ff', '#3d3880', 'Minha área')}
       {btn('group',    Users,     '#378ADD', '#185FA5', 'Criar grupo')}
       <span style={{ fontSize: 9, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: mode === 'select' ? '#6c63ff' : mode === 'group' ? '#378ADD' : '#00d4aa' }}>
-        {mode === 'select' ? 'Ãrea' : mode === 'group' ? 'Grupo' : 'Navegar'}
+        {mode === 'select' ? 'Área' : mode === 'group' ? 'Grupo' : 'Navegar'}
       </span>
     </div>
   )
@@ -565,7 +572,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
           <div style={{ background: 'rgba(0,212,170,0.08)', border: '1px solid rgba(0,212,170,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#00d4aa', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.peopleCount}</p>
-            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na Ã¡rea</p>
+            <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>pessoas na área</p>
           </div>
           <div style={{ background: 'rgba(55,138,221,0.08)', border: '1px solid rgba(55,138,221,0.18)', borderRadius: 12, padding: 10 }}>
             <p style={{ margin: 0, color: '#74c0fc', fontSize: 18, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{result.groupCount}</p>
@@ -575,10 +582,10 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
         {result.todayCount > 0 && (
           <div style={{ marginTop: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '10px 11px' }}>
             <p style={{ margin: 0, color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
-              {result.todayCount} pessoa{result.todayCount !== 1 ? 's' : ''} passou{result.todayCount !== 1 ? 'ram' : ''} por essa Ã¡rea hoje
+              {result.todayCount} pessoa{result.todayCount !== 1 ? 's' : ''} passou{result.todayCount !== 1 ? 'ram' : ''} por essa área hoje
             </p>
             <p style={{ margin: '2px 0 0', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-              Se estiver vazio agora, vale voltar nessa mesma Ã¡rea mais tarde.
+              Se estiver vazio agora, vale voltar nessa mesma área mais tarde.
             </p>
           </div>
         )}
@@ -604,7 +611,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
           }}
         >
           {alertEnabled ? <BellRing size={15} /> : <Bell size={15} />}
-          {alertEnabled ? 'Avisando quando alguÃ©m entrar nessa Ã¡rea' : 'Avisar quando alguÃ©m entrar nessa Ã¡rea'}
+          {alertEnabled ? 'Avisando quando alguém entrar nessa área' : 'Avisar quando alguém entrar nessa área'}
         </button>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button onClick={onOpenPeople} className="btn-primary flex-1">Ver pessoas</button>
@@ -630,7 +637,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
             <div>
               <p style={{ margin: 0, color: '#00d4aa', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 800 }}>PRIMEIRO USO</p>
               <h3 style={{ margin: '4px 0 0', color: '#f4f4fb', fontSize: 17, lineHeight: 1.15, fontFamily: 'Syne, sans-serif', fontWeight: 700 }}>
-                Como selecionar sua Ã¡rea
+                Como selecionar sua área
               </h3>
             </div>
             <button onClick={onClose} style={{ background: 'transparent', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2, display: 'flex' }}>
@@ -640,9 +647,9 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
 
           <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
             {[
-              { n: '1', title: 'Toque em Ãrea', body: 'Use o botÃ£o com mira roxa no canto inferior direito para entrar no modo de seleÃ§Ã£o.' },
-              { n: '2', title: 'Arraste no mapa', body: `Desenhe um retÃ¢ngulo onde vocÃª quer encontrar gente em ${zoneMode === 'adult' ? 'modo +18' : 'modo conversa'}.` },
-              { n: '3', title: 'Acompanhe o movimento', body: 'Depois de salvar, vocÃª verÃ¡ pessoas, grupos e quantas pessoas passaram por essa Ã¡rea hoje.' },
+              { n: '1', title: 'Toque em Área', body: 'Use o botão com mira roxa no canto inferior direito para entrar no modo de seleção.' },
+              { n: '2', title: 'Arraste no mapa', body: `Desenhe um retângulo onde você quer encontrar gente em ${zoneMode === 'adult' ? 'modo +18' : 'modo conversa'}.` },
+              { n: '3', title: 'Acompanhe o movimento', body: 'Depois de salvar, você verá pessoas, grupos e quantas pessoas passaram por essa área hoje.' },
             ].map(step => (
               <div key={step.n} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 14, padding: 10 }}>
                 <div style={{ width: 24, height: 24, borderRadius: 999, background: 'rgba(108,99,255,0.18)', color: '#9f99ff', display: 'grid', placeItems: 'center', fontSize: 11, fontFamily: 'DM Mono, monospace', fontWeight: 700, flexShrink: 0 }}>
@@ -657,7 +664,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexDirection: compact ? 'column' : 'row' }}>
-            <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha Ã¡rea</button>
+            <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
             <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Entendi</button>
           </div>
         </div>
@@ -1009,8 +1016,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
       const names = entered.slice(0, 2).map(item => item.profiles?.username).filter(Boolean)
       const lead = names.length ? names.join(', ') : `${entered.length} pessoa${entered.length !== 1 ? 's' : ''}`
-      toast.success(`${lead} entrou nessa Ã¡rea agora`, {
-        description: 'Abra Pessoas ou Mensagens enquanto a zona ainda estÃ¡ ativa.',
+      toast.success(`${lead} entrou nessa área agora`, {
+        description: 'Abra Pessoas ou Mensagens enquanto a zona ainda está ativa.',
         duration: 5000,
       })
       fetchTodayAreaCount(bounds)
@@ -1023,8 +1030,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     writeTutorialDone()
     setShowTip(false)
     setMapMode('select')
-    const suffix = myZone && !hasPremium(profile) ? ` Â· ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grÃ¡tis` : ''
-    toast.info(`Agora arraste no mapa para definir sua Ã¡rea${suffix}`, { duration: 2800 })
+    const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
+    toast.info(`Agora arraste no mapa para definir sua área${suffix}`, { duration: 2800 })
   }
 
   function closeTutorial() {
@@ -1034,7 +1041,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   function toggleAreaAlert() {
     if (!myZone) {
-      toast.info('Selecione sua Ã¡rea primeiro.')
+      toast.info('Selecione sua área primeiro.')
       return
     }
 
@@ -1047,7 +1054,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         lastCheckedAt: new Date().toISOString(),
       })
       setAreaAlertEnabled(false)
-      toast.info('Aviso dessa Ã¡rea desligado.')
+      toast.info('Aviso dessa área desligado.')
       return
     }
 
@@ -1059,7 +1066,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       lastCheckedAt: new Date().toISOString(),
     })
     setAreaAlertEnabled(true)
-    toast.success('Vamos avisar aqui no app quando alguÃ©m entrar nessa Ã¡rea.')
+    toast.success('Vamos avisar aqui no app quando alguém entrar nessa área.')
   }
 
   async function createGroup({ name, maxMembers, scale, topic }) {
@@ -1085,7 +1092,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           .eq('is_active', true))
       }
       const activeGroupCount = (myGroups || []).filter(isActiveRecord).length
-      const groupLimit = premium ? PREMIUM_ACTIVE_GROUP_LIMIT : FREE_ACTIVE_GROUP_LIMIT
+      const groupLimit = hasAdminGroupBypass(profile)
+        ? ADMIN_ACTIVE_GROUP_LIMIT
+        : (premium ? PREMIUM_ACTIVE_GROUP_LIMIT : FREE_ACTIVE_GROUP_LIMIT)
       if (activeGroupCount >= groupLimit) {
         toast.error(`Limite de grupos ativos atingido (${groupLimit}).`)
         return
@@ -1140,10 +1149,10 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     setMapMode(newMode)
     if (newMode === 'select') {
-      const suffix = myZone && !hasPremium(profile) ? ` Â· ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grÃ¡tis` : ''
-      toast.info(`Arraste para definir sua Ã¡rea${suffix}`, { duration: 2500 })
+      const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
+      toast.info(`Arraste para definir sua área${suffix}`, { duration: 2500 })
     }
-    if (newMode === 'group') toast.info('Arraste para definir a Ã¡rea do grupo', { duration: 2000 })
+    if (newMode === 'group') toast.info('Arraste para definir a área do grupo', { duration: 2000 })
   }
 
   return (
@@ -1219,7 +1228,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
               )}
               <button
                 onClick={toggleAreaAlert}
-                title={areaAlertEnabled ? 'Desligar aviso da Ã¡rea' : 'Avisar quando alguÃ©m entrar nessa Ã¡rea'}
+                title={areaAlertEnabled ? 'Desligar aviso da área' : 'Avisar quando alguém entrar nessa área'}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: areaAlertEnabled ? zoneMeta.color : 'rgba(232,232,240,0.72)', padding: 0, display: 'flex' }}
               >
                 {areaAlertEnabled ? <BellRing size={12} /> : <Bell size={12} />}
@@ -1249,9 +1258,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             <div style={{ width: '100%', maxWidth: 340, background: 'rgba(26,26,38,0.97)', border: '1px solid #2a2a3d', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', pointerEvents: 'auto' }}>
               <Info size={17} color="#6c63ff" style={{ flexShrink: 0 }} />
               <div style={{ flex: 1 }}>
-                <p style={{ margin: 0, fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>Selecione sua Ã¡rea</p>
+                <p style={{ margin: 0, fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>Selecione sua área</p>
                 <p style={{ margin: '2px 0 0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', color: '#7a7a9a' }}>
-                  Mira <span style={{ color: '#6c63ff' }}>roxa</span> = zona pessoal Â· Mira <span style={{ color: '#378ADD' }}>azul</span> = criar grupo
+                  Mira <span style={{ color: '#6c63ff' }}>roxa</span> = zona pessoal · Mira <span style={{ color: '#378ADD' }}>azul</span> = criar grupo
                 </p>
               </div>
               <button onClick={() => setShowTip(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', padding: 0, display: 'flex' }}><X size={15} /></button>
@@ -1270,7 +1279,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           >
             <div style={{ background: 'rgba(10,10,15,0.86)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 14, padding: '9px 12px', pointerEvents: 'auto' }}>
               <p style={{ margin: 0, fontSize: 11, lineHeight: 1.35, fontFamily: 'DM Sans, sans-serif', color: '#b8b8cc' }}>
-                GrÃ¡tis: a zona fica por 4h. VocÃª tem 2 trocas antes de encontrar alguÃ©m; se nÃ£o achar ninguÃ©m em 15min, ganha mais 1.
+                Grátis: a zona fica por 4h. Você tem 2 trocas antes de encontrar alguém; se não achar ninguém em 15min, ganha mais 1.
               </p>
             </div>
           </motion.div>
@@ -1306,7 +1315,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             onToggleAlert={toggleAreaAlert}
             onClose={() => setZoneResult(null)}
             onOpenPeople={() => { setZoneResult(null); onOpenPeople?.() }}
-            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a Ã¡rea do grupo', { duration: 2000 }) }}
+            onCreateGroup={() => { setZoneResult(null); setMapMode('group'); toast.info('Arraste para definir a área do grupo', { duration: 2000 }) }}
           />
         )}
       </AnimatePresence>
