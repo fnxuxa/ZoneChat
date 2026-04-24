@@ -532,13 +532,13 @@ export default function ProfilePage({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {photoSlots.map((photo, index) => {
               const position = index + 1
               const status = photoStatusMeta(photo?.status)
               return (
                 <div key={position} className="rounded-2xl border border-zone-border bg-zone-surface p-2">
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-zone-card border border-zone-border">
+                  <div className="relative aspect-[4/5] lg:aspect-[3/4] overflow-hidden rounded-xl bg-zone-card border border-zone-border">
                     {photo?.signed_url ? (
                       <img src={photo.signed_url} alt={`foto ${position}`} className="w-full h-full object-cover" />
                     ) : (
