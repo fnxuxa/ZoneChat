@@ -1503,7 +1503,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
                 position: 'absolute',
                 top: isCompactMapUi ? 18 : 12,
                 left: isCompactMapUi ? 'auto' : '50%',
-                right: isCompactMapUi ? 4 : 'auto',
+                right: isCompactMapUi ? 1 : 'auto',
                 zIndex: 1000,
                 pointerEvents: 'none',
                 width: isCompactMapUi ? 'auto' : undefined,
