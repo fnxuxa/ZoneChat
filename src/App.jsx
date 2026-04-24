@@ -519,7 +519,7 @@ export default function App() {
   if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
   if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
   if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} presenceMap={presenceMap} onBack={closeChat} />)
-  if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} />)
+  if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} onOpenChat={openChat} />)
 
   // ── App principal: header + conteúdo + bottom nav ─────────
   return (

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause } from 'lucide-react'
+import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -241,7 +241,7 @@ function MsgBubble({ msg, isMe, senderProfile }) {
   )
 }
 
-export default function GroupChatPage({ profile, group, onBack }) {
+export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
   const [messages, setMessages] = useState([])
   const [members, setMembers] = useState([])
   const [profiles, setProfiles] = useState({}) // id → profile
@@ -250,6 +250,7 @@ export default function GroupChatPage({ profile, group, onBack }) {
   const [isMember, setIsMember] = useState(false)
   const [joining, setJoining] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
+  const [memberQuery, setMemberQuery] = useState('')
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
   const bottomRef = useRef(null)
@@ -452,6 +453,9 @@ export default function GroupChatPage({ profile, group, onBack }) {
   const scaleColor = GROUP_SCALE_COLORS[group.scale?.toLowerCase()] || '#7a7a9a'
   const isFull = group.member_count >= group.max_members
   const isCreator = group.creator_id === profile.id
+  const filteredMembers = members.filter((member) =>
+    (member?.profiles?.username || '').toLowerCase().includes(memberQuery.trim().toLowerCase())
+  )
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg">
@@ -516,13 +520,38 @@ export default function GroupChatPage({ profile, group, onBack }) {
             exit={{ height: 0, opacity: 0 }}
             className="border-b border-zone-border bg-zone-surface overflow-hidden flex-shrink-0"
           >
+            <div className="p-3 border-b border-zone-border">
+              <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zone-border bg-zone-card">
+                <Search className="w-4 h-4 text-zone-muted flex-shrink-0" />
+                <input
+                  type="text"
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  placeholder="Buscar membro do grupo"
+                  className="flex-1 bg-transparent outline-none text-sm font-body text-zone-text placeholder:text-zone-muted"
+                />
+              </label>
+            </div>
             <div className="p-3 flex gap-2 overflow-x-auto">
-              {members.map(m => {
+              {filteredMembers.map(m => {
                 const p = m.profiles
                 if (!p) return null
                 const initials = p.username?.slice(0, 2).toUpperCase()
+                const isSelf = m.user_id === profile.id
                 return (
-                  <div key={m.user_id} className="flex flex-col items-center gap-1 flex-shrink-0">
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    disabled={isSelf}
+                    onClick={() => {
+                      if (isSelf || !onOpenChat) return
+                      onOpenChat(p, 'group_member')
+                    }}
+                    className={`flex flex-col items-center gap-1 flex-shrink-0 rounded-xl p-2 transition-all ${
+                      isSelf ? 'cursor-default opacity-70' : 'hover:bg-zone-card active:scale-[0.98]'
+                    }`}
+                    title={isSelf ? 'Seu perfil' : `Abrir chat com ${p.username}`}
+                  >
                     <div className="relative">
                       <div
                         className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-display font-bold text-white"
@@ -537,9 +566,15 @@ export default function GroupChatPage({ profile, group, onBack }) {
                     <span className="text-zone-muted text-[9px] font-body max-w-[40px] truncate text-center">
                       {p.username}
                     </span>
-                  </div>
+                    {!isSelf && <MessageCircle className="w-3 h-3 text-zone-accent" />}
+                  </button>
                 )
               })}
+              {filteredMembers.length === 0 && (
+                <div className="px-2 py-4 text-zone-muted text-xs font-body">
+                  Nenhum membro encontrado.
+                </div>
+              )}
             </div>
           </motion.div>
         )}

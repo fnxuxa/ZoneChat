@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown } from 'lucide-react'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -197,6 +197,7 @@ function GroupCard({ group, onOpenGroup }) {
 
 export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nearbyPeople, loading, onOpenChat, onRefresh, onOpenGroup, presenceMap = {}, todayAreaCount = 0, initialTab = 'people' }) {
   const [tab, setTab] = useState(initialTab)
+  const [peopleQuery, setPeopleQuery] = useState('')
   const [groups, setGroups] = useState([])
   const [loadingGroups, setLoadingGroups] = useState(false)
   const [inviteTarget, setInviteTarget] = useState(null)
@@ -214,6 +215,10 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
   useEffect(() => {
     setTab(initialTab)
   }, [initialTab])
+
+  const filteredPeople = nearbyPeople.filter((person) =>
+    (person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())
+  )
 
   async function fetchGroups() {
     if (!myZone) return
@@ -373,6 +378,21 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
         ))}
       </div>
 
+      {tab === 'people' && myZone && (
+        <div className="px-4 py-3 border-b border-zone-border bg-zone-surface/70 flex-shrink-0">
+          <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zone-border bg-zone-card">
+            <Search className="w-4 h-4 text-zone-muted flex-shrink-0" />
+            <input
+              type="text"
+              value={peopleQuery}
+              onChange={(e) => setPeopleQuery(e.target.value)}
+              placeholder="Buscar usuário na sua área"
+              className="flex-1 bg-transparent outline-none text-sm font-body text-zone-text placeholder:text-zone-muted"
+            />
+          </label>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto p-4">
         {!myZone ? (
           <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
@@ -390,15 +410,19 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
               <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
               <p className="text-zone-muted text-sm font-body">Calculando sobreposições...</p>
             </div>
-          ) : nearbyPeople.length === 0 ? (
+          ) : filteredPeople.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
               <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
                 <Zap className="w-8 h-8 text-zone-muted" />
               </div>
               <div>
-                <p className="text-zone-text text-sm font-body font-medium">Ninguém na sua área ainda</p>
-                <p className="text-zone-muted text-xs font-body mt-1">Tente uma área maior ou aguarde outros usuários</p>
-                {todayAreaCount > 0 && (
+                <p className="text-zone-text text-sm font-body font-medium">
+                  {peopleQuery.trim() ? 'Nenhum usuário encontrado' : 'Ninguém na sua área ainda'}
+                </p>
+                <p className="text-zone-muted text-xs font-body mt-1">
+                  {peopleQuery.trim() ? 'Tente buscar por outro nome de usuário.' : 'Tente uma área maior ou aguarde outros usuários'}
+                </p>
+                {!peopleQuery.trim() && todayAreaCount > 0 && (
                   <p className="text-zone-teal text-[11px] font-body mt-2">
                     {todayAreaCount} pessoa{todayAreaCount !== 1 ? 's' : ''} passou{todayAreaCount !== 1 ? 'ram' : ''} por essa área hoje.
                   </p>
@@ -407,7 +431,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
             </div>
           ) : (
             <div className="space-y-2">
-              {nearbyPeople.map((person, i) => (
+              {filteredPeople.map((person, i) => (
                 <motion.div key={person.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
                   <PersonCard person={person} presenceMap={presenceMap} onChat={onOpenChat} onInvite={openInvite} />
                 </motion.div>
