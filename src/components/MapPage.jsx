@@ -1498,16 +1498,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       {/* Zona ativa */}
       <AnimatePresence>
         {myZone && (
-            <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
-              style={{
-                position: 'absolute',
+              <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
+                style={{
+                  position: 'absolute',
                 top: isCompactMapUi ? 18 : 12,
-                left: isCompactMapUi ? 'auto' : '50%',
-                right: isCompactMapUi ? 20 : 'auto',
-                zIndex: 1000,
-                pointerEvents: 'none',
-                width: isCompactMapUi ? 'auto' : undefined,
-                maxWidth: isCompactMapUi ? 164 : undefined,
+                  left: isCompactMapUi ? 'auto' : '50%',
+                  right: isCompactMapUi ? -16 : 'auto',
+                  zIndex: 1000,
+                  pointerEvents: 'none',
+                  width: isCompactMapUi ? 'auto' : undefined,
+                  maxWidth: isCompactMapUi ? 164 : undefined,
             }}>
             <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: isCompactMapUi ? '4px 8px' : '6px 14px', display: 'flex', alignItems: 'center', gap: isCompactMapUi ? 5 : 8, flexWrap: isCompactMapUi ? 'nowrap' : 'nowrap', justifyContent: 'flex-start', pointerEvents: 'auto' }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
