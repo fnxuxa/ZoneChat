@@ -32,6 +32,7 @@ const ADMIN_ACTIVE_GROUP_LIMIT = 50
 const AREA_ALERT_POLL_MS = 60000
 const AREA_TUTORIAL_KEY = 'zonechat-map-tutorial-v2'
 const AREA_ALERT_KEY_PREFIX = 'zonechat-area-alert'
+const NOMINATIM_ENDPOINT = 'https://nominatim.openstreetmap.org/search'
 const ZONE_MODES = {
   normal: { id: 'normal', label: 'Conversa', color: '#00d4aa', fill: 'rgba(0,212,170,0.08)' },
   adult: { id: 'adult', label: '+18', color: '#ff4d5e', fill: 'rgba(255,77,94,0.12)' },
@@ -44,6 +45,65 @@ const GROUP_TOPICS = [
   { id: 'compra_venda', label: 'Compra/venda' },
   { id: 'adulto', label: '+18' },
 ]
+
+const NOMINATIM_CACHE = new Map()
+let nominatimQueue = Promise.resolve()
+let nominatimLastAt = 0
+
+function normalizeSearchResults(rows) {
+  return (rows || []).map((item, index) => ({
+    id: item.place_id || `${item.lat}:${item.lon}:${index}`,
+    label: item.display_name,
+    lat: Number(item.lat),
+    lng: Number(item.lon),
+    bounds: Array.isArray(item.boundingbox)
+      ? {
+          south: Number(item.boundingbox[0]),
+          north: Number(item.boundingbox[1]),
+          west: Number(item.boundingbox[2]),
+          east: Number(item.boundingbox[3]),
+        }
+      : null,
+  }))
+}
+
+function queueNominatimSearch(rawQuery) {
+  const query = String(rawQuery || '').trim().toLowerCase()
+  if (!query) return Promise.resolve({ results: [], cached: false })
+  if (NOMINATIM_CACHE.has(query)) {
+    return Promise.resolve({ results: NOMINATIM_CACHE.get(query), cached: true })
+  }
+
+  const run = async () => {
+    const waitMs = Math.max(0, 1000 - (Date.now() - nominatimLastAt))
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs))
+    }
+
+    const url = `${NOMINATIM_ENDPOINT}?format=jsonv2&limit=5&q=${encodeURIComponent(query)}`
+    const response = await fetch(url, {
+      headers: {
+        'Accept': 'application/json',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.7',
+      },
+    })
+
+    nominatimLastAt = Date.now()
+
+    if (!response.ok) {
+      throw new Error('Busca de enderecos indisponivel no momento.')
+    }
+
+    const data = await response.json()
+    const results = normalizeSearchResults(data)
+    NOMINATIM_CACHE.set(query, results)
+    return { results, cached: false }
+  }
+
+  const next = nominatimQueue.then(run, run)
+  nominatimQueue = next.then(() => undefined, () => undefined)
+  return next
+}
 
 function hasPremium(profile) {
   return Boolean(
@@ -335,6 +395,29 @@ function MapFit() {
     window.addEventListener('resize', fit)
     return () => { clearTimeout(t1); clearTimeout(t2); window.removeEventListener('resize', fit) }
   }, [map])
+  return null
+}
+
+function MapSearchFocus({ target }) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (!target) return
+    if (target.bounds) {
+      map.flyToBounds(
+        [
+          [target.bounds.south, target.bounds.west],
+          [target.bounds.north, target.bounds.east],
+        ],
+        { padding: [36, 36], animate: true }
+      )
+      return
+    }
+    if (Number.isFinite(target.lat) && Number.isFinite(target.lng)) {
+      map.flyTo([target.lat, target.lng], 14, { animate: true })
+    }
+  }, [map, target])
+
   return null
 }
 
@@ -785,6 +868,12 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [todayAreaCount, setTodayAreaCount] = useState(0)
   const [areaAlertEnabled, setAreaAlertEnabled] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [searchError, setSearchError] = useState('')
+  const [searchTarget, setSearchTarget] = useState(null)
+  const [searchHint, setSearchHint] = useState('')
   const isCompactMapUi = typeof window !== 'undefined' && window.innerWidth <= 560
   const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
@@ -1250,6 +1339,41 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a área do grupo' : 'Arraste para definir a área do grupo', { duration: 2000 })
   }
 
+  async function handleAddressSearch() {
+    const query = searchQuery.trim()
+    if (!query) {
+      setSearchResults([])
+      setSearchError('')
+      return
+    }
+
+    setSearchLoading(true)
+    setSearchError('')
+    setSearchHint('Buscando no OpenStreetMap...')
+
+    try {
+      const { results, cached } = await queueNominatimSearch(query)
+      setSearchResults(results)
+      setSearchHint(cached ? 'Resultado em cache' : results.length ? 'Selecione um lugar abaixo' : '')
+      if (!results.length) {
+        setSearchError('Nenhum endereco encontrado. Tente bairro, cidade ou avenida.')
+      }
+    } catch (err) {
+      console.error('handleAddressSearch:', err)
+      setSearchError(err?.message || 'Nao foi possivel buscar esse endereco.')
+      setSearchHint('')
+    } finally {
+      setSearchLoading(false)
+    }
+  }
+
+  function handlePickSearchResult(result) {
+    setSearchTarget({ ...result, at: Date.now() })
+    setSearchResults([])
+    setSearchError('')
+    setSearchHint(result.label)
+  }
+
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
       <MapContainer
@@ -1268,11 +1392,82 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           noWrap={true}
         />
         <MapFit />
+        <MapSearchFocus target={searchTarget} />
         <NavGuard active={mapMode === 'navigate'} />
         <HeatmapLayer zones={heatmapZones} />
         <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} color={mapMode === 'select' ? zoneMeta.color : '#378ADD'} />
         <MyZoneLayer zone={myZone} mode={zoneMode} />
       </MapContainer>
+
+      <div
+        style={{
+          position: 'absolute',
+          top: isCompactMapUi ? 58 : 12,
+          right: 14,
+          zIndex: 1000,
+          width: isCompactMapUi ? 'calc(100% - 28px)' : 340,
+          maxWidth: 'calc(100% - 28px)',
+        }}
+      >
+        <div style={{ background: 'rgba(10,10,15,0.92)', border: '1px solid #2a2a3d', borderRadius: 16, padding: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleAddressSearch()
+                }
+              }}
+              placeholder="Buscar bairro, cidade ou lugar"
+              className="input-field"
+              style={{ flex: 1, minWidth: 0, height: 40, margin: 0 }}
+            />
+            <button
+              type="button"
+              onClick={handleAddressSearch}
+              disabled={searchLoading}
+              className="btn-ghost"
+              style={{ height: 40, padding: '0 14px', flexShrink: 0, opacity: searchLoading ? 0.7 : 1 }}
+            >
+              {searchLoading ? 'Buscando...' : 'Buscar'}
+            </button>
+          </div>
+          {(searchHint || searchError) && (
+            <p style={{ margin: '8px 2px 0', color: searchError ? '#ff6b6b' : '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+              {searchError || searchHint}
+            </p>
+          )}
+          {searchResults.length > 0 && (
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+              {searchResults.map((result) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  onClick={() => handlePickSearchResult(result)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    border: '1px solid #2a2a3d',
+                    background: 'rgba(255,255,255,0.03)',
+                    color: '#e8e8f0',
+                    borderRadius: 12,
+                    padding: '10px 12px',
+                    cursor: 'pointer',
+                    fontFamily: 'DM Sans, sans-serif',
+                    fontSize: 12,
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {result.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       <div style={{ position: 'absolute', top: 12, left: 14, zIndex: 1000, display: 'flex', gap: 8, maxWidth: isCompactMapUi ? 'calc(100% - 28px)' : undefined }}>
         {Object.values(ZONE_MODES).map(mode => (
