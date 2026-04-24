@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users } from 'lucide-react'
+import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users, Trash2, CheckSquare2, Square } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import {
   getFavoriteConversationIds,
@@ -45,6 +45,22 @@ function getRecentGroupIds(profileId) {
   }
 }
 
+function getHiddenInboxIds(profileId) {
+  try {
+    return JSON.parse(window.localStorage.getItem(`zonechat_hidden_inbox_${profileId}`) || '[]')
+  } catch {
+    return []
+  }
+}
+
+function setHiddenInboxIds(profileId, ids) {
+  try {
+    window.localStorage.setItem(`zonechat_hidden_inbox_${profileId}`, JSON.stringify(ids))
+  } catch {
+    // ignore persistence errors
+  }
+}
+
 function formatPresence(other, presenceMap = {}) {
   if (other?.id && presenceMap[other.id]) return { label: 'online agora', color: '#00d4aa' }
   if (other?.last_seen_at) {
@@ -54,7 +70,18 @@ function formatPresence(other, presenceMap = {}) {
   return { label: 'offline', color: '#7a7a9a' }
 }
 
-function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap = {} }) {
+function ConvItem({
+  conv,
+  onOpen,
+  favorite,
+  muted,
+  onToggleFavorite,
+  onDelete,
+  selectionMode = false,
+  selected = false,
+  onToggleSelect,
+  presenceMap = {},
+}) {
   const other = conv.other_profile
   const initials = other?.username?.slice(0, 2).toUpperCase() || '??'
   const hasUnread = conv.unread_count > 0
@@ -75,6 +102,20 @@ function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap
         hasUnread ? 'bg-zone-accent/5 hover:bg-zone-accent/10' : 'hover:bg-zone-surface'
       }`}
     >
+      {selectionMode && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onToggleSelect?.(conv.id)
+          }}
+          className="p-1 text-zone-muted hover:text-zone-text flex-shrink-0"
+          title={selected ? 'Desmarcar' : 'Selecionar'}
+        >
+          {selected ? <CheckSquare2 className="w-4 h-4 text-zone-accent" /> : <Square className="w-4 h-4" />}
+        </button>
+      )}
+
       <div className="relative flex-shrink-0">
         <div
           className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
@@ -118,16 +159,30 @@ function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap
             </p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              onClick={(event) => {
-                event.stopPropagation()
-                onToggleFavorite(other?.id)
-              }}
-              className="p-1.5 text-zone-muted hover:text-[#ffd166] transition-colors"
-              title={favorite ? 'Remover favorito' : 'Favoritar conversa'}
-            >
-              <Star className={`w-3.5 h-3.5 ${favorite ? 'fill-[#ffd166] text-[#ffd166]' : ''}`} />
-            </button>
+            {!selectionMode && (
+              <>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDelete?.(conv.id)
+                  }}
+                  className="p-1.5 text-zone-muted hover:text-zone-coral transition-colors"
+                  title="Excluir conversa da lista"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onToggleFavorite(other?.id)
+                  }}
+                  className="p-1.5 text-zone-muted hover:text-[#ffd166] transition-colors"
+                  title={favorite ? 'Remover favorito' : 'Favoritar conversa'}
+                >
+                  <Star className={`w-3.5 h-3.5 ${favorite ? 'fill-[#ffd166] text-[#ffd166]' : ''}`} />
+                </button>
+              </>
+            )}
             {hasUnread && (
               <div className="min-w-[18px] h-[18px] bg-zone-accent rounded-full flex items-center justify-center px-1">
                 <span className="text-[10px] text-white font-mono font-bold">
@@ -142,7 +197,7 @@ function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap
   )
 }
 
-function GroupItem({ entry, onOpen }) {
+function GroupItem({ entry, onOpen, onDelete, selectionMode = false, selected = false, onToggleSelect }) {
   const group = entry.group
   const lastMsg = entry.last_message
   const lastTime = lastMsg
@@ -159,6 +214,20 @@ function GroupItem({ entry, onOpen }) {
       onClick={() => onOpen(group)}
       className="w-full flex items-center gap-3 px-4 py-3 transition-all duration-150 text-left hover:bg-zone-surface"
     >
+      {selectionMode && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onToggleSelect?.(entry.id)
+          }}
+          className="p-1 text-zone-muted hover:text-zone-text flex-shrink-0"
+          title={selected ? 'Desmarcar' : 'Selecionar'}
+        >
+          {selected ? <CheckSquare2 className="w-4 h-4 text-zone-accent" /> : <Square className="w-4 h-4" />}
+        </button>
+      )}
+
       <div className="w-12 h-12 rounded-2xl bg-zone-accent/10 border border-zone-accent/20 flex items-center justify-center text-zone-accent flex-shrink-0">
         <Users className="w-5 h-5" />
       </div>
@@ -188,9 +257,24 @@ function GroupItem({ entry, onOpen }) {
               {entry.is_member ? 'grupo ativo' : 'grupo visitado'}
             </p>
           </div>
-          <span className="text-[10px] font-body text-zone-muted flex-shrink-0">
-            {group?.member_count || 0}/{group?.max_members || 0}
-          </span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {!selectionMode && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onDelete?.(entry.id)
+                }}
+                className="p-1.5 text-zone-muted hover:text-zone-coral transition-colors"
+                title="Excluir grupo da lista"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <span className="text-[10px] font-body text-zone-muted flex-shrink-0">
+              {group?.member_count || 0}/{group?.max_members || 0}
+            </span>
+          </div>
         </div>
       </div>
     </motion.button>
@@ -204,6 +288,8 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   const [pushEnabled, setPushEnabled] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState(() => getFavoriteConversationIds(profile?.id))
   const [mutedIds, setMutedIds] = useState(() => getMutedConversationIds(profile?.id))
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState([])
   const pollRef = useRef(null)
   const mountedRef = useRef(true)
 
@@ -346,10 +432,12 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         }
         return new Date(b.sort_time) - new Date(a.sort_time)
       })
+      const hiddenIds = getHiddenInboxIds(profile.id)
+      const visibleItems = sorted.filter((item) => !hiddenIds.includes(item.id))
 
       setFavoriteIds(favorites)
       setMutedIds(getMutedConversationIds(profile.id))
-      setItems(sorted)
+      setItems(visibleItems)
       setLastPoll(new Date())
     } catch (err) {
       console.error('Erro ao buscar mensagens:', err)
@@ -386,10 +474,43 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
     })
   }
 
+  function hideInboxItems(ids) {
+    if (!ids.length) return
+    const hiddenIds = Array.from(new Set([...getHiddenInboxIds(profile.id), ...ids]))
+    setHiddenInboxIds(profile.id, hiddenIds)
+    setItems((prev) => prev.filter((item) => !ids.includes(item.id)))
+    setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)))
+  }
+
+  function deleteSingle(id) {
+    hideInboxItems([id])
+    toast.success('Chat removido da lista')
+  }
+
+  function toggleSelect(id) {
+    setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === items.length) {
+      setSelectedIds([])
+      return
+    }
+    setSelectedIds(items.map((item) => item.id))
+  }
+
+  function deleteSelected() {
+    if (!selectedIds.length) return
+    hideInboxItems(selectedIds)
+    setSelectionMode(false)
+    toast.success(`${selectedIds.length} chat${selectedIds.length !== 1 ? 's' : ''} removido${selectedIds.length !== 1 ? 's' : ''} da lista`)
+  }
+
   const totalUnread = items.reduce((sum, item) => sum + (item.unread_count || 0), 0)
   const notifyModeLabel = getNotificationPrefs(profile).mode === 'focused'
     ? 'Favoritos e conversas respondidas'
     : 'Todas as conversas'
+  const allSelected = items.length > 0 && selectedIds.length === items.length
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg">
@@ -409,6 +530,35 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         </div>
 
         <div className="flex items-center gap-2">
+          {selectionMode && (
+            <>
+              <button
+                onClick={toggleSelectAll}
+                title={allSelected ? 'Desmarcar todos' : 'Selecionar todos'}
+                className="p-2 text-zone-muted hover:text-zone-text transition-colors"
+              >
+                {allSelected ? <CheckSquare2 className="w-4 h-4 text-zone-accent" /> : <Square className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={deleteSelected}
+                disabled={!selectedIds.length}
+                title="Excluir selecionados"
+                className="p-2 text-zone-muted hover:text-zone-coral disabled:opacity-30 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </>
+          )}
+          <button
+            onClick={() => {
+              setSelectionMode((prev) => !prev)
+              setSelectedIds([])
+            }}
+            title={selectionMode ? 'Fechar seleção' : 'Selecionar conversas'}
+            className={`p-2 transition-colors ${selectionMode ? 'text-zone-accent' : 'text-zone-muted hover:text-zone-text'}`}
+          >
+            <CheckSquare2 className="w-4 h-4" />
+          </button>
           {totalUnread > 0 && (
             <div className="bg-zone-accent/10 border border-zone-accent/30 rounded-full px-2.5 py-1">
               <span className="text-zone-accent text-xs font-body font-medium">{totalUnread} nova{totalUnread !== 1 ? 's' : ''}</span>
@@ -463,15 +613,26 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
             {items.map((item, index) => (
               <motion.div key={item.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.04 }}>
                 {item.type === 'group' ? (
-                  <GroupItem entry={item} onOpen={onOpenGroup} />
+                  <GroupItem
+                    entry={item}
+                    onOpen={selectionMode ? () => toggleSelect(item.id) : onOpenGroup}
+                    onDelete={deleteSingle}
+                    selectionMode={selectionMode}
+                    selected={selectedIds.includes(item.id)}
+                    onToggleSelect={toggleSelect}
+                  />
                 ) : (
                   <ConvItem
                     conv={item}
-                    onOpen={onOpenChat}
+                    onOpen={selectionMode ? () => toggleSelect(item.id) : onOpenChat}
                     presenceMap={presenceMap}
                     favorite={favoriteIds.includes(item.other_profile?.id)}
                     muted={mutedIds.includes(item.other_profile?.id)}
                     onToggleFavorite={toggleFavorite}
+                    onDelete={deleteSingle}
+                    selectionMode={selectionMode}
+                    selected={selectedIds.includes(item.id)}
+                    onToggleSelect={toggleSelect}
                   />
                 )}
               </motion.div>
