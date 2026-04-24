@@ -344,6 +344,15 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
   const [start, setStart] = useState(null)
   const [current, setCurrent] = useState(null)
 
+  function touchToLatLng(touch) {
+    const rect = map.getContainer().getBoundingClientRect()
+    const point = map.containerPointToLatLng([
+      touch.clientX - rect.left,
+      touch.clientY - rect.top,
+    ])
+    return point
+  }
+
   function finish(s, end) {
     const latDiff = Math.abs(s.lat - end.lat)
     const lngDiff = Math.abs(s.lng - end.lng)
@@ -370,22 +379,24 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
     touchstart(e) {
       if (!active) return
       e.originalEvent.preventDefault()
+      e.originalEvent.stopPropagation()
       map.dragging.disable(); map.touchZoom.disable()
       const t = e.originalEvent.touches[0]
-      const pt = map.containerPointToLatLng([t.clientX, t.clientY])
+      const pt = touchToLatLng(t)
       startRef.current = pt; setStart(pt); setCurrent(pt)
     },
     touchmove(e) {
       if (!active || !startRef.current) return
       e.originalEvent.preventDefault()
+      e.originalEvent.stopPropagation()
       const t = e.originalEvent.touches[0]
-      setCurrent(map.containerPointToLatLng([t.clientX, t.clientY]))
+      setCurrent(touchToLatLng(t))
     },
     touchend(e) {
       if (!active || !startRef.current) return
       map.dragging.enable(); map.touchZoom.enable()
       const t = e.originalEvent.changedTouches[0]
-      finish(startRef.current, map.containerPointToLatLng([t.clientX, t.clientY]))
+      finish(startRef.current, touchToLatLng(t))
       startRef.current = null; setStart(null); setCurrent(null)
     },
   })
