@@ -514,7 +514,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur gap-3">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button onClick={onBack} className="p-1.5 text-zone-muted hover:text-zone-text transition-colors">
             <ArrowLeft className="w-5 h-5" />
@@ -529,11 +529,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
           </div>
         </div>
 
-        <div className="justify-self-center">
-          <span className="font-display font-bold text-base text-zone-text">ZoneChat</span>
-        </div>
-
-        <div className="flex items-center gap-2 justify-self-end">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {selectionMode && (
             <>
               <button

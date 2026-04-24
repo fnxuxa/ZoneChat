@@ -528,14 +528,15 @@ export default function App() {
       {/* ── Header fixo ── */}
       <div style={{
         flexShrink: 0, height: 52,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center',
+        gap: 12,
         padding: '0 16px',
         background: 'rgba(10,10,15,0.95)',
         borderBottom: '1px solid #2a2a3d',
         zIndex: 50,
       }}>
         {/* Avatar + nome */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {profile && (
             <>
               <div style={{
@@ -557,12 +558,12 @@ export default function App() {
         </div>
 
         {/* Título */}
-        <span style={{ fontSize: 15, fontFamily: 'Syne, sans-serif', fontWeight: 700, color: '#e8e8f0', letterSpacing: '-0.3px' }}>
+        <span style={{ fontSize: 15, fontFamily: 'Syne, sans-serif', fontWeight: 700, color: '#e8e8f0', letterSpacing: '-0.3px', justifySelf: 'center' }}>
           ZoneChat
         </span>
 
         {/* Online + logout */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifySelf: 'end' }}>
           {tab === 'map' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', animation: 'pulse 2s infinite' }} />
