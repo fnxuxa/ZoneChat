@@ -1399,16 +1399,16 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <MyZoneLayer zone={myZone} mode={zoneMode} />
       </MapContainer>
 
-      <div
-        style={{
-          position: 'absolute',
-          top: isCompactMapUi ? 'auto' : 12,
-          bottom: isCompactMapUi ? 76 : 'auto',
-          left: isCompactMapUi ? 12 : 'auto',
-          right: isCompactMapUi ? 'auto' : 14,
-          zIndex: 1000,
-          width: isCompactMapUi ? 'calc(100% - 108px)' : 360,
-          maxWidth: isCompactMapUi ? 270 : 'calc(100% - 28px)',
+        <div
+          style={{
+            position: 'absolute',
+            top: isCompactMapUi ? 'auto' : 12,
+            bottom: isCompactMapUi ? 76 : 'auto',
+            left: isCompactMapUi ? 12 : 'auto',
+            right: isCompactMapUi ? 'auto' : 14,
+            zIndex: 1000,
+            width: isCompactMapUi ? 'calc(100% - 108px)' : 360,
+            maxWidth: isCompactMapUi ? 270 : 'calc(100% - 28px)',
         }}
       >
         <div style={{ background: 'rgba(10,10,15,0.92)', border: '1px solid #2a2a3d', borderRadius: 18, padding: isCompactMapUi ? 8 : 10, boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
@@ -1498,21 +1498,21 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       {/* Zona ativa */}
       <AnimatePresence>
         {myZone && (
-          <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
-            style={{
-              position: 'absolute',
-              top: isCompactMapUi ? 56 : 12,
-              left: isCompactMapUi ? 'auto' : '50%',
-              right: isCompactMapUi ? 12 : 'auto',
-              zIndex: 1000,
-              pointerEvents: 'none',
-              width: isCompactMapUi ? 'auto' : undefined,
+            <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
+              style={{
+                position: 'absolute',
+                top: isCompactMapUi ? 10 : 12,
+                left: isCompactMapUi ? 'auto' : '50%',
+                right: isCompactMapUi ? 12 : 'auto',
+                zIndex: 1000,
+                pointerEvents: 'none',
+                width: isCompactMapUi ? 'auto' : undefined,
               maxWidth: isCompactMapUi ? 220 : undefined,
             }}>
             <div style={{ background: `${zoneMeta.color}1f`, border: `1px solid ${zoneMeta.color}59`, borderRadius: 999, padding: isCompactMapUi ? '5px 10px' : '6px 14px', display: 'flex', alignItems: 'center', gap: isCompactMapUi ? 6 : 8, flexWrap: isCompactMapUi ? 'wrap' : 'nowrap', justifyContent: isCompactMapUi ? 'flex-start' : 'flex-start', pointerEvents: 'auto' }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: zoneMeta.color }} className="online-dot" />
               <span style={{ fontSize: isCompactMapUi ? 11 : 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: zoneMeta.color }}>{zoneMeta.label} ativa</span>
-              {(() => { const s = getScale(myZone); return <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: isCompactMapUi ? '1px 6px' : '1px 8px' }}>{s.label}</span> })()}
+              {!isCompactMapUi && (() => { const s = getScale(myZone); return <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, background: s.color + '25', color: s.color, borderRadius: 99, padding: isCompactMapUi ? '1px 6px' : '1px 8px' }}>{s.label}</span> })()}
               {myZoneExpiresAt && (
                 <span style={{ fontSize: isCompactMapUi ? 9 : 10, fontFamily: 'DM Mono, monospace', fontWeight: 500, color: zoneRemainingMs > 0 ? '#e8e8f0' : '#ffa94d', background: 'rgba(232,232,240,0.08)', borderRadius: 99, padding: isCompactMapUi ? '1px 5px' : '1px 7px' }}>
                   {zoneRemainingMs > 0 ? formatRemaining(zoneRemainingMs) : 'liberada'}

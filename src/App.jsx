@@ -528,8 +528,8 @@ export default function App() {
       {/* ── Header fixo ── */}
       <div style={{
         flexShrink: 0, height: 52,
-        display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center',
-        gap: 12,
+        position: 'relative',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '0 16px',
         background: 'rgba(10,10,15,0.95)',
         borderBottom: '1px solid #2a2a3d',
@@ -558,12 +558,12 @@ export default function App() {
         </div>
 
         {/* Título */}
-        <span style={{ fontSize: 15, fontFamily: 'Syne, sans-serif', fontWeight: 700, color: '#e8e8f0', letterSpacing: '-0.3px', justifySelf: 'center' }}>
+        <span style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', fontSize: 15, fontFamily: 'Syne, sans-serif', fontWeight: 700, color: '#e8e8f0', letterSpacing: '-0.3px', pointerEvents: 'none' }}>
           ZoneChat
         </span>
 
         {/* Online + logout */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifySelf: 'end' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {tab === 'map' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', animation: 'pulse 2s infinite' }} />
