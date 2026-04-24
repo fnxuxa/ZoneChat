@@ -1501,9 +1501,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             <motion.div initial={{ opacity: 0, x: '-50%', y: -8 }} animate={{ opacity: 1, x: '-50%', y: 0 }} exit={{ opacity: 0, x: '-50%', y: -8 }}
               style={{
                 position: 'absolute',
-                top: isCompactMapUi ? 8 : 12,
+                top: isCompactMapUi ? 18 : 12,
                 left: isCompactMapUi ? 'auto' : '50%',
-                right: isCompactMapUi ? 12 : 'auto',
+                right: isCompactMapUi ? 4 : 'auto',
                 zIndex: 1000,
                 pointerEvents: 'none',
                 width: isCompactMapUi ? 'auto' : undefined,
