@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
@@ -159,7 +159,7 @@ function writeTutorialDone() {
 }
 
 function formatKm2(km2) {
-  return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil kmÂ²` : `${Math.round(km2)} kmÂ²`
+  return km2 >= 1000 ? `${Math.round(km2 / 1000)} mil km²` : `${Math.round(km2)} km²`
 }
 
 function AdultZoneConfirmToast({ onConfirm, onCancel }) {
@@ -277,7 +277,7 @@ function getScale(bounds) {
   if (km2 < 50)       return { label: 'Bairro',     color: '#00d4aa', km2 }
   if (km2 < 1000)     return { label: 'Cidade',     color: '#6c63ff', km2 }
   if (km2 < 50000)    return { label: 'Estado',     color: '#ffa94d', km2 }
-  if (km2 < 1000000)  return { label: 'PaÃ­s',       color: '#ff6b6b', km2 }
+  if (km2 < 1000000)  return { label: 'País',       color: '#ff6b6b', km2 }
   if (km2 < 10000000) return { label: 'Continente', color: '#f06595', km2 }
   return                     { label: 'Mundo',      color: '#888780', km2 }
 }
@@ -306,21 +306,21 @@ function validateBoundsSize(bounds, type, profile) {
   if (km2 < min) {
     return {
       ok: false,
-      message: `Ãrea muito pequena. Selecione pelo menos ${formatKm2(min)}.`,
+      message: `Área muito pequena. Selecione pelo menos ${formatKm2(min)}.`,
     }
   }
 
   if (km2 > max) {
     return {
       ok: false,
-      message: `Ãrea muito grande (${formatKm2(km2)}). Limite ${premium ? 'premium' : 'grÃ¡tis'}: ${formatKm2(max)}.`,
+      message: `Área muito grande (${formatKm2(km2)}). Limite ${premium ? 'premium' : 'grátis'}: ${formatKm2(max)}.`,
     }
   }
 
   return { ok: true, km2 }
 }
 
-// ForÃ§a Leaflet a recalcular tamanho apÃ³s montar
+// Força Leaflet a recalcular tamanho após montar
 function MapFit() {
   const map = useMap()
   useEffect(() => {
@@ -501,7 +501,7 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
             {scale.label}
           </div>
           <span style={{ fontSize: 11, color: '#7a7a9a', fontFamily: 'DM Sans, sans-serif' }}>
-            ~{scale.km2 < 1000 ? Math.round(scale.km2) + ' kmÂ²' : Math.round(scale.km2 / 1000) + 'k kmÂ²'}
+            ~{scale.km2 < 1000 ? Math.round(scale.km2) + ' km²' : Math.round(scale.km2 / 1000) + 'k km²'}
           </span>
         </div>
         <div style={{ marginBottom: 14 }}>
@@ -562,7 +562,7 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
           <div>
             <p style={{ margin: 0, color: '#e8e8f0', fontSize: 14, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Zona pronta</p>
             <p style={{ margin: '3px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
-              {result.scaleLabel} Â· {result.expiresLabel}
+              {result.scaleLabel} · {result.expiresLabel}
             </p>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 0, color: '#7a7a9a', cursor: 'pointer', padding: 2 }}>
@@ -734,7 +734,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     if (myZone && !hasZoneMatches && freeChangesLeft === 0 && canEarnNoMatchChange) {
       setFreeChangesLeft(1)
       supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
-      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grÃ¡tis.')
+      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.')
     }
   }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
@@ -805,7 +805,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setShowTip(false)
     writeTutorialDone()
     if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
-      toast.error(`VocÃª estÃ¡ em cooldown: ${profile.cooldown_reason || 'aÃ§Ã£o temporariamente bloqueada'}`)
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
       setMapMode('navigate')
       return
     }
@@ -877,7 +877,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMyZoneStartedAt(startedAt)
     setFreeChangesLeft(nextFreeChangesLeft)
     setHasZoneMatches(false)
-    toast.success(`Zona ${zoneMeta.label} selecionada â€” ${scale.label} Â· expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
+    toast.success(`Zona ${zoneMeta.label} selecionada — ${scale.label} · expira em ${hasPremium(profile) ? PREMIUM_ZONE_HOURS : FREE_ZONE_HOURS}h`)
     const matched = await fetchNearby(bounds)
     const groupCount = await fetchGroupCount(bounds)
     const todayCount = await fetchTodayAreaCount(bounds)
@@ -1336,4 +1336,5 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     </div>
   )
 }
+
 

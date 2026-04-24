@@ -413,7 +413,20 @@ export default function App() {
     setChatTarget(target)
     setMode('chat')
   }
-  function openGroup(group) { setGroupTarget(group); setMode('group') }
+  function openGroup(group) {
+    try {
+      if (profile?.id && group?.id) {
+        const storageKey = `zonechat_recent_groups_${profile.id}`
+        const prev = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
+        const next = [{ id: group.id, viewed_at: new Date().toISOString() }, ...prev.filter((item) => item.id !== group.id)].slice(0, 12)
+        window.localStorage.setItem(storageKey, JSON.stringify(next))
+      }
+    } catch {
+      // ignore local persistence errors
+    }
+    setGroupTarget(group)
+    setMode('group')
+  }
   function closeChat() { setChatTarget(null); setMode('app'); setTimeout(fetchUnread, 800) }
   function closeGroup() { setGroupTarget(null); setMode('app') }
 
@@ -602,7 +615,7 @@ export default function App() {
         {/* Mensagens */}
         {tab === 'convs' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <ConversationList profile={profile} presenceMap={presenceMap} onOpenChat={openChat} onBack={() => setTab('map')} />
+            <ConversationList profile={profile} presenceMap={presenceMap} onOpenChat={openChat} onOpenGroup={openGroup} onBack={() => setTab('map')} />
           </div>
         )}
 

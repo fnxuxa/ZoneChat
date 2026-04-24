@@ -673,3 +673,4 @@ export default function GroupChatPage({ profile, group, onBack }) {
     </div>
   )
 }
+

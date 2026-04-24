@@ -21,7 +21,7 @@ const SCALE_COLORS = {
   Bairro: '#00d4aa',
   Cidade: '#6c63ff',
   Estado: '#ffa94d',
-  Pais: '#ff6b6b',
+  País: '#ff6b6b',
   Continente: '#f06595',
   Mundo: '#888780',
 }
@@ -511,3 +511,4 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     </div>
   )
 }
+

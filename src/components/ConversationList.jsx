@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX } from 'lucide-react'
+import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import {
   getFavoriteConversationIds,
@@ -10,6 +10,15 @@ import {
 } from '../lib/chatPrefs'
 
 const POLL_INTERVAL = 10000
+
+function getRecentGroupIds(profileId) {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(`zonechat_recent_groups_${profileId}`) || '[]')
+    return raw.map((item) => item.id).filter(Boolean)
+  } catch {
+    return []
+  }
+}
 
 function formatPresence(other, presenceMap = {}) {
   if (other?.id && presenceMap[other.id]) return { label: 'online agora', color: '#00d4aa' }
@@ -113,8 +122,66 @@ function ConvItem({ conv, onOpen, favorite, muted, onToggleFavorite, presenceMap
   )
 }
 
-export default function ConversationList({ profile, onOpenChat, onBack, presenceMap = {} }) {
-  const [convs, setConvs] = useState([])
+function GroupItem({ entry, onOpen }) {
+  const group = entry.group
+  const lastMsg = entry.last_message
+  const lastTime = lastMsg
+    ? new Date(lastMsg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    : null
+  const preview = lastMsg
+    ? lastMsg.type === 'image' ? 'Foto'
+    : lastMsg.type === 'audio' ? 'Áudio'
+    : lastMsg.type === 'video' ? 'Vídeo'
+    : lastMsg.content
+    : entry.is_member ? 'Sem mensagens ainda' : 'Toque para abrir o grupo'
+
+  return (
+    <motion.button
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      onClick={() => onOpen(group)}
+      className="w-full flex items-center gap-3 px-4 py-3 transition-all duration-150 text-left hover:bg-zone-surface"
+    >
+      <div className="w-12 h-12 rounded-2xl bg-zone-accent/10 border border-zone-accent/20 flex items-center justify-center text-zone-accent flex-shrink-0">
+        <Users className="w-5 h-5" />
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2 mb-0.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-sm font-body truncate text-zone-text font-medium">
+              {group?.name || 'Grupo'}
+            </span>
+            {group?.topic === 'adulto' && (
+              <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5 flex-shrink-0">+18</span>
+            )}
+          </div>
+          {lastTime && (
+            <span className="text-[10px] font-body text-zone-muted flex-shrink-0">
+              {lastTime}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-body truncate text-zone-muted">
+              {preview}
+            </p>
+            <p className="text-[10px] font-body mt-0.5 text-zone-muted">
+              {entry.is_member ? 'grupo ativo' : 'grupo visitado'}
+            </p>
+          </div>
+          <span className="text-[10px] font-body text-zone-muted flex-shrink-0">
+            {group?.member_count || 0}/{group?.max_members || 0}
+          </span>
+        </div>
+      </div>
+    </motion.button>
+  )
+}
+
+export default function ConversationList({ profile, onOpenChat, onOpenGroup, onBack, presenceMap = {} }) {
+  const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastPoll, setLastPoll] = useState(null)
   const [pushEnabled, setPushEnabled] = useState(false)
@@ -127,7 +194,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
     mountedRef.current = true
     setFavoriteIds(getFavoriteConversationIds(profile?.id))
     setMutedIds(getMutedConversationIds(profile?.id))
-    fetchConversations()
+    fetchItems()
     startPolling()
     checkPushPermission()
     return () => {
@@ -138,7 +205,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
 
   function startPolling() {
     pollRef.current = setInterval(() => {
-      if (mountedRef.current) fetchConversations(true)
+      if (mountedRef.current) fetchItems(true)
     }, POLL_INTERVAL)
   }
 
@@ -149,7 +216,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
     }
   }
 
-  async function fetchConversations(silent = false) {
+  async function fetchItems(silent = false) {
     if (!silent) setLoading(true)
     try {
       let { data: convData, error } = await supabase
@@ -168,7 +235,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
 
       if (error || !convData || !mountedRef.current) return
 
-      const enriched = await Promise.all(
+      const conversationEntries = await Promise.all(
         convData.map(async (conv) => {
           const otherId = conv.user_a === profile.id ? conv.user_b : conv.user_a
           const { data: otherProfile } = await supabase
@@ -193,9 +260,60 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
 
           return {
             ...conv,
+            type: 'conversation',
             other_profile: otherProfile ? { ...otherProfile, intent: conv.intent || 'normal' } : otherProfile,
             last_message: lastMsgs?.[0] || null,
             unread_count: count || 0,
+            sort_time: lastMsgs?.[0]?.created_at || conv.created_at,
+          }
+        })
+      )
+
+      const { data: memberships } = await supabase
+        .from('region_group_members')
+        .select('group_id, region_groups(*)')
+        .eq('user_id', profile.id)
+
+      const memberGroups = (memberships || []).map((row) => row.region_groups).filter(Boolean)
+      const recentGroupIds = getRecentGroupIds(profile.id).filter((id) => !memberGroups.some((group) => group.id === id))
+
+      let recentGroups = []
+      if (recentGroupIds.length > 0) {
+        const { data } = await supabase
+          .from('region_groups')
+          .select('*')
+          .in('id', recentGroupIds)
+          .eq('is_active', true)
+        recentGroups = data || []
+      }
+
+      const uniqueGroups = [...memberGroups, ...recentGroups].filter(
+        (group, index, arr) => group && arr.findIndex((item) => item.id === group.id) === index
+      )
+
+      const groupEntries = await Promise.all(
+        uniqueGroups.map(async (group) => {
+          let lastMessage = null
+          try {
+            const { data: lastMsgs } = await supabase
+              .from('group_messages')
+              .select('id, content, type, created_at, sender_id')
+              .eq('group_id', group.id)
+              .order('created_at', { ascending: false })
+              .limit(1)
+            lastMessage = lastMsgs?.[0] || null
+          } catch {
+            lastMessage = null
+          }
+
+          return {
+            id: `group:${group.id}`,
+            type: 'group',
+            group,
+            last_message: lastMessage,
+            unread_count: 0,
+            is_member: memberGroups.some((item) => item.id === group.id),
+            sort_time: lastMessage?.created_at || group.last_activity_at || group.created_at,
           }
         })
       )
@@ -203,21 +321,21 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
       if (!mountedRef.current) return
 
       const favorites = getFavoriteConversationIds(profile.id)
-      const sorted = enriched.sort((a, b) => {
-        const aFav = favorites.includes(a.other_profile?.id)
-        const bFav = favorites.includes(b.other_profile?.id)
-        if (aFav !== bFav) return aFav ? -1 : 1
-        const aTime = a.last_message?.created_at || a.created_at
-        const bTime = b.last_message?.created_at || b.created_at
-        return new Date(bTime) - new Date(aTime)
+      const sorted = [...conversationEntries, ...groupEntries].sort((a, b) => {
+        if (a.type === 'conversation' && b.type === 'conversation') {
+          const aFav = favorites.includes(a.other_profile?.id)
+          const bFav = favorites.includes(b.other_profile?.id)
+          if (aFav !== bFav) return aFav ? -1 : 1
+        }
+        return new Date(b.sort_time) - new Date(a.sort_time)
       })
 
       setFavoriteIds(favorites)
       setMutedIds(getMutedConversationIds(profile.id))
-      setConvs(sorted)
+      setItems(sorted)
       setLastPoll(new Date())
     } catch (err) {
-      console.error('Erro ao buscar conversas:', err)
+      console.error('Erro ao buscar mensagens:', err)
     } finally {
       if (mountedRef.current && !silent) setLoading(false)
     }
@@ -237,21 +355,21 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
     const next = !favoriteIds.includes(targetId)
     setConversationFavorited(profile.id, targetId, next)
     setFavoriteIds(getFavoriteConversationIds(profile.id))
-    setConvs((prev) => {
+    setItems((prev) => {
       const updated = [...prev]
       updated.sort((a, b) => {
-        const aFav = getFavoriteConversationIds(profile.id).includes(a.other_profile?.id)
-        const bFav = getFavoriteConversationIds(profile.id).includes(b.other_profile?.id)
-        if (aFav !== bFav) return aFav ? -1 : 1
-        const aTime = a.last_message?.created_at || a.created_at
-        const bTime = b.last_message?.created_at || b.created_at
-        return new Date(bTime) - new Date(aTime)
+        if (a.type === 'conversation' && b.type === 'conversation') {
+          const aFav = getFavoriteConversationIds(profile.id).includes(a.other_profile?.id)
+          const bFav = getFavoriteConversationIds(profile.id).includes(b.other_profile?.id)
+          if (aFav !== bFav) return aFav ? -1 : 1
+        }
+        return new Date(b.sort_time) - new Date(a.sort_time)
       })
       return updated
     })
   }
 
-  const totalUnread = convs.reduce((sum, c) => sum + c.unread_count, 0)
+  const totalUnread = items.reduce((sum, item) => sum + (item.unread_count || 0), 0)
   const notifyModeLabel = getNotificationPrefs(profile).mode === 'focused'
     ? 'Favoritos e conversas respondidas'
     : 'Todas as conversas'
@@ -286,7 +404,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
           >
             {pushEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
           </button>
-          <button onClick={() => fetchConversations()} className="p-2 text-zone-muted hover:text-zone-text transition-colors">
+          <button onClick={() => fetchItems()} className="p-2 text-zone-muted hover:text-zone-text transition-colors">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
@@ -308,7 +426,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
             <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
             <p className="text-zone-muted text-sm font-body">Carregando conversas...</p>
           </div>
-        ) : convs.length === 0 ? (
+        ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-4 px-8 text-center">
             <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
               <MessageCircle className="w-8 h-8 text-zone-muted" />
@@ -316,7 +434,7 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
             <div>
               <p className="text-zone-text text-sm font-body font-medium">Nenhuma conversa ainda</p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Selecione uma área no mapa e chame alguém pra conversar
+                Selecione uma área no mapa e chame alguém para conversar
               </p>
             </div>
             <button onClick={onBack} className="btn-primary text-sm">
@@ -325,16 +443,20 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
           </div>
         ) : (
           <AnimatePresence>
-            {convs.map((conv, index) => (
-              <motion.div key={conv.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.04 }}>
-                <ConvItem
-                  conv={conv}
-                  onOpen={onOpenChat}
-                  presenceMap={presenceMap}
-                  favorite={favoriteIds.includes(conv.other_profile?.id)}
-                  muted={mutedIds.includes(conv.other_profile?.id)}
-                  onToggleFavorite={toggleFavorite}
-                />
+            {items.map((item, index) => (
+              <motion.div key={item.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.04 }}>
+                {item.type === 'group' ? (
+                  <GroupItem entry={item} onOpen={onOpenGroup} />
+                ) : (
+                  <ConvItem
+                    conv={item}
+                    onOpen={onOpenChat}
+                    presenceMap={presenceMap}
+                    favorite={favoriteIds.includes(item.other_profile?.id)}
+                    muted={mutedIds.includes(item.other_profile?.id)}
+                    onToggleFavorite={toggleFavorite}
+                  />
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -350,3 +472,4 @@ export default function ConversationList({ profile, onOpenChat, onBack, presence
     </div>
   )
 }
+
