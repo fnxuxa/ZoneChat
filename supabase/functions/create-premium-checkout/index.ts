@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { getUserFromAuthApi } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 
 const PASS_ID = 'premium_6h'
@@ -18,21 +19,18 @@ Deno.serve(async (req) => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const authHeader = req.headers.get('Authorization') || ''
 
-  const supabase = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-  })
   const admin = createClient(supabaseUrl, serviceRoleKey)
 
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) return jsonResponse({ error: 'unauthorized' }, 401)
+  const { user, error: userError } = await getUserFromAuthApi(supabaseUrl, anonKey, authHeader)
+  if (userError || !user) return jsonResponse({ error: 'unauthorized' }, 401)
 
   const origin = req.headers.get('Origin') || Deno.env.get('APP_URL') || 'http://localhost:5173'
   const orderId = crypto.randomUUID()
-  const externalReference = `${userData.user.id}:${orderId}:${PASS_ID}`
+  const externalReference = `${user.id}:${orderId}:${PASS_ID}`
 
   const { error: orderError } = await admin.from('premium_orders').insert({
     id: orderId,
-    user_id: userData.user.id,
+    user_id: user.id,
     provider: 'mercadopago',
     product_id: PASS_ID,
     hours: PASS_HOURS,
@@ -67,7 +65,7 @@ Deno.serve(async (req) => {
     },
     auto_return: 'approved',
     metadata: {
-      user_id: userData.user.id,
+      user_id: user.id,
       order_id: orderId,
       product_id: PASS_ID,
       hours: PASS_HOURS,

@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { getUserFromAuthApi } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 
 const PASS_ID = 'premium_6h'
@@ -18,24 +19,21 @@ Deno.serve(async (req) => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const authHeader = req.headers.get('Authorization') || ''
 
-  const supabase = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-  })
   const admin = createClient(supabaseUrl, serviceRoleKey)
 
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) return jsonResponse({ error: 'unauthorized' }, 401)
+  const { user, error: userError } = await getUserFromAuthApi(supabaseUrl, anonKey, authHeader)
+  if (userError || !user) return jsonResponse({ error: 'unauthorized' }, 401)
 
   const body = await req.json().catch(() => ({}))
   const formData = body?.formData || body
   const paymentMethodId = formData.payment_method_id || formData.paymentMethodId
-  const payerEmail = formData.payer?.email || userData.user.email
+  const payerEmail = formData.payer?.email || user.email
   const orderId = crypto.randomUUID()
-  const externalReference = `${userData.user.id}:${orderId}:${PASS_ID}`
+  const externalReference = `${user.id}:${orderId}:${PASS_ID}`
 
   const { error: orderError } = await admin.from('premium_orders').insert({
     id: orderId,
-    user_id: userData.user.id,
+    user_id: user.id,
     provider: 'mercadopago',
     product_id: PASS_ID,
     hours: PASS_HOURS,
@@ -64,7 +62,7 @@ Deno.serve(async (req) => {
     external_reference: externalReference,
     notification_url: `${supabaseUrl}/functions/v1/mercadopago-webhook`,
     metadata: {
-      user_id: userData.user.id,
+      user_id: user.id,
       order_id: orderId,
       product_id: PASS_ID,
       hours: PASS_HOURS,
@@ -99,7 +97,7 @@ Deno.serve(async (req) => {
     const { data: profile } = await admin
       .from('profiles')
       .select('premium_until')
-      .eq('id', userData.user.id)
+      .eq('id', user.id)
       .single()
     const now = Date.now()
     const currentUntil = profile?.premium_until ? new Date(profile.premium_until).getTime() : 0
@@ -107,7 +105,7 @@ Deno.serve(async (req) => {
     await admin
       .from('profiles')
       .update({ premium_until: premiumUntil, is_premium: true, plan: 'premium_pass' })
-      .eq('id', userData.user.id)
+      .eq('id', user.id)
     await admin
       .from('premium_orders')
       .update({ granted_at: new Date().toISOString(), updated_at: new Date().toISOString() })

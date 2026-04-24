@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { getUserFromAuthApi } from './auth.ts'
 import { jsonResponse } from './cors.ts'
 
 const STAFF_ROLES = ['staff', 'admin', 'owner']
@@ -13,27 +14,25 @@ export async function requireStaff(req: Request) {
     return { response: jsonResponse({ error: 'missing_supabase_env' }, 500) }
   }
 
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-  })
   const admin = createClient(supabaseUrl, serviceRoleKey)
 
-  const { data: userData, error: userError } = await userClient.auth.getUser()
-  if (userError || !userData.user) {
+  const { user, error: userError } = await getUserFromAuthApi(supabaseUrl, anonKey, authHeader)
+  if (userError || !user) {
+    console.error('requireStaff auth error:', userError)
     return { response: jsonResponse({ error: 'unauthorized' }, 401) }
   }
 
   const { data: actorProfile, error: profileError } = await admin
     .from('profiles')
     .select('id, username, role, is_banned')
-    .eq('id', userData.user.id)
+    .eq('id', user.id)
     .single()
 
   if (profileError || !actorProfile || actorProfile.is_banned || !STAFF_ROLES.includes(actorProfile.role)) {
     return { response: jsonResponse({ error: 'forbidden' }, 403) }
   }
 
-  return { admin, actor: userData.user, actorProfile }
+  return { admin, actor: user, actorProfile }
 }
 
 export function permanentAuthBanDuration() {
