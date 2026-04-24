@@ -3,8 +3,6 @@ import { motion } from 'framer-motion'
 import {
   Camera,
   Check,
-  LogOut,
-  User,
   Bell,
   BellOff,
   Shield,
@@ -398,16 +396,6 @@ export default function ProfilePage({
 
   return (
     <div className="relative h-full flex flex-col bg-zone-bg overflow-y-auto">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <User className="w-4 h-4 text-zone-muted" />
-          <span className="text-zone-text text-sm font-body font-medium">Meu perfil</span>
-        </div>
-        <button onClick={onLogout} className="flex items-center gap-1.5 text-zone-muted hover:text-zone-coral text-xs font-body transition-colors">
-          <LogOut className="w-3.5 h-3.5" /> Sair
-        </button>
-      </div>
-
       <div className="p-6 space-y-6">
         <div className="flex flex-col items-center gap-3">
           <div className="relative">

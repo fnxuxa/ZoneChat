@@ -181,7 +181,7 @@ function GroupCard({ group, onOpenGroup }) {
             {TOPIC_LABELS[group.topic] || TOPIC_LABELS.geral}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="flex-1 h-1 bg-zone-card rounded-full overflow-hidden">
             <div className="h-full rounded-full" style={{ width: `${pct}%`, background: isFull ? '#ff6b6b' : scaleColor }} />
           </div>
@@ -325,17 +325,17 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     <div className="h-full flex flex-col bg-zone-bg">
       <div className="flex items-center justify-between px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 bg-zone-accent/10 border border-zone-accent/20 rounded-lg flex items-center justify-center">
+          <div className="w-7 h-7 bg-zone-accent/10 border border-zone-accent/20 rounded-lg flex items-center justify-center flex-shrink-0">
             <Users className="w-3.5 h-3.5 text-zone-accent" />
           </div>
-          <div>
-            <p className="text-zone-text text-sm font-body font-medium">
+          <div className="min-w-0">
+            <p className="text-zone-text text-sm font-body font-medium truncate">
               {tab === 'people'
                 ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
                 : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
             </p>
             {tab === 'people' && (
-              <p className="text-zone-muted text-[10px] font-body mt-0.5">
+              <p className="text-zone-muted text-[10px] font-body mt-0.5 truncate">
                 Mostra zonas ativas, mesmo se a pessoa saiu do app.
               </p>
             )}
@@ -344,7 +344,8 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
         <button
           onClick={() => tab === 'people' ? onRefresh() : fetchGroups()}
           disabled={loading || loadingGroups}
-          className="p-2 text-zone-muted hover:text-zone-text transition-colors"
+          className="p-2 text-zone-muted hover:text-zone-text transition-colors flex-shrink-0"
+          title="Atualizar lista"
         >
           <RefreshCw className={`w-4 h-4 ${(loading || loadingGroups) ? 'animate-spin' : ''}`} />
         </button>
