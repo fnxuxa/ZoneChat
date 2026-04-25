@@ -67,10 +67,23 @@ async function getSignedProfilePhotoUrl(storagePath) {
   return data.signedUrl
 }
 
+function normalizeAvatarStoragePath(value) {
+  if (!value) return null
+  if (value.startsWith('avatars/')) return value
+  const marker = '/storage/v1/object/public/media/'
+  const index = value.indexOf(marker)
+  if (index >= 0) {
+    const path = value.slice(index + marker.length)
+    return path || null
+  }
+  return value
+}
+
 async function resolveAvatarUrl(value) {
   if (!value) return null
-  if (!value.startsWith('avatars/')) return value
-  return getSignedProfilePhotoUrl(value)
+  const normalized = normalizeAvatarStoragePath(value)
+  if (!normalized?.startsWith('avatars/')) return normalized
+  return getSignedProfilePhotoUrl(normalized)
 }
 
 export default function ProfilePage({
@@ -115,7 +128,7 @@ export default function ProfilePage({
   useEffect(() => {
     setUsername(profile.username || '')
     setAvatarColor(profile.avatar_color || '#6c63ff')
-    setAvatarStoragePath(profile.avatar_url || null)
+    setAvatarStoragePath(normalizeAvatarStoragePath(profile.avatar_url || null))
     setBio(profile.bio || '')
     setAge(profile.age ? String(profile.age) : '')
   }, [profile])
@@ -379,7 +392,7 @@ export default function ProfilePage({
       const updates = {
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''),
         avatar_color: avatarColor,
-        avatar_url: avatarStoragePath,
+        avatar_url: normalizeAvatarStoragePath(avatarStoragePath),
         bio: bio.trim().slice(0, 240) || null,
         age: normalizedAge,
       }

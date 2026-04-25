@@ -190,8 +190,14 @@ const TABS = [
 
 async function resolveAvatarUrl(value) {
   if (!value) return null
-  if (!value.startsWith('avatars/')) return value
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(value, 3600)
+  let normalized = value
+  if (!normalized.startsWith('avatars/')) {
+    const marker = '/storage/v1/object/public/media/'
+    const index = normalized.indexOf(marker)
+    if (index >= 0) normalized = normalized.slice(index + marker.length)
+  }
+  if (!normalized?.startsWith('avatars/')) return normalized
+  const { data, error } = await supabase.storage.from('media').createSignedUrl(normalized, 3600)
   if (error || !data?.signedUrl) return null
   return data.signedUrl
 }
