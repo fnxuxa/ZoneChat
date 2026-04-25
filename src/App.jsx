@@ -25,19 +25,6 @@ const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
-const DEVICE_HASH_KEY = 'zonechat_device_hash'
-
-function getClientDeviceHash() {
-  try {
-    const current = localStorage.getItem(DEVICE_HASH_KEY)
-    if (current) return current
-    const next = crypto.randomUUID()
-    localStorage.setItem(DEVICE_HASH_KEY, next)
-    return next
-  } catch {
-    return crypto.randomUUID()
-  }
-}
 
 function hasPremiumUser(record) {
   return Boolean(
@@ -305,14 +292,14 @@ export default function App() {
   }, [profile?.id])
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
-      if (session) await syncClientAccessAndLoadProfile(session.user.id)
+      if (session) loadProfile(session.user.id)
       else setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login')
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_e, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       setSession(session)
-      if (session) await syncClientAccessAndLoadProfile(session.user.id)
+      if (session) loadProfile(session.user.id)
       else { setProfile(null); setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login') }
     })
     return () => subscription.unsubscribe()
@@ -424,35 +411,6 @@ export default function App() {
       setMode(isBannedProfile(data) ? 'banned' : 'app')
     }
     else setMode('onboarding')
-  }
-
-  async function syncClientAccessAndLoadProfile(userId) {
-    try {
-      const deviceHash = getClientDeviceHash()
-      const { data, error } = await supabase.functions.invoke('sync-client-access', {
-        body: { deviceHash },
-      })
-
-      if (error) {
-        console.error('sync-client-access:', error)
-      }
-
-      if (data?.blocked) {
-        setProfile((prev) => ({
-          ...prev,
-          id: userId,
-          is_banned: true,
-          ban_reason: data.reason || 'violação dos Termos de Uso',
-          banned_until: data.bannedUntil || null,
-        }))
-        setMode('banned')
-        return
-      }
-    } catch (err) {
-      console.error('syncClientAccessAndLoadProfile:', err)
-    }
-
-    await loadProfile(userId)
   }
 
   async function touchGuestLastSeen(userId) {

@@ -31,18 +31,6 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'only_owner_can_ban_owner' }, 403)
   }
 
-  let lastIpHash: string | null = null
-  let lastDeviceHash: string | null = null
-
-  const { data: targetHashes } = await admin
-    .from('profiles')
-    .select('last_ip_hash, last_device_hash')
-    .eq('id', targetUserId)
-    .maybeSingle()
-
-  lastIpHash = targetHashes?.last_ip_hash || null
-  lastDeviceHash = targetHashes?.last_device_hash || null
-
   const now = new Date().toISOString()
   const { data: authUserResult } = await admin.auth.admin.getUserById(targetUserId)
   const authUser = authUserResult?.user
@@ -118,30 +106,6 @@ Deno.serve(async (req) => {
     })
   }
 
-  if (lastIpHash) {
-    banRows.push({
-      target_user_id: targetUserId,
-      target_kind: 'ip_hash',
-      target_value: lastIpHash,
-      reason,
-      banned_by: actorProfile.id,
-      banned_until: bannedUntil,
-      is_active: true,
-    })
-  }
-
-  if (lastDeviceHash) {
-    banRows.push({
-      target_user_id: targetUserId,
-      target_kind: 'device_hash',
-      target_value: lastDeviceHash,
-      reason,
-      banned_by: actorProfile.id,
-      banned_until: bannedUntil,
-      is_active: true,
-    })
-  }
-
   const { error: bansError } = await admin.from('admin_bans').insert(banRows)
   if (bansError) console.error('admin_bans insert warning:', bansError)
 
@@ -164,8 +128,6 @@ Deno.serve(async (req) => {
       banned_until: bannedUntil,
       target_role: targetProfile.role,
       is_guest: Boolean(targetProfile.is_guest),
-      ip_hash_present: Boolean(lastIpHash),
-      device_hash_present: Boolean(lastDeviceHash),
       email_present: Boolean(email),
       google_present: hasGoogle,
       auth_ban_warning: authBanWarning || null,

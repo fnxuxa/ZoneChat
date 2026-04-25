@@ -30,7 +30,6 @@ export const supabase = createClient(
   Campos/tabelas adicionados:
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
   - profiles.last_seen_at para limpeza de convidados inativos
-  - profiles.last_ip_hash, profiles.last_device_hash para banimento por IP/device
   - profile_visits para "quem visitou seu perfil"
   - profiles.bio, profiles.age
   - profile_photos para galeria de até 4 fotos com aprovação manual
@@ -38,12 +37,8 @@ export const supabase = createClient(
   - admin_bans
   - admin_actions
 
-  Observação: banimento real por IP/device usa backend/Edge Functions.
-  Para habilitar:
-  - Rode supabase/ip-ban-access.sql
-  - Faça deploy da função sync-client-access
-  - O login chama sync-client-access para atualizar last_ip_hash/last_device_hash
-  - O ban de staff grava admin_bans também para ip_hash e device_hash
+  Observação: banimento real por IP precisa de backend/Edge Function para
+  capturar e validar IP com segurança. O frontend não deve ser fonte confiável.
 
   Para apagar convidados inativos ha 15 dias:
   - Rode supabase/cleanup-guest-accounts.sql
