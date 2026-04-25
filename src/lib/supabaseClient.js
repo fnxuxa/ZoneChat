@@ -455,6 +455,14 @@ export const supabase = createClient(
   create policy "media_delete_own" on storage.objects
     for delete using (bucket_id = 'media' and owner::uuid = auth.uid());
 
+  -- Fotos de perfil moderadas manualmente
+  create policy "media_profile_photos_insert" on storage.objects
+    for insert with check (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'profile_photos'
+      and (storage.foldername(name))[2] = auth.uid()::text
+    );
+
   ============================================================
 */
 

@@ -116,7 +116,15 @@ for select using (
       where p.storage_path = name
         and p.status = 'approved'
     )
-  )
+    )
+);
+
+drop policy if exists "media_profile_photos_insert" on storage.objects;
+create policy "media_profile_photos_insert" on storage.objects
+for insert with check (
+  bucket_id = 'media'
+  and (storage.foldername(name))[1] = 'profile_photos'
+  and (storage.foldername(name))[2] = auth.uid()::text
 );
 
 drop policy if exists "media_profile_photos_delete" on storage.objects;
