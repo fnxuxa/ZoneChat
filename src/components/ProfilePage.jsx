@@ -70,11 +70,16 @@ async function getSignedProfilePhotoUrl(storagePath) {
 function normalizeAvatarStoragePath(value) {
   if (!value) return null
   if (value.startsWith('avatars/')) return value
-  const marker = '/storage/v1/object/public/media/'
-  const index = value.indexOf(marker)
-  if (index >= 0) {
-    const path = value.slice(index + marker.length)
-    return path || null
+  const storageMarker = '/storage/v1/object/'
+  const storageIndex = value.indexOf(storageMarker)
+  if (storageIndex >= 0) {
+    const rest = value.slice(storageIndex + storageMarker.length)
+    const mediaMarker = '/media/'
+    const mediaIndex = rest.indexOf(mediaMarker)
+    if (mediaIndex >= 0) {
+      const path = rest.slice(mediaIndex + mediaMarker.length)
+      return path || null
+    }
   }
   return value
 }
@@ -96,7 +101,7 @@ export default function ProfilePage({
 }) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
-  const [avatarStoragePath, setAvatarStoragePath] = useState(profile.avatar_url || null)
+  const [avatarStoragePath, setAvatarStoragePath] = useState(normalizeAvatarStoragePath(profile.avatar_url || null))
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [bio, setBio] = useState(profile.bio || '')
   const [age, setAge] = useState(profile.age ? String(profile.age) : '')
@@ -288,16 +293,18 @@ export default function ProfilePage({
         upsert: true,
       })
       if (uploadError) throw uploadError
-      const { error: profileError } = await supabase
+      const { data: updatedProfile, error: profileError } = await supabase
         .from('profiles')
         .update({ avatar_url: path })
         .eq('id', profile.id)
+        .select('*')
+        .single()
       if (profileError) throw profileError
 
       const signedUrl = await resolveAvatarUrl(path)
       setAvatarStoragePath(path)
       setAvatarUrl(signedUrl)
-      setProfile((prev) => ({ ...prev, avatar_url: path }))
+      setProfile(updatedProfile || { ...profile, avatar_url: path })
       toast.success('Avatar atualizado')
     } catch (err) {
       console.error('handleAvatarChange:', err)
