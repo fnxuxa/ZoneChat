@@ -1014,14 +1014,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
             >
               <VolumeX className="w-4 h-4 text-zone-muted" />
-              {muted ? 'Reativar notificaÃ§Ãµes' : 'Silenciar notificaÃ§Ãµes'}
+              {muted ? 'Reativar notificaÃ§Ãµes' : 'Silenciar notificações'}
             </button>
             <button
               onClick={blockUser}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
             >
               <Ban className="w-4 h-4 text-zone-coral" />
-              Bloquear usuÃ¡rio
+              Bloquear usuário
             </button>
             <button
               onClick={() => { setShowActions(false); setReportMessage(null); setShowReport(true) }}
