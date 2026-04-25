@@ -49,6 +49,13 @@ export const supabase = createClient(
   - Todas as fotos do perfil entram em aprovação manual no /staff
   - Somente fotos aprovadas manualmente ficam públicas para outros usuários
 
+  Para lugares salvos e curadoria da busca do mapa:
+  - Rode supabase/saved-places.sql
+  - `saved_places` guarda os locais curados manualmente no /staff
+  - `place_search_logs` registra quais lugares os usuários escolheram
+  - O mapa busca primeiro em `saved_places`; se não achar, cai na API
+  - No /staff você pode pesquisar pela API, conferir no mapa e salvar corrigido
+
   ============================================================
   SQL MODOS DE ZONA / +18 / COOLDOWN
   ============================================================

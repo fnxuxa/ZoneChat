@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
 import { toast } from 'sonner'
 import 'leaflet/dist/leaflet.css'
 import PremiumPassModal from './PremiumPassModal.jsx'
@@ -32,7 +33,6 @@ const ADMIN_ACTIVE_GROUP_LIMIT = 50
 const AREA_ALERT_POLL_MS = 60000
 const AREA_TUTORIAL_KEY = 'zonechat-map-tutorial-v2'
 const AREA_ALERT_KEY_PREFIX = 'zonechat-area-alert'
-const NOMINATIM_ENDPOINT = 'https://nominatim.openstreetmap.org/search'
 const ZONE_MODES = {
   normal: { id: 'normal', label: 'Conversa', color: '#00d4aa', fill: 'rgba(0,212,170,0.08)' },
   adult: { id: 'adult', label: '+18', color: '#ff4d5e', fill: 'rgba(255,77,94,0.12)' },
@@ -45,65 +45,6 @@ const GROUP_TOPICS = [
   { id: 'compra_venda', label: 'Compra/venda' },
   { id: 'adulto', label: '+18' },
 ]
-
-const NOMINATIM_CACHE = new Map()
-let nominatimQueue = Promise.resolve()
-let nominatimLastAt = 0
-
-function normalizeSearchResults(rows) {
-  return (rows || []).map((item, index) => ({
-    id: item.place_id || `${item.lat}:${item.lon}:${index}`,
-    label: item.display_name,
-    lat: Number(item.lat),
-    lng: Number(item.lon),
-    bounds: Array.isArray(item.boundingbox)
-      ? {
-          south: Number(item.boundingbox[0]),
-          north: Number(item.boundingbox[1]),
-          west: Number(item.boundingbox[2]),
-          east: Number(item.boundingbox[3]),
-        }
-      : null,
-  }))
-}
-
-function queueNominatimSearch(rawQuery) {
-  const query = String(rawQuery || '').trim().toLowerCase()
-  if (!query) return Promise.resolve({ results: [], cached: false })
-  if (NOMINATIM_CACHE.has(query)) {
-    return Promise.resolve({ results: NOMINATIM_CACHE.get(query), cached: true })
-  }
-
-  const run = async () => {
-    const waitMs = Math.max(0, 1000 - (Date.now() - nominatimLastAt))
-    if (waitMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, waitMs))
-    }
-
-    const url = `${NOMINATIM_ENDPOINT}?format=jsonv2&limit=5&q=${encodeURIComponent(query)}`
-    const response = await fetch(url, {
-      headers: {
-        'Accept': 'application/json',
-        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.7',
-      },
-    })
-
-    nominatimLastAt = Date.now()
-
-    if (!response.ok) {
-      throw new Error('Busca de enderecos indisponivel no momento.')
-    }
-
-    const data = await response.json()
-    const results = normalizeSearchResults(data)
-    NOMINATIM_CACHE.set(query, results)
-    return { results, cached: false }
-  }
-
-  const next = nominatimQueue.then(run, run)
-  nominatimQueue = next.then(() => undefined, () => undefined)
-  return next
-}
 
 function hasPremium(profile) {
   return Boolean(
@@ -1349,25 +1290,76 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
     setSearchLoading(true)
     setSearchError('')
-    setSearchHint('Buscando no OpenStreetMap...')
+    setSearchHint('Buscando local salvo...')
 
     try {
+      const normalizedQuery = normalizePlaceQuery(query)
+      const { data: savedRows, error: savedError } = await supabase
+        .from('saved_places')
+        .select('id, name, label, normalized_name, search_text, lat, lng, bounds')
+        .eq('is_active', true)
+        .or(`normalized_name.ilike.%${normalizedQuery}%,search_text.ilike.%${normalizedQuery}%`)
+        .limit(6)
+
+      if (savedError && !String(savedError.message || '').includes('saved_places')) {
+        throw savedError
+      }
+
+      const savedResults = normalizeSearchResults(
+        (savedRows || []).map((row) => ({
+          id: row.id,
+          label: row.label || row.name,
+          lat: row.lat,
+          lng: row.lng,
+          bounds: row.bounds || null,
+        })),
+        'saved',
+      )
+
+      if (savedResults.length > 0) {
+        setSearchResults(savedResults)
+        setSearchHint('Resultados salvos no app')
+        return
+      }
+
+      setSearchHint('Buscando no OpenStreetMap...')
       const { results, cached } = await queueNominatimSearch(query)
       setSearchResults(results)
       setSearchHint(cached ? 'Resultado em cache' : results.length ? 'Selecione um lugar abaixo' : '')
       if (!results.length) {
-        setSearchError('Nenhum endereco encontrado. Tente bairro, cidade ou avenida.')
+        setSearchError('Nenhum endereço encontrado. Tente bairro, cidade ou avenida.')
       }
     } catch (err) {
       console.error('handleAddressSearch:', err)
-      setSearchError(err?.message || 'Nao foi possivel buscar esse endereco.')
+      setSearchError(err?.message || 'Não foi possível buscar esse endereço.')
       setSearchHint('')
     } finally {
       setSearchLoading(false)
     }
   }
 
+  async function logPlaceSelection(query, result) {
+    if (!profile?.id || !query || !result) return
+    try {
+      const payload = {
+        user_id: profile.id,
+        query,
+        normalized_query: normalizePlaceQuery(query),
+        selected_label: result.label,
+        selected_lat: Number(result.lat),
+        selected_lng: Number(result.lng),
+        selected_bounds: result.bounds || null,
+        source: result.source || 'api',
+      }
+      const { error } = await supabase.from('place_search_logs').insert(payload)
+      if (error && !String(error.message || '').includes('place_search_logs')) throw error
+    } catch (err) {
+      console.error('logPlaceSelection:', err)
+    }
+  }
+
   function handlePickSearchResult(result) {
+    logPlaceSelection(searchQuery.trim(), result)
     setSearchTarget({ ...result, at: Date.now() })
     setSearchResults([])
     setSearchError('')

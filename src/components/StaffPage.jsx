@@ -1,8 +1,11 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Ban, Check, Eye, Flame, ImagePlus, Map, MessageCircle, RefreshCcw, ShieldAlert, Users, X } from 'lucide-react'
+import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents } from 'react-leaflet'
+import { Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
+import 'leaflet/dist/leaflet.css'
 
 const STAFF_ROLES = ['staff', 'admin', 'owner']
 
@@ -129,6 +132,54 @@ function AccessDenied({ profile }) {
   )
 }
 
+function PlaceDraftEvents({ onPick }) {
+  useMapEvents({
+    click(event) {
+      onPick?.(event.latlng)
+    },
+  })
+
+  return null
+}
+
+function PlaceDraftMap({ draft, onPick }) {
+  if (!draft?.lat || !draft?.lng) return null
+
+  const rectBounds = draft.bounds
+    ? [
+        [Number(draft.bounds.south), Number(draft.bounds.west)],
+        [Number(draft.bounds.north), Number(draft.bounds.east)],
+      ]
+    : null
+
+  return (
+    <div className="staff-place-map">
+      <MapContainer
+        key={`${draft.lat}:${draft.lng}:${draft.label || draft.name || 'draft'}`}
+        center={[Number(draft.lat), Number(draft.lng)]}
+        zoom={rectBounds ? 14 : 13}
+        scrollWheelZoom={false}
+        style={{ width: '100%', height: '100%' }}
+      >
+        <TileLayer
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution="&copy; CARTO"
+          subdomains="abcd"
+        />
+        <PlaceDraftEvents onPick={onPick} />
+        {rectBounds ? (
+          <Rectangle
+            bounds={rectBounds}
+            pathOptions={{ color: '#00d4aa', weight: 1.25, fillColor: '#00d4aa', fillOpacity: 0.08 }}
+          />
+        ) : null}
+        <Circle center={[Number(draft.lat), Number(draft.lng)]} radius={140} pathOptions={{ color: '#6c63ff', fillColor: '#6c63ff', fillOpacity: 0.18 }} />
+        <CircleMarker center={[Number(draft.lat), Number(draft.lng)]} radius={6} pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#6c63ff', fillOpacity: 1 }} />
+      </MapContainer>
+    </div>
+  )
+}
+
 function PaginationControls({ page, totalPages, onPageChange }) {
   if (totalPages <= 1) return null
 
@@ -163,6 +214,15 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [pendingPhotosPage, setPendingPhotosPage] = useState(1)
   const [deepReviewPage, setDeepReviewPage] = useState(1)
   const [profilesPage, setProfilesPage] = useState(1)
+  const [savedPlaces, setSavedPlaces] = useState([])
+  const [placeLogs, setPlaceLogs] = useState([])
+  const [placeSearch, setPlaceSearch] = useState('')
+  const [placeResults, setPlaceResults] = useState([])
+  const [placeSearchLoading, setPlaceSearchLoading] = useState(false)
+  const [placeSearchHint, setPlaceSearchHint] = useState('')
+  const [placeSearchError, setPlaceSearchError] = useState('')
+  const [selectedPlaceDraft, setSelectedPlaceDraft] = useState(null)
+  const [savingPlace, setSavingPlace] = useState(false)
 
   const REPORTS_PER_PAGE = 8
   const PHOTOS_PER_PAGE = 6
@@ -210,6 +270,35 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     [profiles, profilesPage],
   )
 
+  const frequentPlaceSearches = useMemo(() => {
+    const grouped = (placeLogs || []).reduce((acc, row) => {
+      const key = `${row.normalized_query || ''}:${row.selected_label || ''}:${row.selected_lat || ''}:${row.selected_lng || ''}`
+      if (!acc[key]) {
+        acc[key] = {
+          key,
+          query: row.query,
+          normalized_query: row.normalized_query,
+          selected_label: row.selected_label,
+          selected_lat: row.selected_lat,
+          selected_lng: row.selected_lng,
+          selected_bounds: row.selected_bounds,
+          source: row.source,
+          count: 0,
+          last_at: row.created_at,
+        }
+      }
+      acc[key].count += 1
+      if (new Date(row.created_at).getTime() > new Date(acc[key].last_at).getTime()) {
+        acc[key].last_at = row.created_at
+      }
+      return acc
+    }, {})
+
+    return Object.values(grouped)
+      .sort((a, b) => b.count - a.count || new Date(b.last_at).getTime() - new Date(a.last_at).getTime())
+      .slice(0, 12)
+  }, [placeLogs])
+
 
   useEffect(() => {
     document.title = 'Staff | ZoneChat'
@@ -247,7 +336,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     setLoading(true)
     setLoadError('')
     try {
-      const [reportsResult, profilesResult, zonesResult, photosResult] = await Promise.all([
+      const [reportsResult, profilesResult, zonesResult, photosResult, savedPlacesResult, placeLogsResult] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
           .from('profiles')
@@ -264,6 +353,17 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           .select('*')
           .order('created_at', { ascending: false })
           .limit(80),
+        supabase
+          .from('saved_places')
+          .select('*')
+          .eq('is_active', true)
+          .order('created_at', { ascending: false })
+          .limit(60),
+        supabase
+          .from('place_search_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(250),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -318,12 +418,20 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       if (photosResult.error && !String(photosResult.error.message || '').includes('profile_photos')) {
         throw photosResult.error
       }
+      if (savedPlacesResult.error && !String(savedPlacesResult.error.message || '').includes('saved_places')) {
+        throw savedPlacesResult.error
+      }
+      if (placeLogsResult.error && !String(placeLogsResult.error.message || '').includes('place_search_logs')) {
+        throw placeLogsResult.error
+      }
       const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
         ...photo,
         previewUrl: await getSignedMediaUrl(photo.storage_path),
         user: nextProfileMap[photo.user_id] || null,
       })))
       setPhotoQueue(nextPhotoRows)
+      setSavedPlaces(savedPlacesResult.data || [])
+      setPlaceLogs(placeLogsResult.data || [])
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
@@ -487,6 +595,132 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     }
   }
 
+  async function handlePlaceSearch() {
+    const query = placeSearch.trim()
+    if (!query) {
+      setPlaceResults([])
+      setPlaceSearchError('')
+      setPlaceSearchHint('')
+      return
+    }
+
+    setPlaceSearchLoading(true)
+    setPlaceSearchError('')
+    setPlaceSearchHint('Buscando na API para conferência...')
+
+    try {
+      setPlaceSearchHint('Buscando no OpenStreetMap...')
+      const { results, cached } = await queueNominatimSearch(query)
+      setPlaceResults(results)
+      setPlaceSearchHint(cached ? 'Resultado em cache' : results.length ? 'Confira no mapa antes de salvar' : '')
+      if (!results.length) {
+        setPlaceSearchError('Nenhum local encontrado. Tente bairro, cidade ou ponto conhecido.')
+      }
+    } catch (err) {
+      console.error('handlePlaceSearch:', err)
+      setPlaceSearchError(err?.message || 'Não foi possível buscar esse local.')
+      setPlaceSearchHint('')
+    } finally {
+      setPlaceSearchLoading(false)
+    }
+  }
+
+  function selectPlaceDraft(result) {
+    if (!result) return
+    const firstName = String(result.name || result.label || '').split(',')[0]?.trim()
+    setSelectedPlaceDraft({
+      id: result.id,
+      name: firstName || result.label,
+      label: result.label,
+      lat: Number(result.lat),
+      lng: Number(result.lng),
+      bounds: result.bounds || null,
+      source: result.source || 'api',
+      searchText: normalizePlaceQuery([placeSearch.trim(), result.label, firstName].filter(Boolean).join(' ')),
+    })
+    setPlaceSearchHint(result.source === 'saved' ? 'Local salvo selecionado' : 'Clique no mapa para ajustar o ponto antes de salvar')
+  }
+
+  function hydrateDraftFromLog(item) {
+    if (!item?.selected_lat || !item?.selected_lng) {
+      setPlaceSearch(item?.query || '')
+      setPlaceSearchHint('Busca frequente sem coordenada salva. Pesquise novamente para conferir no mapa.')
+      return
+    }
+
+    setPlaceSearch(item.query || item.selected_label || '')
+    setSelectedPlaceDraft({
+      id: item.key,
+      name: String(item.selected_label || item.query || '').split(',')[0]?.trim() || item.query,
+      label: item.selected_label || item.query,
+      lat: Number(item.selected_lat),
+      lng: Number(item.selected_lng),
+      bounds: item.selected_bounds || null,
+      source: item.source || 'api',
+      searchText: normalizePlaceQuery([item.query, item.selected_label].filter(Boolean).join(' ')),
+    })
+    setPlaceSearchHint('Busca frequente carregada para conferência no mapa')
+  }
+
+  function updateDraftPoint(latlng) {
+    setSelectedPlaceDraft((current) => (
+      current
+        ? { ...current, lat: Number(latlng.lat), lng: Number(latlng.lng), bounds: null }
+        : current
+    ))
+  }
+
+  async function saveSelectedPlace() {
+    if (!selectedPlaceDraft?.label || !selectedPlaceDraft?.lat || !selectedPlaceDraft?.lng) {
+      toast.error('Escolha um local e ajuste o ponto no mapa antes de salvar.')
+      return
+    }
+
+    setSavingPlace(true)
+    try {
+      const normalizedName = normalizePlaceQuery(selectedPlaceDraft.name || selectedPlaceDraft.label)
+      const searchText = normalizePlaceQuery(selectedPlaceDraft.searchText || selectedPlaceDraft.label)
+      const payload = {
+        name: selectedPlaceDraft.name || selectedPlaceDraft.label,
+        label: selectedPlaceDraft.label,
+        normalized_name: normalizedName,
+        search_text: searchText,
+        lat: Number(selectedPlaceDraft.lat),
+        lng: Number(selectedPlaceDraft.lng),
+        bounds: selectedPlaceDraft.bounds || null,
+        source: 'manual',
+        is_active: true,
+        created_by: profile.id,
+      }
+
+      const { data, error } = await supabase
+        .from('saved_places')
+        .upsert(payload, { onConflict: 'normalized_name' })
+        .select('*')
+        .single()
+      if (error) throw error
+
+      setSavedPlaces((prev) => [data, ...prev.filter((item) => item.id !== data.id)])
+      setSelectedPlaceDraft({
+        id: data.id,
+        name: data.name,
+        label: data.label,
+        lat: data.lat,
+        lng: data.lng,
+        bounds: data.bounds || null,
+        source: 'saved',
+        searchText: data.search_text,
+      })
+      setPlaceSearchHint('Local salvo no banco do app')
+      toast.success('Local salvo com sucesso')
+    } catch (err) {
+      console.error('saveSelectedPlace:', err)
+      toast.error(err?.message || 'Não foi possível salvar esse local')
+    } finally {
+      setSavingPlace(false)
+    }
+  }
+
   if (!isStaff(profile)) return <AccessDenied profile={profile} />
 
   return (
@@ -638,6 +872,183 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
             O banimento roda por Edge Function com service role: bloqueia o perfil, registra auditoria, derruba zonas ativas e tenta aplicar banimento no Auth.
           </p>
         </aside>
+
+        <div className="staff-panel staff-panel--wide">
+          <div className="staff-panel__head">
+            <div>
+              <p>Locais salvos</p>
+              <h2>Curadoria da busca no mapa</h2>
+            </div>
+            <MapPin size={18} />
+          </div>
+
+          <div className="staff-place-grid">
+            <section className="staff-place-column">
+              <div className="staff-field" style={{ marginBottom: 0 }}>
+                Buscar na API para conferir e salvar
+              </div>
+              <div className="staff-place-search">
+                <input
+                  value={placeSearch}
+                  onChange={(event) => setPlaceSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      handlePlaceSearch()
+                    }
+                  }}
+                  placeholder="Ex.: Santa Mônica, Uberlândia"
+                />
+                <button className="staff-button" onClick={handlePlaceSearch} disabled={placeSearchLoading}>
+                  <Search size={14} />
+                  {placeSearchLoading ? 'Buscando...' : 'Buscar'}
+                </button>
+              </div>
+              {(placeSearchHint || placeSearchError) && (
+                <p className="staff-hint" style={{ color: placeSearchError ? '#ffb8b8' : undefined }}>
+                  {placeSearchError || placeSearchHint}
+                </p>
+              )}
+
+              <div className="staff-list">
+                {placeResults.length === 0 ? (
+                  <div className="staff-empty">Pesquise um lugar na API, confira o ponto no mapa e salve para o app usar o banco antes da API.</div>
+                ) : placeResults.map((result) => (
+                  <button
+                    key={result.id}
+                    type="button"
+                    className="staff-place-result"
+                    onClick={() => selectPlaceDraft(result)}
+                  >
+                    <div>
+                      <strong>{result.label}</strong>
+                      <span>{result.source === 'saved' ? 'já salvo no app' : 'resultado da API'}</span>
+                    </div>
+                    <span className="staff-status" style={{ color: result.source === 'saved' ? '#00d4aa' : '#74c0fc', background: result.source === 'saved' ? 'rgba(0,212,170,0.12)' : 'rgba(116,192,252,0.12)' }}>
+                      {result.source === 'saved' ? 'salvo' : 'api'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="staff-place-column">
+              <div className="staff-panel__head" style={{ marginBottom: 8 }}>
+                <div>
+                  <p>Conferência manual</p>
+                  <h2 style={{ fontSize: 16 }}>Ajuste o ponto antes de salvar</h2>
+                </div>
+                {selectedPlaceDraft ? (
+                  <button className="staff-button" onClick={saveSelectedPlace} disabled={savingPlace}>
+                    <Save size={14} />
+                    {savingPlace ? 'Salvando...' : 'Salvar local'}
+                  </button>
+                ) : null}
+              </div>
+
+              {selectedPlaceDraft ? (
+                <>
+                  <div className="staff-report" style={{ paddingBottom: 10 }}>
+                    <div className="staff-report__top">
+                      <span className="staff-status" style={{ color: '#74c0fc', background: 'rgba(116,192,252,0.12)' }}>
+                        {selectedPlaceDraft.source === 'saved' ? 'salvo' : 'api'}
+                      </span>
+                      <span>{selectedPlaceDraft.lat.toFixed(5)}, {selectedPlaceDraft.lng.toFixed(5)}</span>
+                    </div>
+                    <h3>{selectedPlaceDraft.label}</h3>
+                    <p>Clique no mapa para reposicionar. O ponto salvo no banco passa a responder antes da API.</p>
+                  </div>
+                  <PlaceDraftMap draft={selectedPlaceDraft} onPick={updateDraftPoint} />
+                </>
+              ) : (
+                <div className="staff-empty">Escolha um resultado da API ou uma busca frequente para conferir e salvar.</div>
+              )}
+            </section>
+          </div>
+
+          <div className="staff-place-grid" style={{ marginTop: 14 }}>
+            <section className="staff-place-column">
+              <div className="staff-panel__head" style={{ marginBottom: 8 }}>
+                <div>
+                  <p>Buscas frequentes</p>
+                  <h2 style={{ fontSize: 16 }}>O que os usuários mais procuram</h2>
+                </div>
+              </div>
+              <div className="staff-list">
+                {frequentPlaceSearches.length === 0 ? (
+                  <div className="staff-empty">Nenhuma busca frequente registrada ainda.</div>
+                ) : frequentPlaceSearches.map((item) => (
+                  <article key={item.key} className="staff-report">
+                    <div className="staff-report__top">
+                      <span className="staff-status" style={{ color: '#ffd166', background: 'rgba(255,209,102,0.12)' }}>{item.count}x</span>
+                      <span>{fmtDate(item.last_at)}</span>
+                    </div>
+                    <h3>{item.query}</h3>
+                    <p>{item.selected_label || 'Sem resultado escolhido ainda'}</p>
+                    <div className="staff-row">
+                      <button onClick={() => hydrateDraftFromLog(item)}>
+                        <MapPin size={13} />
+                        Conferir no mapa
+                      </button>
+                      {item.selected_label ? (
+                        <button onClick={() => {
+                          setPlaceSearch(item.query || item.selected_label)
+                          setPlaceResults([])
+                          setPlaceSearchHint('Busca frequente carregada. Você pode salvar direto ou pesquisar de novo.')
+                          hydrateDraftFromLog(item)
+                        }}>
+                          <Save size={13} />
+                          Preparar para salvar
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section className="staff-place-column">
+              <div className="staff-panel__head" style={{ marginBottom: 8 }}>
+                <div>
+                  <p>Banco do app</p>
+                  <h2 style={{ fontSize: 16 }}>Locais já curados</h2>
+                </div>
+              </div>
+              <div className="staff-list">
+                {savedPlaces.length === 0 ? (
+                  <div className="staff-empty">Nenhum local salvo ainda.</div>
+                ) : savedPlaces.slice(0, 10).map((place) => (
+                  <article key={place.id} className="staff-report">
+                    <div className="staff-report__top">
+                      <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>salvo</span>
+                      <span>{fmtDate(place.created_at)}</span>
+                    </div>
+                    <h3>{place.label || place.name}</h3>
+                    <p>{place.name}</p>
+                    <div className="staff-report__meta">
+                      <span>{Number(place.lat).toFixed(5)}, {Number(place.lng).toFixed(5)}</span>
+                    </div>
+                    <div className="staff-row">
+                      <button onClick={() => setSelectedPlaceDraft({
+                        id: place.id,
+                        name: place.name,
+                        label: place.label || place.name,
+                        lat: Number(place.lat),
+                        lng: Number(place.lng),
+                        bounds: place.bounds || null,
+                        source: 'saved',
+                        searchText: place.search_text,
+                      })}>
+                        <MapPin size={13} />
+                        Conferir no mapa
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
 
         <div className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
