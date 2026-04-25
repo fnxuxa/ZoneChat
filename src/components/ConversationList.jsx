@@ -45,17 +45,26 @@ function getRecentGroupIds(profileId) {
   }
 }
 
-function getHiddenInboxIds(profileId) {
+function getHiddenInboxState(profileId) {
   try {
-    return JSON.parse(window.localStorage.getItem(`zonechat_hidden_inbox_${profileId}`) || '[]')
+    const raw = JSON.parse(window.localStorage.getItem(`zonechat_hidden_inbox_${profileId}`) || '{}')
+    if (Array.isArray(raw)) {
+      const migrated = {}
+      const now = Date.now()
+      raw.forEach((id) => {
+        if (typeof id === 'string') migrated[id] = now
+      })
+      return migrated
+    }
+    return raw && typeof raw === 'object' ? raw : {}
   } catch {
-    return []
+    return {}
   }
 }
 
-function setHiddenInboxIds(profileId, ids) {
+function setHiddenInboxState(profileId, state) {
   try {
-    window.localStorage.setItem(`zonechat_hidden_inbox_${profileId}`, JSON.stringify(ids))
+    window.localStorage.setItem(`zonechat_hidden_inbox_${profileId}`, JSON.stringify(state))
   } catch {
     // ignore persistence errors
   }
@@ -432,8 +441,22 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         }
         return new Date(b.sort_time) - new Date(a.sort_time)
       })
-      const hiddenIds = getHiddenInboxIds(profile.id)
-      const visibleItems = sorted.filter((item) => !hiddenIds.includes(item.id))
+      const hiddenState = getHiddenInboxState(profile.id)
+      const nextHiddenState = { ...hiddenState }
+      const visibleItems = sorted.filter((item) => {
+        const hiddenAt = Number(hiddenState[item.id] || 0)
+        if (!hiddenAt) return true
+        const itemTime = new Date(item.sort_time || item.created_at || 0).getTime()
+        if (itemTime > hiddenAt) {
+          delete nextHiddenState[item.id]
+          return true
+        }
+        return false
+      })
+
+      if (JSON.stringify(nextHiddenState) !== JSON.stringify(hiddenState)) {
+        setHiddenInboxState(profile.id, nextHiddenState)
+      }
 
       setFavoriteIds(favorites)
       setMutedIds(getMutedConversationIds(profile.id))
@@ -476,8 +499,12 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
 
   function hideInboxItems(ids) {
     if (!ids.length) return
-    const hiddenIds = Array.from(new Set([...getHiddenInboxIds(profile.id), ...ids]))
-    setHiddenInboxIds(profile.id, hiddenIds)
+    const nextHiddenState = { ...getHiddenInboxState(profile.id) }
+    const hiddenAt = Date.now()
+    ids.forEach((id) => {
+      nextHiddenState[id] = hiddenAt
+    })
+    setHiddenInboxState(profile.id, nextHiddenState)
     setItems((prev) => prev.filter((item) => !ids.includes(item.id)))
     setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)))
   }
