@@ -20,10 +20,10 @@ const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
 const REPORT_REASONS = [
   { value: 'minor', label: 'Menor de idade' },
   { value: 'nudity_outside_18', label: 'Nudez fora dos chats +18' },
-  { value: 'harassment', label: 'AssÃ©dio ou ameaÃ§a' },
+  { value: 'harassment', label: 'Assédio ou ameaça' },
   { value: 'spam', label: 'Spam ou golpe' },
-  { value: 'illegal', label: 'ConteÃºdo ilegal' },
-  { value: 'adult_outside_adult_zone', label: 'Tentou +18 fora da Ã¡rea +18' },
+  { value: 'illegal', label: 'Conteúdo ilegal' },
+  { value: 'adult_outside_adult_zone', label: 'Tentou +18 fora da área +18' },
   { value: 'other', label: 'Outro' },
 ]
 
@@ -76,13 +76,13 @@ function getReplyGate(messages, profileId, targetId) {
   }
 }
 
-// Cache de signed URLs para nÃ£o regenerar toda hora
+// Cache de signed URLs para nao regenerar toda hora
 const signedUrlCache = new Map() // path â†’ { url, expiresAt }
 
 async function getSignedUrl(path) {
   if (!path) return null
 
-  // Extrai o path relativo da URL completa se vier como URL pÃºblica antiga
+  // Extrai o path relativo da URL completa se vier como URL pública antiga
   let storagePath = path
   if (path.includes('/storage/v1/object/')) {
     const match = path.match(/\/object\/(?:public|sign)\/media\/(.+?)(?:\?|$)/)
@@ -91,7 +91,7 @@ async function getSignedUrl(path) {
 
   const cached = signedUrlCache.get(storagePath)
   const now = Date.now()
-  if (cached && cached.expiresAt > now + 60000) return cached.url // ainda vÃ¡lida por > 1min
+  if (cached && cached.expiresAt > now + 60000) return cached.url // ainda válida por > 1min
 
   try {
     const { data, error } = await supabase.storage
@@ -139,7 +139,7 @@ function AudioPlayer({ url }) {
   )
 }
 
-// â”€â”€â”€ MÃ­dia com signed URL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
 function MediaContent({ msg, blurred = false, onReveal }) {
   const [signedUrl, setSignedUrl] = useState(null)
   const [loadingUrl, setLoadingUrl] = useState(true)
@@ -164,7 +164,7 @@ function MediaContent({ msg, blurred = false, onReveal }) {
   }
 
   if (!signedUrl) {
-    return <p className="px-4 py-2 text-xs text-white/50">MÃ­dia indisponÃ­vel</p>
+    return <p className="px-4 py-2 text-xs text-white/50">Mídia indisponível</p>
   }
 
   if (msg.type === 'image') {
@@ -209,7 +209,7 @@ function MediaContent({ msg, blurred = false, onReveal }) {
       <div className="px-4 py-2.5">
         {blurred ? (
           <button onClick={onReveal} className="text-xs font-body text-white/85">
-            Toque para liberar Ã¡udio
+            Toque para liberar Áudio
           </button>
         ) : (
           <AudioPlayer url={signedUrl} />
@@ -221,7 +221,7 @@ function MediaContent({ msg, blurred = false, onReveal }) {
   return null
 }
 
-// â”€â”€â”€ Bubble de mensagem â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
 function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultRequestStatus, adultRequestedBy, onAdultResponse }) {
   const data = parseSystemContent(msg.content)
   const requesterName = isMe ? profile.username : target.username
@@ -237,15 +237,15 @@ function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultReq
 
   if (msg.type === 'adult_request') {
     title = `${requesterName} solicitou chat +18`
-    detail = 'Trocar para chat +18? Se nÃ£o aceitar, conteÃºdo +18 fora desse modo pode resultar em denÃºncia, cooldown ou banimento.'
+    detail = 'Trocar para chat +18? Se não aceitar, conteúdo +18 fora desse modo pode resultar em denúncia, cooldown ou banimento.'
   }
   if (msg.type === 'adult_response') {
     title = data.accepted
       ? 'Chat +18 ativado'
       : `${responderName} recusou o chat +18`
     detail = data.accepted
-      ? 'As duas pessoas aceitaram. A conversa agora estÃ¡ marcada como +18.'
-      : 'Respeite a recusa. Enviar conteÃºdo +18 sem consentimento pode resultar em banimento.'
+      ? 'As duas pessoas aceitaram. A conversa agora está marcada como +18.'
+      : 'Respeite a recusa. Enviar conteúdo +18 sem consentimento pode resultar em banimento.'
   }
 
   return (
@@ -263,7 +263,7 @@ function SystemBubble({ msg, isMe, target, profile, conversationIntent, adultReq
               onClick={() => onAdultResponse(false)}
               className="h-8 px-4 rounded-lg border border-zone-border bg-zone-surface text-zone-muted text-xs font-body font-bold"
             >
-              NÃ£o
+              Não
             </button>
             <button
               onClick={() => onAdultResponse(true)}
@@ -339,7 +339,7 @@ function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, a
   )
 }
 
-// â”€â”€â”€ Gravador de Ã¡udio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
 function AudioRecorder({ onRecorded, onCancel }) {
   const [seconds, setSeconds] = useState(0)
   const mediaRef = useRef(null)
@@ -366,7 +366,7 @@ function AudioRecorder({ onRecorded, onCancel }) {
       mr.start()
       timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000)
     } catch {
-      toast.error('PermissÃ£o de microfone negada')
+      toast.error('Permissão de microfone negada')
       onCancel()
     }
   }
@@ -515,7 +515,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         }
       }
 
-      if (!conv) throw new Error('NÃ£o foi possÃ­vel criar a conversa')
+      if (!conv) throw new Error('Não foi possível criar a conversa')
 
       setConversationId(conv.id)
       updateConversationState(conv)
@@ -566,7 +566,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       toast.success(`${target.username} bloqueado`)
     } catch (err) {
       console.error('blockUser:', err)
-      toast.error('NÃ£o foi possÃ­vel bloquear. Rode o SQL de moderaÃ§Ã£o.')
+      toast.error('Não foi possível bloquear. Rode o SQL de moderação.')
     }
   }
 
@@ -582,7 +582,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     const next = !muted
     setConversationMuted(profile.id, target.id, next)
     setMuted(next)
-    toast.success(next ? 'Conversa silenciada' : 'SilÃªncio removido')
+    toast.success(next ? 'Conversa silenciada' : 'Silêncio removido')
     setShowActions(false)
   }
 
@@ -600,10 +600,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       setShowReport(false)
       setReportMessage(null)
       setShowActions(false)
-      toast.success('DenÃºncia enviada')
+      toast.success('Denúncia enviada')
     } catch (err) {
       console.error('reportConversation:', err)
-      toast.error('NÃ£o foi possÃ­vel denunciar. Rode o SQL de moderaÃ§Ã£o.')
+      toast.error('Não foi possível denunciar. Rode o SQL de moderação.')
     }
   }
 
@@ -708,11 +708,11 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   async function requestAdultChat() {
     if (!conversationId || adultBusy) return
     if (conversationIntent === 'adult') {
-      toast.info('Chat +18 jÃ¡ estÃ¡ ativo.')
+      toast.info('Chat +18 já está ativo.')
       return
     }
     if (adultRequestStatus === 'pending') {
-      toast.info(adultRequestedBy === profile.id ? 'VocÃª jÃ¡ solicitou chat +18.' : 'Responda Ã  solicitaÃ§Ã£o no chat.')
+      toast.info(adultRequestedBy === profile.id ? 'Você já solicitou chat +18.' : 'Responda a  solicitação no chat.')
       return
     }
 
@@ -735,10 +735,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         requested_by: profile.id,
         status: 'pending',
       })
-      toast.success('SolicitaÃ§Ã£o +18 enviada')
+      toast.success('Solicitação +18 enviada')
     } catch (err) {
       console.error('requestAdultChat:', err)
-      toast.error('NÃ£o foi possÃ­vel solicitar chat +18. Rode o SQL de consentimento +18.')
+      toast.error('Não foi possível solicitar chat +18. Rode o SQL de consentimento +18.')
     } finally {
       setAdultBusy(false)
     }
@@ -772,7 +772,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       toast.success(accepted ? 'Chat +18 ativado' : 'Chat +18 recusado')
     } catch (err) {
       console.error('answerAdultRequest:', err)
-      toast.error('NÃ£o foi possÃ­vel responder Ã  solicitaÃ§Ã£o +18.')
+      toast.error('Não foi possí­vel responder a solicitação+18.')
     } finally {
       setAdultBusy(false)
     }
@@ -831,13 +831,13 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   async function sendText(e) {
     e.preventDefault()
     const content = text.trim()
-    if (blocked) { toast.info('UsuÃ¡rio bloqueado'); return }
+    if (blocked) { toast.info('Usuário bloqueado'); return }
     if (isCooldownActive(profile, ['chat']) || (conversationIntent === 'adult' && isCooldownActive(profile, ['adult']))) {
-      toast.error(`VocÃª estÃ¡ em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
       return
     }
     if (!replyGate.canSendMoreText) {
-      toast.info('VocÃª pode enviar atÃ© 3 mensagens antes da outra pessoa responder.')
+      toast.info('Você pode enviar até 3 mensagens antes da outra pessoa responder.')
       return
     }
     if (!content || !conversationId) return
@@ -862,26 +862,26 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
 
   async function sendMedia(file) {
     if (!conversationId) return
-    if (blocked) { toast.info('UsuÃ¡rio bloqueado'); return }
+    if (blocked) { toast.info('Usuário bloqueado'); return }
     if (isCooldownActive(profile, ['chat']) || (conversationIntent === 'adult' && isCooldownActive(profile, ['adult']))) {
-      toast.error(`VocÃª estÃ¡ em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
+      toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'envio temporariamente bloqueado'}`)
       return
     }
     if (!replyGate.canSendMedia) {
-      toast.info('VocÃª sÃ³ pode enviar foto, vÃ­deo ou Ã¡udio depois que a outra pessoa responder.')
+      toast.info('Você só pode enviar fotos, vídeos ou áudios depois que a outra pessoa responder.')
       return
     }
-    if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`MÃ¡x ${MAX_FILE_MB}MB`); return }
+    if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
     const isImage = ACCEPTED_IMAGE.includes(file.type)
     const isVideo = ACCEPTED_VIDEO.includes(file.type)
     const isAudio = file.type.startsWith('audio/')
-    if (!isImage && !isVideo && !isAudio) { toast.error('Tipo nÃ£o suportado'); return }
+    if (!isImage && !isVideo && !isAudio) { toast.error('Tipo não suportado'); return }
 
     setUploading(true)
     try {
       markConversationEngaged(profile.id, target.id)
       const ext = file.name?.split('.').pop() || 'webm'
-      // Salva o PATH relativo â€” nÃ£o a URL pÃºblica
+     
       const storagePath = `chats/${conversationId}/${Date.now()}.${ext}`
 
       const { error: upErr } = await supabase.storage
@@ -891,7 +891,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
 
       const type = isImage ? 'image' : isVideo ? 'video' : 'audio'
 
-      // Salva o path no banco, nÃ£o a URL â€” signed URL Ã© gerada na leitura
+      
       await supabase.from('messages').insert({
         conversation_id: conversationId,
         sender_id: profile.id,
@@ -964,7 +964,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             background: adultActive ? 'rgba(255,77,94,0.16)' : adultPendingByMe ? 'rgba(255,169,77,0.12)' : 'rgba(26,26,38,0.7)',
             color: adultActive ? '#ffb8b8' : adultPendingByMe ? '#ffc078' : '#aaaabe',
           }}
-          title={adultActive ? 'Chat +18 ativo' : adultPendingByMe ? 'SolicitaÃ§Ã£o +18 enviada' : 'Solicitar chat +18'}
+          title={adultActive ? 'Chat +18 ativo' : adultPendingByMe ? 'Solicitação +18 enviada' : 'Solicitar chat +18'}
         >
           <span className="text-[11px] font-body font-bold whitespace-nowrap">Chat +18</span>
           <span
@@ -1014,7 +1014,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-zone-text hover:bg-zone-surface text-sm font-body"
             >
               <VolumeX className="w-4 h-4 text-zone-muted" />
-              {muted ? 'Reativar notificaÃ§Ãµes' : 'Silenciar notificações'}
+              {muted ? 'Reativar notificações' : 'Silenciar notificações'}
             </button>
             <button
               onClick={blockUser}
@@ -1037,7 +1037,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       {!replyGate.targetHasReplied && replyGate.initiatedByMe && (
         <div className="px-4 py-2 border-b border-zone-border bg-zone-surface/60 flex-shrink-0">
           <p className="text-zone-muted text-[11px] font-body">
-            AtÃ© a outra pessoa responder, vocÃª pode enviar {Math.max(0, 3 - replyGate.myMessageCountBeforeReply)} mensagem(ns) de texto e mÃ­dia fica bloqueada.
+            Até a outra pessoa responder, você pode enviar {Math.max(0, 3 - replyGate.myMessageCountBeforeReply)} mensagem(ns) de texto e mídia fica bloqueada.
           </p>
         </div>
       )}
@@ -1061,7 +1061,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
                   <p className="text-zone-text font-body font-bold text-sm">
                     {reportMessage ? 'Denunciar mensagem' : 'Denunciar conversa'}
                   </p>
-                  <p className="text-zone-muted font-body text-xs mt-1">Escolha o motivo para ajudar a moderaÃ§Ã£o.</p>
+                  <p className="text-zone-muted font-body text-xs mt-1">Escolha o motivo para ajudar a moderação.</p>
                 </div>
                 <button onClick={() => { setShowReport(false); setReportMessage(null) }} className="text-zone-muted hover:text-zone-text">
                   <X className="w-4 h-4" />
@@ -1105,7 +1105,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               {initials}
             </div>
             <p className="text-zone-text text-sm font-body font-medium">{target.username}</p>
-            <p className="text-zone-muted text-xs font-body">Mande uma mensagem, foto ou Ã¡udio!</p>
+            <p className="text-zone-muted text-xs font-body">Mande uma mensagem, foto ou áudio!</p>
           </div>
         ) : (
           <>
@@ -1156,7 +1156,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       >
         {blocked ? (
           <div className="w-full rounded-xl bg-zone-coral/10 border border-zone-coral/20 px-3 py-2 text-zone-coral text-xs font-body text-center">
-            UsuÃ¡rio bloqueado. VocÃª nÃ£o pode enviar novas mensagens.
+            Usuário bloqueado. Você não pode enviar novas mensagens.
           </div>
         ) : recording ? (
           <AudioRecorder onRecorded={handleAudioRecorded} onCancel={() => setRecording(false)} />
@@ -1173,7 +1173,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
               className="p-2 text-zone-muted hover:text-zone-accent transition-colors flex-shrink-0"
-              title="Foto ou vÃ­deo"
+              title="Foto ou vídeo"
             >
               <Image className="w-5 h-5" />
             </button>
@@ -1181,7 +1181,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               onClick={() => setRecording(true)}
               disabled={uploading}
               className="p-2 text-zone-muted hover:text-zone-accent transition-colors flex-shrink-0"
-              title="Gravar Ã¡udio"
+              title="Gravar áudio"
             >
               <Mic className="w-5 h-5" />
             </button>
