@@ -463,6 +463,25 @@ export const supabase = createClient(
       and (storage.foldername(name))[2] = auth.uid()::text
     );
 
+  create policy "media_avatars_insert" on storage.objects
+    for insert with check (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'avatars'
+      and split_part(storage.filename(name), '.', 1) = auth.uid()::text
+    );
+
+  create policy "media_avatars_update" on storage.objects
+    for update using (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'avatars'
+      and split_part(storage.filename(name), '.', 1) = auth.uid()::text
+    )
+    with check (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'avatars'
+      and split_part(storage.filename(name), '.', 1) = auth.uid()::text
+    );
+
   ============================================================
 */
 
