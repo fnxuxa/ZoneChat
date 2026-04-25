@@ -188,6 +188,14 @@ const TABS = [
   { id: 'profile', label: 'Perfil',    Icon: IconProfile },
 ]
 
+async function resolveAvatarUrl(value) {
+  if (!value) return null
+  if (!value.startsWith('avatars/')) return value
+  const { data, error } = await supabase.storage.from('media').createSignedUrl(value, 3600)
+  if (error || !data?.signedUrl) return null
+  return data.signedUrl
+}
+
 export default function App() {
   const landingPage = getLandingPage(window.location.pathname)
   const legalPage = getLegalPage(window.location.pathname)
@@ -209,6 +217,7 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState(0)
   const [presenceMap, setPresenceMap] = useState({})
   const [notificationPrefs, setNotificationPrefs] = useState({ inAppEnabled: true, browserEnabled: false, mode: 'all' })
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState(null)
 
   const profileRef = useRef(null)
   const tabRef = useRef('map')
@@ -234,6 +243,18 @@ export default function App() {
   useEffect(() => { profileRef.current = profile }, [profile])
   useEffect(() => { tabRef.current = tab }, [tab])
   useEffect(() => { notificationPrefsRef.current = notificationPrefs }, [notificationPrefs])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadAvatar() {
+      const nextAvatarUrl = await resolveAvatarUrl(profile?.avatar_url || null)
+      if (!cancelled) setProfileAvatarUrl(nextAvatarUrl)
+    }
+
+    loadAvatar()
+    return () => { cancelled = true }
+  }, [profile?.avatar_url])
 
   useEffect(() => {
     if (landingPage && (mode === 'landing' || mode === 'login')) applySeo(landingPage)
@@ -543,13 +564,13 @@ export default function App() {
             <>
               <div style={{
                 width: 28, height: 28, borderRadius: 8,
-                background: profile.avatar_url ? 'transparent' : profile.avatar_color,
+                background: profileAvatarUrl ? 'transparent' : profile.avatar_color,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 11, fontWeight: 700, fontFamily: 'Syne, sans-serif', color: '#fff',
                 overflow: 'hidden',
               }}>
-                {profile.avatar_url
-                  ? <img src={profile.avatar_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {profileAvatarUrl
+                  ? <img src={profileAvatarUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   : profile.username[0].toUpperCase()}
               </div>
               <span style={{ fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 500, color: '#e8e8f0' }}>

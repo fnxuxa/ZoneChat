@@ -67,6 +67,12 @@ async function getSignedProfilePhotoUrl(storagePath) {
   return data.signedUrl
 }
 
+async function resolveAvatarUrl(value) {
+  if (!value) return null
+  if (!value.startsWith('avatars/')) return value
+  return getSignedProfilePhotoUrl(value)
+}
+
 export default function ProfilePage({
   profile,
   setProfile,
@@ -77,7 +83,8 @@ export default function ProfilePage({
 }) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
-  const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || null)
+  const [avatarStoragePath, setAvatarStoragePath] = useState(profile.avatar_url || null)
+  const [avatarUrl, setAvatarUrl] = useState(null)
   const [bio, setBio] = useState(profile.bio || '')
   const [age, setAge] = useState(profile.age ? String(profile.age) : '')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -108,10 +115,22 @@ export default function ProfilePage({
   useEffect(() => {
     setUsername(profile.username || '')
     setAvatarColor(profile.avatar_color || '#6c63ff')
-    setAvatarUrl(profile.avatar_url || null)
+    setAvatarStoragePath(profile.avatar_url || null)
     setBio(profile.bio || '')
     setAge(profile.age ? String(profile.age) : '')
   }, [profile])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadAvatar() {
+      const nextAvatarUrl = await resolveAvatarUrl(avatarStoragePath)
+      if (!cancelled) setAvatarUrl(nextAvatarUrl)
+    }
+
+    loadAvatar()
+    return () => { cancelled = true }
+  }, [avatarStoragePath])
 
   useEffect(() => {
     let cancelled = false
@@ -151,7 +170,12 @@ export default function ProfilePage({
 
         if (visitorsError) throw visitorsError
 
-        const visitorMap = Object.fromEntries((visitors || []).map((item) => [item.id, item]))
+        const resolvedVisitors = await Promise.all((visitors || []).map(async (item) => ({
+          ...item,
+          avatar_signed_url: await resolveAvatarUrl(item.avatar_url),
+        })))
+
+        const visitorMap = Object.fromEntries(resolvedVisitors.map((item) => [item.id, item]))
         const rows = ids
           .map((id) => {
             const visitor = visitorMap[id]
@@ -251,8 +275,16 @@ export default function ProfilePage({
         upsert: true,
       })
       if (uploadError) throw uploadError
-      const { data: { publicUrl } } = supabase.storage.from('media').getPublicUrl(path)
-      setAvatarUrl(publicUrl)
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: path })
+        .eq('id', profile.id)
+      if (profileError) throw profileError
+
+      const signedUrl = await resolveAvatarUrl(path)
+      setAvatarStoragePath(path)
+      setAvatarUrl(signedUrl)
+      setProfile((prev) => ({ ...prev, avatar_url: path }))
       toast.success('Avatar atualizado')
     } catch (err) {
       console.error('handleAvatarChange:', err)
@@ -347,7 +379,7 @@ export default function ProfilePage({
       const updates = {
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''),
         avatar_color: avatarColor,
-        avatar_url: avatarUrl,
+        avatar_url: avatarStoragePath,
         bio: bio.trim().slice(0, 240) || null,
         age: normalizedAge,
       }
@@ -496,7 +528,10 @@ export default function ProfilePage({
 
           {avatarUrl && (
             <button
-              onClick={() => setAvatarUrl(null)}
+              onClick={() => {
+                setAvatarUrl(null)
+                setAvatarStoragePath(null)
+              }}
               className="text-zone-muted text-xs font-body hover:text-zone-coral transition-colors"
             >
               Remover avatar e voltar para cor
@@ -760,9 +795,9 @@ export default function ProfilePage({
                 <div key={visitor.id} className="flex items-center gap-3 rounded-xl border border-zone-border bg-zone-surface px-3 py-2">
                   <div
                     className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
-                    style={{ background: visitor.avatar_url ? 'transparent' : visitor.avatar_color || '#6c63ff' }}
+                    style={{ background: visitor.avatar_signed_url ? 'transparent' : visitor.avatar_color || '#6c63ff' }}
                   >
-                    {visitor.avatar_url ? <img src={visitor.avatar_url} alt={visitor.username} className="w-full h-full object-cover" /> : visitor.username?.slice(0, 2).toUpperCase()}
+                    {visitor.avatar_signed_url ? <img src={visitor.avatar_signed_url} alt={visitor.username} className="w-full h-full object-cover" /> : visitor.username?.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-zone-text text-sm font-body font-medium truncate">{visitor.username}</p>
