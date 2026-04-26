@@ -741,7 +741,30 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
   )
 }
 
-function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
+function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose, onJoinActive }) {
+  const [activeZone, setActiveZone] = useState(null)
+  const [loadingActive, setLoadingActive] = useState(true)
+
+  useEffect(() => {
+    async function fetchActive() {
+      try {
+        const { data } = await supabase
+          .from('zones')
+          .select('user_id, bounds, zone_mode, profiles(username)')
+          .eq('is_active', true)
+          .eq('zone_mode', 'normal')
+          .limit(10)
+        if (data?.length) {
+          // pega a zona com mais sobreposição de outros usuários — simplesmente a primeira ativa
+         const random = data[Math.floor(Math.random() * data.length)]
+setActiveZone(random)
+        }
+      } catch { /* silently ignore */ }
+      finally { setLoadingActive(false) }
+    }
+    fetchActive()
+  }, [])
+
   return (
     <motion.div
       initial={{ opacity: 0, x: compact ? 0 : '-50%', y: 10 }}
@@ -782,9 +805,36 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 14, flexDirection: compact ? 'column' : 'row' }}>
+          {/* Botão de entrar em área ativa — só aparece se tiver zona ativa */}
+          {!loadingActive && activeZone && (
+            <button
+              onClick={() => { onJoinActive(activeZone.bounds); onClose(); }}
+              style={{
+                marginTop: 14,
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                padding: '11px 16px',
+                borderRadius: 12,
+                border: '1px solid rgba(0,212,170,0.35)',
+                background: 'rgba(0,212,170,0.1)',
+                color: '#00d4aa',
+                fontSize: 13,
+                fontFamily: 'DM Sans, sans-serif',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', display: 'inline-block', flexShrink: 0 }} />
+              Entrar em área com pessoas online
+            </button>
+          )}
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexDirection: compact ? 'column' : 'row' }}>
             <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
-            <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Entendi</button>
+            <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Fechar</button>
           </div>
         </div>
       </div>
@@ -1541,6 +1591,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             compact={isCompactMapUi}
             onStartSelect={handleStartTutorialSelect}
             onClose={closeTutorial}
+            onJoinActive={(bounds) => handleSelectionDone(bounds)}
           />
         )}
       </AnimatePresence>
