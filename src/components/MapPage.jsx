@@ -985,7 +985,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const discordShownRef = useRef(false)
   const lastZoneWasEmptyRef = useRef(false) // true quando zona foi salva com 0 pessoas
 
-  // Discord modal: desktop = exit intent, mobile = zona vazia + 5s inativo
+  // Discord modal
   const DISCORD_SHOWN_KEY = 'zonechat-discord-exit-shown'
   const idleTimerRef = useRef(null)
 
@@ -1009,35 +1009,34 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     return () => document.removeEventListener('mouseleave', handleMouseLeave)
   }, [])
 
-  // Marca quando zona foi salva com 0 pessoas
-  useEffect(() => {
-    if (zoneResult !== null) {
-      lastZoneWasEmptyRef.current = zoneResult.peopleCount === 0
-    }
-  }, [zoneResult])
-
-  // Mobile: 5s de inatividade após zona com 0 pessoas
-  useEffect(() => {
+  // Mobile: chama esta função logo após salvar zona com 0 pessoas
+  function startDiscordIdleTimer() {
     if (sessionStorage.getItem(DISCORD_SHOWN_KEY)) return
-    const isMobile = window.matchMedia('(pointer: coarse)').matches
-    if (!isMobile) return
-    if (!myZone) return
-    if (!lastZoneWasEmptyRef.current) return
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
 
-    function resetIdle() {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
-      idleTimerRef.current = setTimeout(triggerDiscordModal, 5000)
+    let timerId = null
+
+    function arm() {
+      if (timerId) clearTimeout(timerId)
+      timerId = setTimeout(() => {
+        triggerDiscordModal()
+        cleanup()
+      }, 5000)
+      idleTimerRef.current = timerId
     }
 
-    resetIdle()
-    window.addEventListener('touchstart', resetIdle, { passive: true })
-    window.addEventListener('touchmove', resetIdle, { passive: true })
-    return () => {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
-      window.removeEventListener('touchstart', resetIdle)
-      window.removeEventListener('touchmove', resetIdle)
+    function onTouch() { arm() }
+
+    function cleanup() {
+      if (timerId) clearTimeout(timerId)
+      window.removeEventListener('touchstart', onTouch)
+      window.removeEventListener('touchmove', onTouch)
     }
-  }, [myZone, zoneResult])
+
+    arm() // começa o contador imediatamente
+    window.addEventListener('touchstart', onTouch, { passive: true })
+    window.addEventListener('touchmove', onTouch, { passive: true })
+  }
   const isCompactMapUi = typeof window !== 'undefined' && window.innerWidth <= 560
   const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
@@ -1276,14 +1275,19 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     const matched = await fetchNearby(bounds)
     const groupCount = await fetchGroupCount(bounds)
     const todayCount = await fetchTodayAreaCount(bounds)
+    const peopleCount = matched?.length || 0
     setZoneResult({
-      peopleCount: matched?.length || 0,
+      peopleCount,
       groupCount,
       todayCount,
       scaleLabel: scale.label,
       zoneMode,
       expiresLabel: hasPremium(profile) ? '24h ativa' : '4h ativa',
     })
+    // Mobile: se não achou ninguém, inicia timer de 5s de inatividade → modal Discord
+    if (peopleCount === 0 && window.matchMedia('(pointer: coarse)').matches) {
+      startDiscordIdleTimer()
+    }
     loadHeatmapZones()
   }
 
@@ -1545,7 +1549,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMapMode(newMode)
     if (newMode === 'select') {
       const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua Área' : 'Arraste para definir sua Área'}${suffix}`, { duration: 2500 })
+      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua área' : 'Arraste para definir sua Área'}${suffix}`, { duration: 2500 })
     }
     if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a área do grupo' : 'Arraste para definir a área do grupo', { duration: 2000 })
   }
@@ -1793,11 +1797,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
               <button
                 onClick={toggleAreaAlert}
                 title={areaAlertEnabled ? 'Desligar aviso da área' : 'Avisar quando alguém entrar nessa área'}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: areaAlertEnabled ? zoneMeta.color : 'rgba(232,232,240,0.72)', padding: 0, display: 'flex' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: areaAlertEnabled ? zoneMeta.color : 'rgba(232,232,240,0.72)', padding: isCompactMapUi ? '6px' : '2px', display: 'flex', minWidth: isCompactMapUi ? 32 : undefined, minHeight: isCompactMapUi ? 32 : undefined, alignItems: 'center', justifyContent: 'center' }}
               >
-                {areaAlertEnabled ? <BellRing size={12} /> : <Bell size={12} />}
+                {areaAlertEnabled ? <BellRing size={isCompactMapUi ? 16 : 12} /> : <Bell size={isCompactMapUi ? 16 : 12} />}
               </button>
-              <button onClick={clearZone} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,212,170,0.6)', padding: 0, display: 'flex' }}><X size={11} /></button>
+              <button onClick={clearZone} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,212,170,0.6)', padding: isCompactMapUi ? '6px' : '0', display: 'flex', minWidth: isCompactMapUi ? 32 : undefined, minHeight: isCompactMapUi ? 32 : undefined, alignItems: 'center', justifyContent: 'center' }}><X size={isCompactMapUi ? 16 : 11} /></button>
             </div>
           </motion.div>
         )}
