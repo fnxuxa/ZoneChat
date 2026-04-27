@@ -373,6 +373,10 @@ export default function SeoLandingPage({ page, onStart }) {
           <a href="/chat-anonimo">Chat anônimo</a>
           <a href="/chat-com-desconhecidos">Desconhecidos</a>
           <a href="/chat-18">Chat +18</a>
+          <a href="https://discord.gg/RzjSqSqjxJ" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ opacity: 0.8 }}><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 13.995 13.995 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+            Discord
+          </a>
           <a href="/termos-de-uso">Termos</a>
         </nav>
         <button onClick={onStart} className="landing-nav__button">Entrar</button>
@@ -524,6 +528,162 @@ export default function SeoLandingPage({ page, onStart }) {
           </p>
         </section>
 
+        {/* ── Discord Community Section ── */}
+        <section className="landing-section landing-section--discord">
+          <motion.div
+            className="landing-discord-card"
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-60px' }}
+            transition={{ duration: 0.65, ease: 'easeOut' }}
+            style={{
+              background: 'linear-gradient(135deg, rgba(88,101,242,0.12), rgba(0,212,170,0.06))',
+              border: '1px solid rgba(88,101,242,0.28)',
+              borderRadius: 24,
+              padding: '40px 36px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 40,
+              flexWrap: 'wrap',
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            {/* decorative glow */}
+            <div style={{
+              position: 'absolute', top: -60, right: -60,
+              width: 220, height: 220, borderRadius: '50%',
+              background: 'rgba(88,101,242,0.12)',
+              filter: 'blur(60px)',
+              pointerEvents: 'none',
+            }} />
+
+            <div style={{ flex: '1 1 280px', position: 'relative', zIndex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+                <div style={{
+                  width: 48, height: 48, borderRadius: 14,
+                  background: 'rgba(88,101,242,0.2)',
+                  border: '1px solid rgba(88,101,242,0.4)',
+                  display: 'grid', placeItems: 'center', flexShrink: 0,
+                }}>
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 13.995 13.995 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" fill="#7289DA"/>
+                  </svg>
+                </div>
+                <div>
+                  <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12, fontWeight: 700, color: '#7289DA', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    Servidor oficial
+                  </p>
+                  <h2 style={{ margin: '2px 0 0', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 22, color: '#f4f4fb', lineHeight: 1.2 }}>
+                    Comunidade ZoneChat no Discord
+                  </h2>
+                </div>
+              </div>
+
+              <p style={{ margin: '0 0 20px', fontFamily: 'DM Sans, sans-serif', fontSize: 15, lineHeight: 1.6, color: '#b8b8d0', maxWidth: 480 }}>
+                O ZoneChat ainda tá crescendo — e o Discord é onde a comunidade se reúne, tira dúvidas, dá sugestões e se conhece fora do mapa. Toda hora tem gente nova chegando.
+              </p>
+
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 24 }}>
+                {[
+                  { icon: '💬', label: 'Bate-papo geral' },
+                  { icon: '🛠️', label: 'Suporte e feedback' },
+                  { icon: '🚀', label: 'Novidades em primeira mão' },
+                ].map(({ icon, label }) => (
+                  <div key={label} style={{
+                    display: 'flex', alignItems: 'center', gap: 7,
+                    background: 'rgba(255,255,255,0.05)',
+                    border: '1px solid rgba(255,255,255,0.09)',
+                    borderRadius: 99,
+                    padding: '6px 12px',
+                    fontFamily: 'DM Sans, sans-serif',
+                    fontSize: 12,
+                    color: '#c8c8e0',
+                    fontWeight: 500,
+                  }}>
+                    <span>{icon}</span>
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+
+              <a
+                href="https://discord.gg/RzjSqSqjxJ"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  height: 50,
+                  padding: '0 24px',
+                  borderRadius: 14,
+                  background: 'linear-gradient(135deg, #5865F2, #4752C4)',
+                  border: '1px solid rgba(88,101,242,0.5)',
+                  color: '#fff',
+                  fontFamily: 'DM Sans, sans-serif',
+                  fontSize: 15,
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                  boxShadow: '0 12px 32px rgba(88,101,242,0.3)',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                }}
+                onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 18px 40px rgba(88,101,242,0.4)' }}
+                onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 12px 32px rgba(88,101,242,0.3)' }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 13.995 13.995 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" fill="white"/>
+                </svg>
+                Entrar no servidor
+              </a>
+            </div>
+
+            {/* Right side decorative chat mockup */}
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.7, delay: 0.2, ease: 'easeOut' }}
+              style={{
+                flex: '0 0 auto',
+                width: 240,
+                background: 'rgba(10,10,20,0.7)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: 18,
+                overflow: 'hidden',
+                position: 'relative', zIndex: 1,
+              }}
+            >
+              {/* discord header mock */}
+              <div style={{ background: 'rgba(32,34,37,0.95)', padding: '10px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span style={{ color: '#72767d', fontSize: 14, fontWeight: 700 }}>#</span>
+                <span style={{ color: '#dcddde', fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 600 }}>geral</span>
+              </div>
+              <div style={{ padding: '12px 12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {[
+                  { user: 'ZoneBot', color: '#5865F2', msg: '👋 Bem-vindo ao ZoneChat!' },
+                  { user: 'Usuário42', color: '#00d4aa', msg: 'alguém de SP aqui?' },
+                  { user: 'Kira_', color: '#ffa94d', msg: 'sim! zona sul 🗺️' },
+                  { user: 'dev_zone', color: '#f06595', msg: 'nova feature chegando essa semana 🔥' },
+                ].map(({ user, color, msg }) => (
+                  <div key={user} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: color + '33', border: `1px solid ${color}66`, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                      <span style={{ fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 700, color }}>{user[0]}</span>
+                    </div>
+                    <div>
+                      <p style={{ margin: 0, fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, color }}>{user}</p>
+                      <p style={{ margin: '2px 0 0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', color: '#dcddde', lineHeight: 1.4 }}>{msg}</p>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ marginTop: 4, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '7px 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 11, color: '#72767d', fontFamily: 'DM Sans, sans-serif' }}>Escrever mensagem…</span>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        </section>
+
         <section className="landing-section landing-section--faq">
           <div className="landing-section__head">
             <p>Perguntas frequentes</p>
@@ -549,6 +709,7 @@ export default function SeoLandingPage({ page, onStart }) {
         <a href="/chat-com-estranhos">chat com estranhos</a>
         <a href="/politica-de-privacidade">privacidade</a>
         <a href="/termos-de-uso">termos</a>
+        <a href="https://discord.gg/RzjSqSqjxJ" target="_blank" rel="noopener noreferrer">discord</a>
       </footer>
     </div>
   )
