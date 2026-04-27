@@ -79,7 +79,7 @@ export default function OnboardingFlow({ session, onComplete }) {
           {step === 1 && (
             <motion.div key="gender" {...slide} className="card p-6">
               <h2 className="font-display font-bold text-2xl text-zone-text mb-1">
-                Como se identificar?
+                Como se identifica?
               </h2>
               <p className="text-zone-muted text-sm font-body mb-6">
                 Isso aparecerá no seu perfil para outras pessoas.
