@@ -113,20 +113,20 @@ function useOnlineCount() {
   const [count, setCount] = useState(null)
 
   useEffect(() => {
-    async function fetch() {
-      try {
-        const { count: c } = await supabase
-          .from('zones')
-          .select('*', { count: 'exact', head: true })
-          .eq('is_active', true)
-        setCount(c ?? 0)
-      } catch {
-        // silently ignore
-      }
+    // Apenas se inscreve no canal de presença — sem track, pois o usuário não está logado.
+    // O presenceState() reflete exatamente os mesmos usuários que o App conta em onlineCount.
+    const channel = supabase.channel('presence:online')
+
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState()
+        setCount(Object.keys(state).length)
+      })
+      .subscribe()
+
+    return () => {
+      channel.unsubscribe()
     }
-    fetch()
-    const interval = setInterval(fetch, 30000)
-    return () => clearInterval(interval)
   }, [])
 
   return count
@@ -168,7 +168,7 @@ function OnlineCounter() {
         color: '#00d4aa',
       }}>
         <strong style={{ fontFamily: 'DM Mono, monospace' }}>{count}</strong>
-        {' '}pessoa{count !== 1 ? 's' : ''} com zona ativa agora
+        {' '}pessoa{count !== 1 ? 's' : ''} online agora
       </span>
     </motion.div>
     </>
