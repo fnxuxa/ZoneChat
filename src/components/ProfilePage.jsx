@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import PremiumPassModal from './PremiumPassModal.jsx'
+import ShareZoneButton from './ShareZoneButton.jsx'
 
 const AVATAR_COLORS = [
   '#6c63ff', '#00d4aa', '#ff6b6b', '#ffa94d',
@@ -98,6 +99,7 @@ export default function ProfilePage({
   onUpdateNotificationPrefs,
   onLogout,
   onOpenChat,
+  myZone,
 }) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
@@ -472,6 +474,13 @@ export default function ProfilePage({
             <p className="text-zone-text text-sm font-body font-medium">{profile.username}</p>
             <p className="text-zone-muted text-xs font-body">{genderLabel} · {profile.is_guest ? 'Convidado' : 'Cadastrado'}</p>
           </div>
+
+          {/* Botão de convidar — aparece só se tiver zona ativa */}
+          {myZone && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+              <ShareZoneButton myZone={myZone} />
+            </div>
+          )}
         </div>
 
         <div className="card p-4 space-y-4">
