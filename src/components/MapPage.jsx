@@ -898,33 +898,53 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   }, [myZone, areaAlertEnabled, zoneMode, profile?.id])
 
   async function loadMyZone() {
-    let { data, error } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).eq('zone_mode', zoneMode).maybeSingle()
-    if (error && String(error.message || '').includes('zone_mode')) {
-      ;({ data } = await supabase.from('zones').select('*').eq('user_id', profile.id).eq('is_active', true).maybeSingle())
+    // Busca TODAS as zonas do usuário (ambos os modos) pra calcular limites globais
+    let { data: allZones, error: allError } = await supabase
+      .from('zones')
+      .select('*')
+      .eq('user_id', profile.id)
+    if (allError && String(allError.message || '').includes('zone_mode')) {
+      ;({ data: allZones } = await supabase.from('zones').select('*').eq('user_id', profile.id))
     }
-    if (data && isActiveRecord(data)) {
+
+    const allActive = (allZones || []).filter(isActiveRecord)
+    const data = allActive.find(z => (z.zone_mode || 'normal') === zoneMode) || null
+
+    // Trocas globais: usa o menor free_changes_left entre todas as zonas ativas
+    // Isso impede que alternar entre modos resete o contador
+    const globalFreeChanges = allActive.length > 0
+      ? Math.min(...allActive.map(z => Number.isFinite(z.free_changes_left) ? z.free_changes_left : FREE_ZONE_CHANGES_START))
+      : FREE_ZONE_CHANGES_START
+
+    // Se qualquer zona ainda está dentro do período de lock (4h), considera travado
+    const anyLocked = allActive.some(z => {
+      if (hasPremium(profile)) return false
+      const remaining = getRemainingMs(z.expires_at)
+      return remaining > 0 && (z.free_changes_left === 0 || z.has_matches)
+    })
+
+    if (data) {
       setMyZone(data.bounds)
       setMyZoneMode?.(data.zone_mode || zoneMode)
       setMyZoneExpiresAt(data.expires_at || null)
       setMyZoneStartedAt(getZoneStartedAt(data))
-      setFreeChangesLeft(Number.isFinite(data.free_changes_left) ? data.free_changes_left : FREE_ZONE_CHANGES_START)
+      setFreeChangesLeft(anyLocked ? 0 : globalFreeChanges)
       setHasZoneMatches(Boolean(data.has_matches))
       fetchNearby(data.bounds)
       fetchTodayAreaCount(data.bounds)
-    }
-    else if (data) {
+    } else if ((allZones || []).find(z => (z.zone_mode || 'normal') === zoneMode)) {
+      // Zona expirada nesse modo
       await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
       setMyZone(null)
       setMyZoneExpiresAt(null)
       setMyZoneStartedAt(null)
-      setFreeChangesLeft(FREE_ZONE_CHANGES_START)
+      setFreeChangesLeft(anyLocked ? 0 : globalFreeChanges)
       setHasZoneMatches(false)
-    }
-    else {
+    } else {
       setMyZone(null)
       setMyZoneExpiresAt(null)
       setMyZoneStartedAt(null)
-      setFreeChangesLeft(FREE_ZONE_CHANGES_START)
+      setFreeChangesLeft(anyLocked ? 0 : globalFreeChanges)
       setHasZoneMatches(false)
       setNearbyPeople([])
     }
@@ -1015,6 +1035,14 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     setLoadingZone(false)
     if (error) { toast.error('Erro: ' + error.message); return }
+    // Sincroniza free_changes_left em todas as zonas ativas do usuário
+    // Impede que alternar entre modos resete o contador
+    if (usingFreeChange && nextFreeChangesLeft === 0) {
+      await supabase.from('zones')
+        .update({ free_changes_left: 0 })
+        .eq('user_id', profile.id)
+        .eq('is_active', true)
+    }
     setMyZone(bounds)
     setMyZoneMode?.(zoneMode)
     setMyZoneExpiresAt(zonePayload.expires_at)
@@ -1294,7 +1322,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMapMode(newMode)
     if (newMode === 'select') {
       const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua Área'}${suffix}`, { duration: 2500 })
+      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua ?rea'}${suffix}`, { duration: 2500 })
     }
     if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a área do grupo' : 'Arraste para definir a área do grupo', { duration: 2000 })
   }
