@@ -907,7 +907,29 @@ function ZoneResultCard({ result, alertEnabled, onToggleAlert, onClose, onOpenPe
   )
 }
 
-function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
+function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose, onJoinActive }) {
+  const [activeZone, setActiveZone] = useState(null)
+  const [loadingActive, setLoadingActive] = useState(true)
+
+  useEffect(() => {
+    async function fetchActive() {
+      try {
+        const { data } = await supabase
+          .from('zones')
+          .select('user_id, bounds, zone_mode, profiles(username)')
+          .eq('is_active', true)
+          .eq('zone_mode', 'normal')
+          .limit(10)
+        if (data?.length) {
+          const random = data[Math.floor(Math.random() * data.length)]
+          setActiveZone(random)
+        }
+      } catch { /* silently ignore */ }
+      finally { setLoadingActive(false) }
+    }
+    fetchActive()
+  }, [])
+
   return (
     <motion.div
       initial={{ opacity: 0, x: compact ? 0 : '-50%', y: 10 }}
@@ -948,7 +970,32 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose }) {
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 14, flexDirection: compact ? 'column' : 'row' }}>
+          {/* Zona ativa para entrar direto */}
+          {!loadingActive && activeZone && onJoinActive && (
+            <div style={{ marginTop: 12, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.2)', borderRadius: 14, padding: '10px 12px' }}>
+              <p style={{ margin: '0 0 2px', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, color: '#00d4aa' }}>
+                🟢 Área com gente agora
+              </p>
+              <p style={{ margin: '0 0 10px', fontSize: 11, fontFamily: 'DM Sans, sans-serif', color: '#a7a7bc', lineHeight: 1.4 }}>
+                Tem uma zona ativa com pessoas. Quer entrar direto nessa região?
+              </p>
+              <button
+                onClick={() => onJoinActive(activeZone.bounds)}
+                style={{
+                  width: '100%', height: 36, borderRadius: 10,
+                  border: '1px solid rgba(0,212,170,0.35)',
+                  background: 'rgba(0,212,170,0.12)',
+                  color: '#00d4aa',
+                  fontFamily: 'DM Sans, sans-serif', fontSize: 12, fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Entrar nessa área
+              </button>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexDirection: compact ? 'column' : 'row' }}>
             <button onClick={onStartSelect} className="btn-primary flex-1">Selecionar minha área</button>
             <button onClick={onClose} className="btn-ghost" style={{ width: compact ? '100%' : undefined }}>Entendi</button>
           </div>
@@ -1438,6 +1485,12 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setShowTip(false)
   }
 
+  function handleJoinActive(bounds) {
+    writeTutorialDone()
+    setShowTip(false)
+    handleSelectionDone(bounds)
+  }
+
   function toggleAreaAlert() {
     if (!myZone) {
       toast.info('Selecione sua área primeiro.')
@@ -1815,6 +1868,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             compact={isCompactMapUi}
             onStartSelect={handleStartTutorialSelect}
             onClose={closeTutorial}
+            onJoinActive={handleJoinActive}
           />
         )}
       </AnimatePresence>
