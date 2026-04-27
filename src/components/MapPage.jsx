@@ -1322,7 +1322,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMapMode(newMode)
     if (newMode === 'select') {
       const suffix = myZone && !hasPremium(profile) ? ` · ${availableFreeChanges} troca${availableFreeChanges !== 1 ? 's' : ''} grátis` : ''
-      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua ?rea'}${suffix}`, { duration: 2500 })
+      toast.info(`${isCompactMapUi ? 'Toque em dois pontos para definir sua ?rea' : 'Arraste para definir sua Área'}${suffix}`, { duration: 2500 })
     }
     if (newMode === 'group') toast.info(isCompactMapUi ? 'Toque em dois pontos para definir a área do grupo' : 'Arraste para definir a área do grupo', { duration: 2000 })
   }
