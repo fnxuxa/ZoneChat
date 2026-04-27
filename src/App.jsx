@@ -664,6 +664,7 @@ export default function App() {
               setProfile={setProfile}
               notificationPrefs={notificationPrefs}
               onOpenChat={openChat}
+              myZone={myZone}
               onUpdateNotificationPrefs={(nextPrefs) => {
                 setNotificationPrefs(nextPrefs)
                 saveNotificationPrefs(profile.id, nextPrefs)
