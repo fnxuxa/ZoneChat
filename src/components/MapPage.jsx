@@ -947,19 +947,20 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   async function handleSelectionDone(bounds, options = {}) {
     setShowTip(false)
     writeTutorialDone()
-    if (mapMode === 'select' && isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
+    if (isCooldownActive(profile, ['zone_create', 'adult']) && (zoneMode === 'adult' || profile.cooldown_scope !== 'adult')) {
       toast.error(`Você está em cooldown: ${profile.cooldown_reason || 'ação temporariamente bloqueada'}`)
       setMapMode('navigate')
       return
     }
-    if (mapMode === 'select' && zoneMode === 'adult' && !options.skipAdultConfirm) {
-      setPendingAdultBounds(bounds)
-      return
-    }
-    if (mapMode === 'select' && zoneLocked) {
+    // Checa trava ANTES de mostrar confirmação +18 — vale pra ambos os modos
+    if (zoneLocked) {
       toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
       setShowPremiumModal(true)
       setMapMode('navigate')
+      return
+    }
+    if (zoneMode === 'adult' && !options.skipAdultConfirm) {
+      setPendingAdultBounds(bounds)
       return
     }
     const validation = validateBoundsSize(bounds, mapMode === 'group' ? 'group' : 'zone', profile)
