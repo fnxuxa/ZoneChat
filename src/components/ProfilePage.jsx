@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Camera,
@@ -839,10 +839,33 @@ export default function ProfilePage({
         </motion.div>
 
         {profile.is_guest && (
-          <div className="rounded-xl border border-zone-border bg-zone-surface p-3">
-            <p className="text-zone-muted text-[10px] font-body">
-              Contas convidadas podem perder dados. Crie uma conta com e-mail para salvar seu perfil.
+          <div style={{
+            borderRadius: 16,
+            border: '1px solid rgba(108,99,255,0.35)',
+            background: 'rgba(108,99,255,0.07)',
+            padding: '14px 16px',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#ffa94d', flexShrink: 0 }} />
+              <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
+                Você está como convidado
+              </p>
+            </div>
+            <p style={{ margin: '0 0 12px', color: '#9a9ab0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', lineHeight: 1.5 }}>
+              Se fechar o app ou trocar de dispositivo, sua zona, histórico e perfil somem. Crie uma conta gratuita pra não perder nada.
             </p>
+            <a
+              href="/login?upgrade=1"
+              style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                gap: 6, padding: '9px 16px', borderRadius: 10,
+                background: 'rgba(108,99,255,0.9)', color: '#fff',
+                fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700,
+                textDecoration: 'none', cursor: 'pointer',
+              }}
+            >
+              Criar conta gratuita — salvar meu perfil
+            </a>
           </div>
         )}
 
@@ -857,4 +880,3 @@ export default function ProfilePage({
     </div>
   )
 }
-
