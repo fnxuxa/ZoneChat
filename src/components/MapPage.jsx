@@ -268,12 +268,7 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
 
 function DiscordExitModal({ onClose, onJoinDiscord }) {
   const DISCORD_URL = 'https://discord.gg/RzjSqSqjxJ'
-  const messages = [
-    'Área vazia agora? A comunidade no Discord tá crescendo toda semana 👀',
-    'Às vezes o mapa tá quieto, mas o Discord tá sempre movimentado.',
-    'Ninguém online aqui agora — mas nosso servidor do Discord tem gente toda hora.',
-  ]
-  const msg = messages[Math.floor(Date.now() / 1000) % messages.length]
+  const msg = 'Ninguém online aqui agora — mas nosso servidor do Discord tem gente toda hora.'
 
   function handleJoin() {
     window.open(DISCORD_URL, '_blank', 'noopener,noreferrer')
@@ -989,37 +984,63 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [showDiscordModal, setShowDiscordModal] = useState(false)
   const discordShownRef = useRef(false)
 
-  // Exit-intent: mostra modal do Discord quando o usuário tenta sair da página
+  // Discord modal: desktop = exit intent (mouse sai pelo topo)
+  // Mobile = zona salva com 0 pessoas + 20s de inatividade
+  const DISCORD_SHOWN_KEY = 'zonechat-discord-exit-shown'
+  const idleTimerRef = useRef(null)
+
+  function triggerDiscordModal() {
+    if (discordShownRef.current) return
+    if (sessionStorage.getItem(DISCORD_SHOWN_KEY)) return
+    discordShownRef.current = true
+    sessionStorage.setItem(DISCORD_SHOWN_KEY, '1')
+    setShowDiscordModal(true)
+  }
+
+  // Desktop: exit intent via mouse
   useEffect(() => {
-    const DISCORD_SHOWN_KEY = 'zonechat-discord-exit-shown'
-    const alreadyShownSession = sessionStorage.getItem(DISCORD_SHOWN_KEY)
-    if (alreadyShownSession) return
+    if (sessionStorage.getItem(DISCORD_SHOWN_KEY)) return
+    const isMobile = window.matchMedia('(pointer: coarse)').matches
+    if (isMobile) return
 
     function handleMouseLeave(e) {
-      if (discordShownRef.current) return
-      if (e.clientY <= 8) {
-        discordShownRef.current = true
-        setShowDiscordModal(true)
-        sessionStorage.setItem(DISCORD_SHOWN_KEY, '1')
-      }
+      if (e.clientY <= 8) triggerDiscordModal()
     }
-
-    function handleVisibilityChange() {
-      if (discordShownRef.current) return
-      if (document.visibilityState === 'hidden') {
-        discordShownRef.current = true
-        setShowDiscordModal(true)
-        sessionStorage.setItem(DISCORD_SHOWN_KEY, '1')
-      }
-    }
-
     document.addEventListener('mouseleave', handleMouseLeave)
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    return () => {
-      document.removeEventListener('mouseleave', handleMouseLeave)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
+    return () => document.removeEventListener('mouseleave', handleMouseLeave)
   }, [])
+
+  // Mobile: zona com 0 pessoas → inicia contador de 20s de inatividade
+  useEffect(() => {
+    if (sessionStorage.getItem(DISCORD_SHOWN_KEY)) return
+    const isMobile = window.matchMedia('(pointer: coarse)').matches
+    if (!isMobile) return
+
+    // Só ativa se: tem zona salva E resultado foi 0 pessoas
+    const zoneResultIsEmpty = zoneResult !== null && zoneResult.peopleCount === 0
+    const zoneJustSavedEmpty = myZone && !hasZoneMatches && zoneResult === null
+
+    const shouldWatch = zoneResultIsEmpty || zoneJustSavedEmpty
+    if (!shouldWatch) return
+
+    // Reseta idle timer a cada toque
+    function resetIdle() {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+      idleTimerRef.current = setTimeout(() => {
+        triggerDiscordModal()
+      }, 20000) // 20 segundos
+    }
+
+    resetIdle() // começa o contador imediatamente
+    window.addEventListener('touchstart', resetIdle, { passive: true })
+    window.addEventListener('touchmove', resetIdle, { passive: true })
+
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+      window.removeEventListener('touchstart', resetIdle)
+      window.removeEventListener('touchmove', resetIdle)
+    }
+  }, [myZone, zoneResult, hasZoneMatches])
   const isCompactMapUi = typeof window !== 'undefined' && window.innerWidth <= 560
   const isSelecting = !pendingAdultBounds && (mapMode === 'select' || mapMode === 'group')
   const zoneMeta = ZONE_MODES[zoneMode] || ZONE_MODES.normal
