@@ -935,7 +935,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose, onJoinAc
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 10 }}
-      style={{ position: 'absolute', bottom: compact ? 112 : 84, left: '50%', transform: 'translateX(-50%)', zIndex: 1200, width: compact ? 'calc(100% - 32px)' : 'calc(100% - 24px)', maxWidth: compact ? 340 : 390 }}
+      style={{ position: 'absolute', bottom: compact ? 112 : 84, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', zIndex: 1200, width: compact ? 'calc(100% - 32px)' : 'calc(100% - 24px)', maxWidth: compact ? 340 : 390 }}
     >
       <div style={{ background: 'rgba(12,12,18,0.98)', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 20, boxShadow: '0 20px 60px rgba(0,0,0,0.48)', overflow: 'hidden' }}>
         <div style={{ height: 4, background: 'linear-gradient(90deg, #6c63ff, #00d4aa)' }} />
