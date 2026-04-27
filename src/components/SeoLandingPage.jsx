@@ -14,6 +14,7 @@ import {
   BookOpen,
 } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
+import { supabase } from '../lib/supabaseClient'
 
 const SPLINE_HERO_URL = 'https://my.spline.design/followmaskcopycopy-I4rJ9ttBQrmI9DpJ2CedMBEP-kEf/'
 const SPLINE_RADAR_URL = 'https://my.spline.design/radarmaskcopycopy-TodiaU5K5D0ihtoyfsyQjX4S-jzu/'
@@ -105,6 +106,73 @@ function useDeferredSpline(delay = 700) {
   }, [delay])
 
   return enabled
+}
+
+
+function useOnlineCount() {
+  const [count, setCount] = useState(null)
+
+  useEffect(() => {
+    async function fetch() {
+      try {
+        const { count: c } = await supabase
+          .from('zones')
+          .select('*', { count: 'exact', head: true })
+          .eq('is_active', true)
+        setCount(c ?? 0)
+      } catch {
+        // silently ignore
+      }
+    }
+    fetch()
+    const interval = setInterval(fetch, 30000)
+    return () => clearInterval(interval)
+  }, [])
+
+  return count
+}
+
+function OnlineCounter() {
+  const count = useOnlineCount()
+  if (count === null) return null
+
+  return (
+    <>
+      <style>{`@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }`}</style>
+      <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.32, duration: 0.5 }}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 14,
+        background: 'rgba(0,212,170,0.08)',
+        border: '1px solid rgba(0,212,170,0.2)',
+        borderRadius: 99,
+        padding: '6px 14px',
+      }}
+    >
+      <span style={{
+        width: 7, height: 7, borderRadius: '50%',
+        background: '#00d4aa',
+        boxShadow: '0 0 6px #00d4aa',
+        flexShrink: 0,
+        animation: 'pulse-dot 2s ease-in-out infinite',
+      }} />
+      <span style={{
+        fontFamily: 'DM Sans, sans-serif',
+        fontSize: 13,
+        fontWeight: 600,
+        color: '#00d4aa',
+      }}>
+        <strong style={{ fontFamily: 'DM Mono, monospace' }}>{count}</strong>
+        {' '}pessoa{count !== 1 ? 's' : ''} com zona ativa agora
+      </span>
+    </motion.div>
+    </>
+  )
 }
 
 function SeoJsonLd({ page }) {
@@ -439,6 +507,7 @@ export default function SeoLandingPage({ page, onStart }) {
               </button>
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
+            <OnlineCounter />
             <div className="landing-keywords" aria-label="Tópicos">
               {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map((item) => (
                 <span key={item}>{item}</span>
