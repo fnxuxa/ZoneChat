@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { User, AlertTriangle, ArrowRight, Check } from 'lucide-react'
+import { User, ArrowRight, Check } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
@@ -17,7 +17,7 @@ const slide = {
 }
 
 export default function OnboardingFlow({ session, onComplete }) {
-  const [step, setStep] = useState(0) // 0: age warning, 1: gender, 2: username
+  const [step, setStep] = useState(1) // começa no gênero — aviso +18 foi movido pra zona adulta
   const [gender, setGender] = useState(null)
   const [username, setUsername] = useState('')
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0])
@@ -63,9 +63,9 @@ export default function OnboardingFlow({ session, onComplete }) {
       </div>
 
       <div className="w-full max-w-sm relative z-10">
-        {/* Progress dots */}
+        {/* Progress dots — 2 passos: gênero e apelido */}
         <div className="flex justify-center gap-2 mb-8">
-          {[0, 1, 2].map(i => (
+          {[1, 2].map(i => (
             <div
               key={i}
               className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -76,44 +76,6 @@ export default function OnboardingFlow({ session, onComplete }) {
         </div>
 
         <AnimatePresence mode="wait">
-          {step === 0 && (
-            <motion.div key="age" {...slide} className="card p-6 text-center">
-              <div className="w-16 h-16 bg-zone-coral/10 border border-zone-coral/30 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <AlertTriangle className="w-8 h-8 text-zone-coral" />
-              </div>
-              <h2 className="font-display font-bold text-2xl text-zone-text mb-3">
-                Conteúdo adulto
-              </h2>
-              <p className="text-zone-muted text-sm font-body leading-relaxed mb-6">
-                O ZoneChat pode conter <strong className="text-zone-text">conversas e salas para maiores de 18 anos</strong>.
-                Ao continuar, você confirma que tem 18 anos ou mais.
-              </p>
-              <div className="bg-zone-surface border border-zone-border rounded-xl p-4 mb-6 text-left">
-                <ul className="space-y-2 text-sm text-zone-muted font-body">
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-zone-teal mt-0.5 flex-shrink-0" />
-                    <span>Salas gerais são abertas para todos</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-zone-teal mt-0.5 flex-shrink-0" />
-                    <span>Salas <span className="text-zone-coral font-medium">+18</span> requerem confirmação de idade</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-zone-teal mt-0.5 flex-shrink-0" />
-                    <span>Sua localização exata nunca é revelada</span>
-                  </li>
-                </ul>
-              </div>
-              <button onClick={() => setStep(1)} className="btn-primary w-full flex items-center justify-center gap-2">
-                Tenho 18 anos ou mais
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <p className="text-zone-muted/50 text-xs mt-3 font-body">
-                Menores de idade não têm permissão de acesso.
-              </p>
-            </motion.div>
-          )}
-
           {step === 1 && (
             <motion.div key="gender" {...slide} className="card p-6">
               <h2 className="font-display font-bold text-2xl text-zone-text mb-1">
