@@ -1263,7 +1263,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     const scale = getScale(bounds)
     const isChangingActiveZone = Boolean(myZone && zoneRemainingMs > 0)
     const usingFreeChange = isChangingActiveZone && !hasPremium(profile)
-    const nextFreeChangesLeft = usingFreeChange ? Math.max(0, availableFreeChanges - 1) : FREE_ZONE_CHANGES_START
+    // Ao trocar zona ativa: desconta 1. Ao criar zona nova: mantém contador atual,
+    // nunca reseta para FREE_ZONE_CHANGES_START (evita que alternar normal↔+18 resete o limite)
+    const nextFreeChangesLeft = usingFreeChange
+      ? Math.max(0, availableFreeChanges - 1)
+      : Math.min(freeChangesLeft, FREE_ZONE_CHANGES_START)
     const startedAt = new Date().toISOString()
     const zonePayload = {
       user_id: profile.id,
@@ -1279,14 +1283,20 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       has_matches: false,
     }
     if (!hasPremium(profile)) {
-      await supabase.from('zones').update({ is_active: false }).eq('user_id', profile.id)
+      // Desativa apenas zonas de OUTROS modos — nunca a do modo atual,
+      // senão o select logo abaixo nunca acha o registro existente e cria
+      // uma nova zona com free_changes_left resetado para 2.
+      await supabase
+        .from('zones')
+        .update({ is_active: false })
+        .eq('user_id', profile.id)
+        .neq('zone_mode', zoneMode)
     }
     let { data: existing, error: existingError } = await supabase
       .from('zones')
       .select('id')
       .eq('user_id', profile.id)
       .eq('zone_mode', zoneMode)
-      .eq('is_active', true)
       .maybeSingle()
     let error = existingError
     if (!error && existing?.id) {
@@ -1304,14 +1314,13 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     setLoadingZone(false)
     if (error) { toast.error('Erro: ' + error.message); return }
-    // Sincroniza free_changes_left em todas as zonas ativas do usuário
-    // Impede que alternar entre modos resete o contador
-    if (usingFreeChange && nextFreeChangesLeft === 0) {
-      await supabase.from('zones')
-        .update({ free_changes_left: 0 })
-        .eq('user_id', profile.id)
-        .eq('is_active', true)
-    }
+    // Sincroniza free_changes_left em TODAS as zonas ativas do usuário sempre que salva.
+    // Impede que alternar entre normal↔+18 resete o contador.
+    await supabase
+      .from('zones')
+      .update({ free_changes_left: nextFreeChangesLeft })
+      .eq('user_id', profile.id)
+      .eq('is_active', true)
     setMyZone(bounds)
     setMyZoneMode?.(zoneMode)
     setMyZoneExpiresAt(zonePayload.expires_at)
