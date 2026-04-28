@@ -1247,7 +1247,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     // Checa trava ANTES de mostrar confirmação +18 — vale pra ambos os modos
     if (zoneLocked) {
-      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      toast.info(`Limite de trocas atingido — libera em ${formatRemaining(zoneRemainingMs)}`)
       setShowPremiumModal(true)
       setMapMode('navigate')
       return
@@ -1596,7 +1596,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   async function clearZone() {
     if (zoneLocked) {
-      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      toast.info(`Limite de trocas atingido — libera em ${formatRemaining(zoneRemainingMs)}`)
       setShowPremiumModal(true)
       return
     }
@@ -1609,7 +1609,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   function handleModeChange(newMode) {
     if (newMode === 'select' && zoneLocked) {
-      toast.info(`Sua zona fica travada por mais ${formatRemaining(zoneRemainingMs)}. Trocas extras sao premium.`)
+      toast.info(`Limite de trocas atingido — libera em ${formatRemaining(zoneRemainingMs)}`)
       setShowPremiumModal(true)
       return
     }
