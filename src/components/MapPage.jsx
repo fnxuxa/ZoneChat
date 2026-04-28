@@ -1091,7 +1091,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const zoneAgeMs = myZoneStartedAt ? Math.max(0, now - new Date(myZoneStartedAt).getTime()) : 0
   const canEarnNoMatchChange = Boolean(myZone && !hasZoneMatches && zoneAgeMs >= NO_MATCH_BONUS_AFTER_MIN * 60 * 1000)
   const availableFreeChanges = hasPremium(profile) ? Infinity : freeChangesLeft + (canEarnNoMatchChange && freeChangesLeft === 0 ? 1 : 0)
-  const zoneLocked = Boolean(myZone && zoneRemainingMs > 0 && !hasPremium(profile) && availableFreeChanges <= 0)
+  // Travado se sem trocas E há zona ativa neste modo OU o contador já foi gasto em outro modo
+  const zoneLocked = Boolean(
+    !hasPremium(profile) && availableFreeChanges <= 0 &&
+    ((myZone && zoneRemainingMs > 0) || freeChangesLeft < FREE_ZONE_CHANGES_START)
+  )
 
   useEffect(() => {
     loadMyZone()
@@ -1261,10 +1265,11 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     setMapMode('navigate')
     setLoadingZone(true)
     const scale = getScale(bounds)
-    const isChangingActiveZone = Boolean(myZone && zoneRemainingMs > 0)
-    const usingFreeChange = isChangingActiveZone && !hasPremium(profile)
-    // Ao trocar zona ativa: desconta 1. Ao criar zona nova: mantém contador atual,
-    // nunca reseta para FREE_ZONE_CHANGES_START (evita que alternar normal↔+18 resete o limite)
+    // Considera "troca ativa" se há zona no modo atual ainda válida OU se freeChangesLeft
+    // já foi reduzido antes (significa que houve troca em outro modo). Isso impede que
+    // alternar normal↔+18 reponha o contador, pois myZone fica null ao mudar de modo.
+    const hasAnyActiveZone = (myZone && zoneRemainingMs > 0) || freeChangesLeft < FREE_ZONE_CHANGES_START
+    const usingFreeChange = Boolean(hasAnyActiveZone) && !hasPremium(profile)
     const nextFreeChangesLeft = usingFreeChange
       ? Math.max(0, availableFreeChanges - 1)
       : Math.min(freeChangesLeft, FREE_ZONE_CHANGES_START)
