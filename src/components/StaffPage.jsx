@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents } from 'react-leaflet'
 import { Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
@@ -223,6 +223,9 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [placeSearchError, setPlaceSearchError] = useState('')
   const [selectedPlaceDraft, setSelectedPlaceDraft] = useState(null)
   const [savingPlace, setSavingPlace] = useState(false)
+  const [frequentPage, setFrequentPage] = useState(1)
+  const [savedPlacesPage, setSavedPlacesPage] = useState(1)
+  const PLACES_PER_PAGE = 6
 
   const REPORTS_PER_PAGE = 8
   const PHOTOS_PER_PAGE = 6
@@ -245,14 +248,19 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     [photoQueue],
   )
 
-  const reportsTotalPages = Math.max(1, Math.ceil(reports.length / REPORTS_PER_PAGE))
+  const activeReports = useMemo(
+    () => reports.filter((r) => r.status === 'open' || r.status === 'reviewing'),
+    [reports],
+  )
+
+  const reportsTotalPages = Math.max(1, Math.ceil(activeReports.length / REPORTS_PER_PAGE))
   const pendingPhotosTotalPages = Math.max(1, Math.ceil(pendingPhotos.length / PHOTOS_PER_PAGE))
   const deepReviewTotalPages = Math.max(1, Math.ceil(deepReviewPhotos.length / PHOTOS_PER_PAGE))
   const profilesTotalPages = Math.max(1, Math.ceil(profiles.filter(Boolean).length / USERS_PER_PAGE))
 
   const visibleReports = useMemo(
-    () => reports.slice((reportsPage - 1) * REPORTS_PER_PAGE, reportsPage * REPORTS_PER_PAGE),
-    [reports, reportsPage],
+    () => activeReports.slice((reportsPage - 1) * REPORTS_PER_PAGE, reportsPage * REPORTS_PER_PAGE),
+    [activeReports, reportsPage],
   )
 
   const visiblePendingPhotos = useMemo(
@@ -298,6 +306,17 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       .sort((a, b) => b.count - a.count || new Date(b.last_at).getTime() - new Date(a.last_at).getTime())
       .slice(0, 12)
   }, [placeLogs])
+
+  const frequentTotalPages = Math.max(1, Math.ceil(frequentPlaceSearches.length / PLACES_PER_PAGE))
+  const visibleFrequent = useMemo(
+    () => frequentPlaceSearches.slice((frequentPage - 1) * PLACES_PER_PAGE, frequentPage * PLACES_PER_PAGE),
+    [frequentPlaceSearches, frequentPage],
+  )
+  const savedPlacesTotalPages = Math.max(1, Math.ceil(savedPlaces.length / PLACES_PER_PAGE))
+  const visibleSavedPlaces = useMemo(
+    () => savedPlaces.slice((savedPlacesPage - 1) * PLACES_PER_PAGE, savedPlacesPage * PLACES_PER_PAGE),
+    [savedPlaces, savedPlacesPage],
+  )
 
 
   useEffect(() => {
@@ -779,8 +798,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                 <span>{loadError}</span>
               </div>
             )}
-            {reports.length === 0 ? (
-              <div className="staff-empty">Nenhuma denúncia encontrada.</div>
+            {activeReports.length === 0 ? (
+              <div className="staff-empty">Nenhuma denúncia aberta. ✓</div>
             ) : visibleReports.map((report) => {
               const reporter = profileMap[report.reporter_id]
               const reported = profileMap[report.reported_user_id]
@@ -977,7 +996,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
               <div className="staff-list">
                 {frequentPlaceSearches.length === 0 ? (
                   <div className="staff-empty">Nenhuma busca frequente registrada ainda.</div>
-                ) : frequentPlaceSearches.map((item) => (
+                ) : visibleFrequent.map((item) => (
                   <article key={item.key} className="staff-report">
                     <div className="staff-report__top">
                       <span className="staff-status" style={{ color: '#ffd166', background: 'rgba(255,209,102,0.12)' }}>{item.count}x</span>
@@ -1005,6 +1024,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                   </article>
                 ))}
               </div>
+              <PaginationControls page={frequentPage} totalPages={frequentTotalPages} onPageChange={setFrequentPage} />
             </section>
 
             <section className="staff-place-column">
@@ -1017,7 +1037,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
               <div className="staff-list">
                 {savedPlaces.length === 0 ? (
                   <div className="staff-empty">Nenhum local salvo ainda.</div>
-                ) : savedPlaces.slice(0, 10).map((place) => (
+                ) : visibleSavedPlaces.map((place) => (
                   <article key={place.id} className="staff-report">
                     <div className="staff-report__top">
                       <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>salvo</span>
@@ -1046,6 +1066,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
                   </article>
                 ))}
               </div>
+              <PaginationControls page={savedPlacesPage} totalPages={savedPlacesTotalPages} onPageChange={setSavedPlacesPage} />
             </section>
           </div>
         </div>
@@ -1294,4 +1315,3 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     </main>
   )
 }
-
