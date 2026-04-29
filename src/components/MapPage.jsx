@@ -1018,6 +1018,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
   const [freeChangesLeft, setFreeChangesLeft] = useState(FREE_ZONE_CHANGES_START)
+  const [anyActiveZoneExists, setAnyActiveZoneExists] = useState(false)
   const [hasZoneMatches, setHasZoneMatches] = useState(false)
   const [todayAreaCount, setTodayAreaCount] = useState(0)
   const [areaAlertEnabled, setAreaAlertEnabled] = useState(false)
@@ -1091,10 +1092,10 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const zoneAgeMs = myZoneStartedAt ? Math.max(0, now - new Date(myZoneStartedAt).getTime()) : 0
   const canEarnNoMatchChange = Boolean(myZone && !hasZoneMatches && zoneAgeMs >= NO_MATCH_BONUS_AFTER_MIN * 60 * 1000)
   const availableFreeChanges = hasPremium(profile) ? Infinity : freeChangesLeft + (canEarnNoMatchChange && freeChangesLeft === 0 ? 1 : 0)
-  // Travado se sem trocas E há zona ativa neste modo OU o contador já foi gasto em outro modo
+  // Travado apenas se sem trocas E ainda existe zona com tempo restante no banco (qualquer modo)
+  // Se todas as zonas expiraram, libera normalmente
   const zoneLocked = Boolean(
-    !hasPremium(profile) && availableFreeChanges <= 0 &&
-    ((myZone && zoneRemainingMs > 0) || freeChangesLeft < FREE_ZONE_CHANGES_START)
+    !hasPremium(profile) && availableFreeChanges <= 0 && anyActiveZoneExists
   )
 
   useEffect(() => {
@@ -1180,8 +1181,35 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       ;({ data: allZones } = await supabase.from('zones').select('*').eq('user_id', profile.id))
     }
 
+    // Limpa zonas expiradas do banco e remove duplicatas (mesmo user_id+zone_mode),
+    // mantendo apenas a mais recente de cada modo — isso evita o erro "multiple rows returned"
+    const now = Date.now()
+    const expiredIds = (allZones || [])
+      .filter(z => z.expires_at && new Date(z.expires_at).getTime() < now)
+      .map(z => z.id)
+    if (expiredIds.length > 0) {
+      await supabase.from('zones').delete().in('id', expiredIds)
+      allZones = (allZones || []).filter(z => !expiredIds.includes(z.id))
+    }
+    // Dedup: por user_id+zone_mode, guarda só o mais recente
+    const byMode = {}
+    for (const z of (allZones || [])) {
+      const mode = z.zone_mode || 'normal'
+      if (!byMode[mode] || new Date(z.created_at) > new Date(byMode[mode].created_at)) {
+        byMode[mode] = z
+      }
+    }
+    const keepIds = Object.values(byMode).map(z => z.id)
+    const dupIds = (allZones || []).map(z => z.id).filter(id => !keepIds.includes(id))
+    if (dupIds.length > 0) {
+      await supabase.from('zones').delete().in('id', dupIds)
+      allZones = (allZones || []).filter(z => !dupIds.includes(z.id))
+    }
+
     const allActive = (allZones || []).filter(isActiveRecord)
     const data = allActive.find(z => (z.zone_mode || 'normal') === zoneMode) || null
+    const zonesWithTimeLeft = allActive.filter(z => getRemainingMs(z.expires_at) > 0)
+    setAnyActiveZoneExists(zonesWithTimeLeft.length > 0)
 
     // Trocas globais: usa o menor free_changes_left entre todas as zonas ativas
     // Isso impede que alternar entre modos resete o contador
@@ -1268,8 +1296,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     // Considera "troca ativa" se há zona no modo atual ainda válida OU se freeChangesLeft
     // já foi reduzido antes (significa que houve troca em outro modo). Isso impede que
     // alternar normal↔+18 reponha o contador, pois myZone fica null ao mudar de modo.
-    const hasAnyActiveZone = (myZone && zoneRemainingMs > 0) || freeChangesLeft < FREE_ZONE_CHANGES_START
-    const usingFreeChange = Boolean(hasAnyActiveZone) && !hasPremium(profile)
+    // Desconta troca se ainda há zona ativa com tempo restante em qualquer modo
+    const usingFreeChange = anyActiveZoneExists && !hasPremium(profile)
     const nextFreeChangesLeft = usingFreeChange
       ? Math.max(0, availableFreeChanges - 1)
       : Math.min(freeChangesLeft, FREE_ZONE_CHANGES_START)
@@ -1299,13 +1327,20 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     }
     let { data: existing, error: existingError } = await supabase
       .from('zones')
-      .select('id')
+      .select('id, created_at')
       .eq('user_id', profile.id)
       .eq('zone_mode', zoneMode)
-      .maybeSingle()
+      .order('created_at', { ascending: false })
+    // Se tiver duplicatas, apaga as mais antigas e fica só com a mais recente
+    if (existing && existing.length > 1) {
+      const toDelete = existing.slice(1).map(z => z.id)
+      await supabase.from('zones').delete().in('id', toDelete)
+      existing = [existing[0]]
+    }
+    const existingOne = existing?.[0] || null
     let error = existingError
-    if (!error && existing?.id) {
-      ;({ error } = await supabase.from('zones').update(zonePayload).eq('id', existing.id))
+    if (!error && existingOne?.id) {
+      ;({ error } = await supabase.from('zones').update(zonePayload).eq('id', existingOne.id))
     } else if (!error) {
       ;({ error } = await supabase.from('zones').insert(zonePayload))
     }
