@@ -35,6 +35,30 @@ export function normalizeSearchResults(rows, source = 'nominatim') {
   }))
 }
 
+export function scoreSavedPlaceMatch(place, rawQuery) {
+  const query = normalizePlaceQuery(rawQuery)
+  if (!query) return 0
+
+  const normalizedName = normalizePlaceQuery(place?.normalized_name || place?.name || '')
+  const normalizedLabel = normalizePlaceQuery(place?.label || '')
+  const normalizedSearchText = normalizePlaceQuery(place?.search_text || '')
+
+  if (!normalizedName && !normalizedLabel && !normalizedSearchText) return 0
+  if (normalizedName === query) return 120
+  if (normalizedLabel === query) return 110
+  if (normalizedName.startsWith(`${query} `) || normalizedName.startsWith(`${query},`) || normalizedName.startsWith(`${query}-`)) return 96
+  if (normalizedLabel.startsWith(`${query},`) || normalizedLabel.startsWith(`${query} -`) || normalizedLabel.startsWith(`${query} `)) return 92
+
+  const queryTokens = query.split(' ').filter(Boolean)
+  const nameTokens = normalizedName.split(/[\s,-]+/).filter(Boolean)
+  const labelTokens = normalizedLabel.split(/[\s,-]+/).filter(Boolean)
+
+  if (queryTokens.length && queryTokens.every((token) => nameTokens.includes(token))) return 84
+  if (queryTokens.length && queryTokens.every((token) => labelTokens.includes(token))) return 72
+  if (normalizedSearchText.includes(query)) return 24
+  return 0
+}
+
 export function queueNominatimSearch(rawQuery) {
   const query = normalizePlaceQuery(rawQuery)
   if (!query) return Promise.resolve({ results: [], cached: false })

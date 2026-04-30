@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
-import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
+import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch, scoreSavedPlaceMatch } from '../lib/placeSearch'
 import { toast } from 'sonner'
 import 'leaflet/dist/leaflet.css'
 import PremiumPassModal from './PremiumPassModal.jsx'
@@ -1676,14 +1676,20 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         .select('id, name, label, normalized_name, search_text, lat, lng, bounds')
         .eq('is_active', true)
         .or(`normalized_name.ilike.%${normalizedQuery}%,search_text.ilike.%${normalizedQuery}%`)
-        .limit(6)
+        .limit(20)
 
       if (savedError && !String(savedError.message || '').includes('saved_places')) {
         throw savedError
       }
 
+      const rankedSavedRows = (savedRows || [])
+        .map((row) => ({ ...row, matchScore: scoreSavedPlaceMatch(row, normalizedQuery) }))
+        .filter((row) => row.matchScore >= 70)
+        .sort((a, b) => b.matchScore - a.matchScore || (a.label || '').length - (b.label || '').length)
+        .slice(0, 6)
+
       const savedResults = normalizeSearchResults(
-        (savedRows || []).map((row) => ({
+        rankedSavedRows.map((row) => ({
           id: row.id,
           label: row.label || row.name,
           lat: row.lat,
