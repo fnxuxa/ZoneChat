@@ -424,14 +424,19 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [revealedMediaIds, setRevealedMediaIds] = useState([])
   const [targetLastSeenAt, setTargetLastSeenAt] = useState(target.last_seen_at || null)
   const [typingUsers, setTypingUsers] = useState({})
+  const messagesContainerRef = useRef(null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const fileRef = useRef(null)
   const channelRef = useRef(null)
   const typingChannelRef = useRef(null)
   const typingTimeoutRef = useRef(null)
+  const shouldAutoScrollRef = useRef(true)
+  const openedConversationRef = useRef(false)
 
   useEffect(() => {
+    openedConversationRef.current = false
+    shouldAutoScrollRef.current = true
     initConversation()
     return () => {
       channelRef.current?.unsubscribe()
@@ -448,8 +453,15 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   }, [profile.id, target.id, target.last_seen_at])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    if (!bottomRef.current) return
+    if (!shouldAutoScrollRef.current && openedConversationRef.current) return
+
+    bottomRef.current.scrollIntoView({
+      behavior: openedConversationRef.current ? 'smooth' : 'instant',
+      block: 'end',
+    })
+    openedConversationRef.current = true
+  }, [messages, conversationId])
 
   useEffect(() => {
     if (!conversationId) return
@@ -828,6 +840,12 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     }, 1800)
   }
 
+  function handleMessagesScroll() {
+    const container = messagesContainerRef.current
+    if (!container) return
+    shouldAutoScrollRef.current = container.scrollTop + container.clientHeight >= container.scrollHeight - 100
+  }
+
   async function sendText(e) {
     e.preventDefault()
     const content = text.trim()
@@ -1091,7 +1109,11 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       </AnimatePresence>
 
       {/* Mensagens */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+      <div
+        ref={messagesContainerRef}
+        onScroll={handleMessagesScroll}
+        className="flex-1 overflow-y-auto px-4 py-4 min-h-0"
+      >
         {loading ? (
           <div className="flex items-center justify-center h-full">
             <div className="w-6 h-6 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
@@ -1131,9 +1153,9 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
                 }}
               />
             ))}
-            <div ref={bottomRef} />
           </>
         )}
+        <div ref={bottomRef} />
       </div>
 
       {/* Upload progress */}

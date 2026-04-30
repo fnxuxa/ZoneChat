@@ -103,6 +103,7 @@ export default function ProfilePage({
 }) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
+  const [isEditingProfile, setIsEditingProfile] = useState(false)
   const [avatarStoragePath, setAvatarStoragePath] = useState(normalizeAvatarStoragePath(profile.avatar_url || null))
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [bio, setBio] = useState(profile.bio || '')
@@ -110,6 +111,7 @@ export default function ProfilePage({
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [uploadingSlot, setUploadingSlot] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [savingProfileIdentity, setSavingProfileIdentity] = useState(false)
   const [askingPermission, setAskingPermission] = useState(false)
   const [profileVisitors, setProfileVisitors] = useState([])
   const [loadingVisitors, setLoadingVisitors] = useState(false)
@@ -135,6 +137,7 @@ export default function ProfilePage({
   useEffect(() => {
     setUsername(profile.username || '')
     setAvatarColor(profile.avatar_color || '#6c63ff')
+    setIsEditingProfile(false)
     setAvatarStoragePath(normalizeAvatarStoragePath(profile.avatar_url || null))
     setBio(profile.bio || '')
     setAge(profile.age ? String(profile.age) : '')
@@ -384,6 +387,47 @@ export default function ProfilePage({
     }
   }
 
+  function resetProfileIdentityDraft() {
+    setUsername(profile.username || '')
+    setAvatarColor(profile.avatar_color || '#6c63ff')
+  }
+
+  async function handleProfileIdentitySave() {
+    const normalizedUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
+    if (normalizedUsername.length < 3) {
+      toast.error('Nome muito curto')
+      return
+    }
+
+    setSavingProfileIdentity(true)
+    try {
+      const updates = {
+        username: normalizedUsername,
+        avatar_color: avatarColor,
+      }
+      const { error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', profile.id)
+      if (error) {
+        if (error.code === '23505') {
+          toast.error('Nome de usuário já está em uso')
+          return
+        }
+        throw error
+      }
+      setProfile({ ...profile, ...updates })
+      setUsername(updates.username)
+      setAvatarColor(updates.avatar_color)
+      setIsEditingProfile(false)
+      toast.success('Perfil atualizado')
+    } catch (err) {
+      toast.error(err.message || 'Erro ao salvar')
+    } finally {
+      setSavingProfileIdentity(false)
+    }
+  }
+
   async function handleSave() {
     if (username.trim().length < 3) {
       toast.error('Nome muito curto')
@@ -476,6 +520,92 @@ export default function ProfilePage({
           </div>
 
           {/* Botão de convidar — aparece só se tiver zona ativa */}
+          <div className="w-full max-w-sm rounded-2xl border border-zone-border bg-zone-surface p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-zone-text text-sm font-body font-semibold">Perfil</p>
+                <p className="text-zone-muted text-xs font-body mt-1">
+                  Edite seu nome e a cor do avatar sem sair da tela.
+                </p>
+              </div>
+              {!isEditingProfile && (
+                <button onClick={() => setIsEditingProfile(true)} className="btn-ghost text-xs">
+                  Editar perfil
+                </button>
+              )}
+            </div>
+
+            {isEditingProfile ? (
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="text-zone-muted text-xs font-body block mb-2">Username</label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    maxLength={24}
+                    className="input-field"
+                    placeholder="seu_username"
+                  />
+                  <p className="text-zone-muted text-[10px] font-body mt-1">Use letras minúsculas, números e _ com no mínimo 3 caracteres.</p>
+                </div>
+
+                {!avatarUrl && (
+                  <div>
+                    <label className="text-zone-muted text-xs font-body block mb-2">Cor do avatar</label>
+                    <div className="flex gap-2 flex-wrap">
+                      {AVATAR_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          onClick={() => setAvatarColor(color)}
+                          style={{ background: color }}
+                          className={`w-9 h-9 rounded-full transition-all duration-150 ${
+                            avatarColor === color ? 'ring-2 ring-white ring-offset-2 ring-offset-zone-card scale-110' : 'opacity-60 hover:opacity-100'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleProfileIdentitySave}
+                    disabled={savingProfileIdentity}
+                    className="btn-primary flex-1 flex items-center justify-center gap-2"
+                  >
+                    {savingProfileIdentity
+                      ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      : 'Salvar'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      resetProfileIdentityDraft()
+                      setIsEditingProfile(false)
+                    }}
+                    disabled={savingProfileIdentity}
+                    className="btn-ghost flex-1"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-zone-border bg-zone-card px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-zone-muted text-[10px] font-body">Username atual</p>
+                  <p className="text-zone-text text-sm font-body font-medium truncate">{profile.username}</p>
+                </div>
+                {!avatarUrl && (
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className="text-zone-muted text-[10px] font-body">Cor</span>
+                    <span className="w-5 h-5 rounded-full border border-white/10" style={{ background: profile.avatar_color || avatarColor }} />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {myZone && (
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
               <ShareZoneButton myZone={myZone} />
