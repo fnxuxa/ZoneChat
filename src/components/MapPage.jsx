@@ -1745,7 +1745,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
-      <AnnouncementTicker />
+      <AnnouncementTicker compact={isCompactMapUi} />
       <MapContainer
         center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
         style={{ width: '100%', height: '100%' }}

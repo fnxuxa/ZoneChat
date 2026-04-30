@@ -8,7 +8,7 @@ function durationFromText(text) {
   return Math.max(10, Math.min(40, seconds))
 }
 
-export default function AnnouncementTicker() {
+export default function AnnouncementTicker({ compact = false }) {
   const [items, setItems] = useState([])
 
   useEffect(() => {
@@ -24,6 +24,7 @@ export default function AnnouncementTicker() {
           .gt('expires_at', nowIso)
           .order('created_at', { ascending: false })
           .limit(30)
+
         if (error) throw error
         if (!cancelled) setItems(data || [])
       } catch (err) {
@@ -34,13 +35,17 @@ export default function AnnouncementTicker() {
 
     load()
     const interval = setInterval(load, REFRESH_MS)
+
     return () => {
       cancelled = true
       clearInterval(interval)
     }
   }, [])
 
-  const joined = useMemo(() => items.map((item) => item.message).filter(Boolean).join('  ·  '), [items])
+  const joined = useMemo(
+    () => items.map((item) => item.message).filter(Boolean).join(`  ${'\u00B7'}  `),
+    [items],
+  )
 
   if (!joined) return null
 
@@ -50,13 +55,15 @@ export default function AnnouncementTicker() {
     <div
       style={{
         position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 10,
+        top: compact ? 58 : 14,
+        left: compact ? 12 : 16,
+        right: compact ? 12 : 16,
+        zIndex: 900,
         overflow: 'hidden',
-        background: 'rgba(10, 10, 15, 0.82)',
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
+        background: 'rgba(10, 10, 15, 0.88)',
+        border: '1px solid rgba(117, 99, 255, 0.24)',
+        borderRadius: compact ? 12 : 14,
+        boxShadow: '0 12px 32px rgba(0, 0, 0, 0.28)',
         pointerEvents: 'none',
       }}
       aria-label="Avisos do sistema"
@@ -71,10 +78,10 @@ export default function AnnouncementTicker() {
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
-          padding: '8px 0',
+          padding: compact ? '7px 0' : '8px 0',
           color: '#f3f3f7',
           fontFamily: '"DM Mono", monospace',
-          fontSize: 11,
+          fontSize: compact ? 10 : 11,
           lineHeight: 1.2,
           animation: `zonechat-announcement-ticker ${duration}s linear infinite`,
           willChange: 'transform',
