@@ -1081,7 +1081,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         <div ref={onlineRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
             <div>
-              <p>PresenÃ§a</p>
+              <p>Presença</p>
               <h2>Online agora</h2>
             </div>
             <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>
@@ -1090,7 +1090,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           </div>
           <div className="staff-list">
             {onlineProfiles.length === 0 ? (
-              <div className="staff-empty">Nenhum usuÃ¡rio presente no canal realtime agora.</div>
+              <div className="staff-empty">Nenhum usuário presente no canal realtime agora.</div>
             ) : onlineProfiles.map((entry) => {
               const user = entry.profile
               const zone = entry.zone
@@ -1103,8 +1103,8 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                     <h3>{user?.username || entry.id}</h3>
                     <p>
                       online {fmtRelative(entry.onlineAt)}
-                      {user?.role ? ` Â· role ${user.role}` : ''}
-                      {user?.is_guest ? ' Â· convidado' : ''}
+                      {user?.role ? ` · role ${user.role}` : ''}
+                      {user?.is_guest ? ' · convidado' : ''}
                     </p>
                     <div className="staff-report__meta">
                       <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>online</span>
@@ -1136,25 +1136,25 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         <aside className="staff-panel">
           <div className="staff-panel__head">
             <div>
-              <p>OperaÃ§Ã£o</p>
-              <h2>Atalhos rÃ¡pidos</h2>
+              <p>Operação</p>
+              <h2>Atalhos rápidos</h2>
             </div>
           </div>
           <div className="staff-quick-actions">
-            <button className="staff-button" onClick={() => scrollToSection(reportsRef)}>Ver denÃºncias</button>
+            <button className="staff-button" onClick={() => scrollToSection(reportsRef)}>Ver denúncias</button>
             <button className="staff-button" onClick={() => scrollToSection(photosRef)}>Ver fotos</button>
             <button className="staff-button" onClick={() => scrollToSection(placesRef)}>Ver locais</button>
             <button className="staff-button" onClick={() => scrollToSection(profilesRef)}>Ver perfis</button>
           </div>
           <p className="staff-hint">
-            Use os atalhos para pular direto para a fila que precisa de aÃ§Ã£o.
+            Use os atalhos para pular direto para a fila que precisa de ação.
           </p>
         </aside>
 
         <aside className="staff-panel">
           <div className="staff-panel__head">
             <div>
-              <p>SaÃºde</p>
+              <p>Saúde</p>
               <h2>Resumo do app</h2>
             </div>
           </div>
@@ -1211,7 +1211,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                   </span>
                   <span>{item.profile?.username || item.userId}</span>
                 </div>
-                <p>{item.reports} denÃºncia(s) Â· {item.pendingPhotos} foto(s) pendente(s) Â· {item.rejectedPhotos} rejeitada(s)</p>
+                <p>{item.reports} denúncia(s) · {item.pendingPhotos} foto(s) pendente(s) · {item.rejectedPhotos} rejeitada(s)</p>
                 <div className="staff-row">
                   <button onClick={() => {
                     setSelectedUserId(item.userId)
