@@ -50,29 +50,27 @@ export default function AnnouncementTicker({ compact = false }) {
   if (!joined) return null
 
   const duration = durationFromText(joined)
-  const compactLeftInset = 126
 
   return (
     <div
       style={{
         position: 'absolute',
-        top: compact ? 58 : 14,
-        left: compact ? compactLeftInset : 16,
-        right: compact ? 12 : 16,
-        zIndex: 900,
+        top: compact ? 58 : 68,
+        left: compact ? 12 : 14,
+        right: compact ? 12 : 14,
+        zIndex: 950,
         overflow: 'hidden',
         background: 'rgba(10, 10, 15, 0.88)',
         border: '1px solid rgba(117, 99, 255, 0.24)',
         borderRadius: compact ? 12 : 14,
         boxShadow: '0 12px 32px rgba(0, 0, 0, 0.28)',
         pointerEvents: 'none',
-        paddingInline: compact ? 10 : 12,
       }}
       aria-label="Avisos do sistema"
     >
       <style>{`
         @keyframes zonechat-announcement-ticker {
-          from { transform: translateX(100%); }
+          from { transform: translateX(0); }
           to { transform: translateX(-100%); }
         }
       `}</style>
@@ -80,10 +78,14 @@ export default function AnnouncementTicker({ compact = false }) {
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
-          padding: compact ? '7px 18px 7px 0' : '8px 24px 8px 0',
+          paddingLeft: '100%',
+          paddingRight: compact ? 18 : 28,
+          paddingTop: compact ? 8 : 9,
+          paddingBottom: compact ? 8 : 9,
           color: '#f3f3f7',
           fontFamily: '"DM Mono", monospace',
-          fontSize: compact ? 10 : 11,
+          fontSize: compact ? 11 : 13,
+          fontWeight: 600,
           lineHeight: 1.2,
           animation: `zonechat-announcement-ticker ${duration}s linear infinite`,
           willChange: 'transform',
