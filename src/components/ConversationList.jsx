@@ -11,6 +11,7 @@ import {
 } from '../lib/chatPrefs'
 
 const POLL_INTERVAL = 10000
+const inboxCache = new Map()
 
 function getMessagePreview(lastMsg) {
   if (!lastMsg) return 'Nenhuma mensagem ainda'
@@ -69,6 +70,16 @@ function setHiddenInboxState(profileId, state) {
   } catch {
     // ignore persistence errors
   }
+}
+
+function syncInboxCache(profileId, items, lastPoll) {
+  if (!profileId) return
+  const prev = inboxCache.get(profileId) || {}
+  inboxCache.set(profileId, {
+    ...prev,
+    items,
+    lastPoll: lastPoll ? (lastPoll instanceof Date ? lastPoll.toISOString() : lastPoll) : prev.lastPoll || null,
+  })
 }
 
 function formatPresence(other, presenceMap = {}) {
@@ -292,10 +303,12 @@ function GroupItem({ entry, onOpen, onDelete, selectionMode = false, selected = 
 }
 
 export default function ConversationList({ profile, onOpenChat, onOpenGroup, onBack, presenceMap = {} }) {
-  const [items, setItems] = useState([])
+  const cachedState = profile?.id ? inboxCache.get(profile.id) : null
+  const [items, setItems] = useState(() => cachedState?.items || [])
   const [searchQuery, setSearchQuery] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [lastPoll, setLastPoll] = useState(null)
+  const [loading, setLoading] = useState(() => !cachedState?.items?.length)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastPoll, setLastPoll] = useState(() => cachedState?.lastPoll ? new Date(cachedState.lastPoll) : null)
   const [pushEnabled, setPushEnabled] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState(() => getFavoriteConversationIds(profile?.id))
   const [mutedIds, setMutedIds] = useState(() => getMutedConversationIds(profile?.id))
@@ -308,7 +321,18 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
     mountedRef.current = true
     setFavoriteIds(getFavoriteConversationIds(profile?.id))
     setMutedIds(getMutedConversationIds(profile?.id))
-    fetchItems()
+    const nextCachedState = profile?.id ? inboxCache.get(profile.id) : null
+    if (nextCachedState?.items?.length) {
+      setItems(nextCachedState.items)
+      setLastPoll(nextCachedState.lastPoll ? new Date(nextCachedState.lastPoll) : null)
+      setLoading(false)
+      fetchItems(true)
+    } else {
+      setItems([])
+      setLastPoll(null)
+      setLoading(true)
+      fetchItems()
+    }
     startPolling()
     checkPushPermission()
     return () => {
@@ -331,7 +355,8 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   }
 
   async function fetchItems(silent = false) {
-    if (!silent) setLoading(true)
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     try {
       let { data: convData, error } = await supabase
         .from('conversations')
@@ -460,14 +485,21 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         setHiddenInboxState(profile.id, nextHiddenState)
       }
 
+      const nextLastPoll = new Date()
+      const nextMutedIds = getMutedConversationIds(profile.id)
+
+      syncInboxCache(profile.id, visibleItems, nextLastPoll)
+
       setFavoriteIds(favorites)
-      setMutedIds(getMutedConversationIds(profile.id))
+      setMutedIds(nextMutedIds)
       setItems(visibleItems)
-      setLastPoll(new Date())
+      setLastPoll(nextLastPoll)
     } catch (err) {
       console.error('Erro ao buscar mensagens:', err)
     } finally {
-      if (mountedRef.current && !silent) setLoading(false)
+      if (!mountedRef.current) return
+      if (silent) setRefreshing(false)
+      else setLoading(false)
     }
   }
 
@@ -495,6 +527,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         }
         return new Date(b.sort_time) - new Date(a.sort_time)
       })
+      syncInboxCache(profile.id, updated, lastPoll)
       return updated
     })
   }
@@ -507,7 +540,11 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
       nextHiddenState[id] = hiddenAt
     })
     setHiddenInboxState(profile.id, nextHiddenState)
-    setItems((prev) => prev.filter((item) => !ids.includes(item.id)))
+    setItems((prev) => {
+      const nextItems = prev.filter((item) => !ids.includes(item.id))
+      syncInboxCache(profile.id, nextItems, lastPoll)
+      return nextItems
+    })
     setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)))
   }
 
@@ -617,7 +654,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
             {pushEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
           </button>
           <button onClick={() => fetchItems()} className="p-2 text-zone-muted hover:text-zone-text transition-colors">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${(loading || refreshing) ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
@@ -646,7 +683,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
       </div>
 
       <div className="flex-1 overflow-y-auto divide-y divide-zone-border/50">
-        {loading ? (
+        {loading && !items.length ? (
           <div className="flex flex-col items-center justify-center h-full gap-3">
             <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
             <p className="text-zone-muted text-sm font-body">Carregando conversas...</p>
