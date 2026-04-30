@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 
 const REFRESH_MS = 5 * 60 * 1000
+const MAX_SESSION_LOOPS = 3
 
 function durationFromText(text) {
   const seconds = Math.ceil((text?.length || 0) / 7)
@@ -10,6 +11,7 @@ function durationFromText(text) {
 
 export default function AnnouncementTicker({ compact = false }) {
   const [items, setItems] = useState([])
+  const [loopCount, setLoopCount] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -47,9 +49,34 @@ export default function AnnouncementTicker({ compact = false }) {
     [items],
   )
 
-  if (!joined) return null
+  const sessionKey = useMemo(() => {
+    if (!items.length) return null
+    return `zonechat-announcement-loops:${items.map((item) => `${item.id}:${item.expires_at || ''}`).join('|')}`
+  }, [items])
+
+  useEffect(() => {
+    if (!sessionKey || typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
+      setLoopCount(0)
+      return
+    }
+
+    const stored = Number(window.sessionStorage.getItem(sessionKey) || 0)
+    setLoopCount(Number.isFinite(stored) ? stored : 0)
+  }, [sessionKey])
+
+  if (!joined || loopCount >= MAX_SESSION_LOOPS) return null
 
   const duration = durationFromText(joined)
+
+  function handleAnimationIteration() {
+    setLoopCount((current) => {
+      const next = current + 1
+      if (sessionKey && typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+        window.sessionStorage.setItem(sessionKey, String(next))
+      }
+      return next
+    })
+  }
 
   return (
     <div
@@ -75,6 +102,7 @@ export default function AnnouncementTicker({ compact = false }) {
         }
       `}</style>
       <div
+        onAnimationIteration={handleAnimationIteration}
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
