@@ -50,13 +50,14 @@ export default function AnnouncementTicker({ compact = false }) {
   if (!joined) return null
 
   const duration = durationFromText(joined)
+  const compactLeftInset = 126
 
   return (
     <div
       style={{
         position: 'absolute',
         top: compact ? 58 : 14,
-        left: compact ? 12 : 16,
+        left: compact ? compactLeftInset : 16,
         right: compact ? 12 : 16,
         zIndex: 900,
         overflow: 'hidden',
@@ -65,6 +66,7 @@ export default function AnnouncementTicker({ compact = false }) {
         borderRadius: compact ? 12 : 14,
         boxShadow: '0 12px 32px rgba(0, 0, 0, 0.28)',
         pointerEvents: 'none',
+        paddingInline: compact ? 10 : 12,
       }}
       aria-label="Avisos do sistema"
     >
@@ -78,7 +80,7 @@ export default function AnnouncementTicker({ compact = false }) {
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
-          padding: compact ? '7px 0' : '8px 0',
+          padding: compact ? '7px 18px 7px 0' : '8px 24px 8px 0',
           color: '#f3f3f7',
           fontFamily: '"DM Mono", monospace',
           fontSize: compact ? 10 : 11,
