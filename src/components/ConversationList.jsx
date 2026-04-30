@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users, Trash2, CheckSquare2, Square } from 'lucide-react'
+import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users, Trash2, CheckSquare2, Square, Search } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { toast } from 'sonner'
 import {
   getFavoriteConversationIds,
   getMutedConversationIds,
@@ -292,6 +293,7 @@ function GroupItem({ entry, onOpen, onDelete, selectionMode = false, selected = 
 
 export default function ConversationList({ profile, onOpenChat, onOpenGroup, onBack, presenceMap = {} }) {
   const [items, setItems] = useState([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [lastPoll, setLastPoll] = useState(null)
   const [pushEnabled, setPushEnabled] = useState(false)
@@ -519,11 +521,11 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   }
 
   function toggleSelectAll() {
-    if (selectedIds.length === items.length) {
+    if (selectedIds.length === filteredItems.length) {
       setSelectedIds([])
       return
     }
-    setSelectedIds(items.map((item) => item.id))
+    setSelectedIds(filteredItems.map((item) => item.id))
   }
 
   function deleteSelected() {
@@ -537,7 +539,23 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   const notifyModeLabel = getNotificationPrefs(profile).mode === 'focused'
     ? 'Favoritos e conversas respondidas'
     : 'Todas as conversas'
-  const allSelected = items.length > 0 && selectedIds.length === items.length
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+  const filteredItems = useMemo(() => {
+    if (!normalizedQuery) return items
+    return items.filter((item) => {
+      if (item.type === 'group') {
+        const groupName = (item.group?.name || '').toLowerCase()
+        const groupTopic = (item.group?.topic || '').toLowerCase()
+        const preview = getMessagePreview(item.last_message || null).toLowerCase()
+        return groupName.includes(normalizedQuery) || groupTopic.includes(normalizedQuery) || preview.includes(normalizedQuery)
+      }
+
+      const username = (item.other_profile?.username || '').toLowerCase()
+      const preview = getMessagePreview(item.last_message || null).toLowerCase()
+      return username.includes(normalizedQuery) || preview.includes(normalizedQuery)
+    })
+  }, [items, normalizedQuery])
+  const allSelected = filteredItems.length > 0 && selectedIds.length === filteredItems.length
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg">
@@ -614,6 +632,19 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         />
       </div>
 
+      <div className="px-4 py-3 border-b border-zone-border bg-zone-surface/70 flex-shrink-0">
+        <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zone-border bg-zone-card">
+          <Search className="w-4 h-4 text-zone-muted flex-shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Buscar chats abertos"
+            className="flex-1 bg-transparent outline-none text-sm font-body text-zone-text placeholder:text-zone-muted"
+          />
+        </label>
+      </div>
+
       <div className="flex-1 overflow-y-auto divide-y divide-zone-border/50">
         {loading ? (
           <div className="flex flex-col items-center justify-center h-full gap-3">
@@ -635,9 +666,21 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
               Ir para o mapa
             </button>
           </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full gap-4 px-8 text-center">
+            <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
+              <Search className="w-8 h-8 text-zone-muted" />
+            </div>
+            <div>
+              <p className="text-zone-text text-sm font-body font-medium">Nenhum chat encontrado</p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Tente buscar pelo nome da pessoa, grupo ou pela última mensagem
+              </p>
+            </div>
+          </div>
         ) : (
           <AnimatePresence>
-            {items.map((item, index) => (
+            {filteredItems.map((item, index) => (
               <motion.div key={item.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.04 }}>
                 {item.type === 'group' ? (
                   <GroupItem
