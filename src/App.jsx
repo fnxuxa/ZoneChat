@@ -540,7 +540,7 @@ export default function App() {
     if (mode === 'app') {
       return withSuspense(
         <StaffErrorBoundary>
-          <StaffPage profile={profile} onlineCount={onlineCount} onOpenChat={openChat} />
+          <StaffPage profile={profile} onlineCount={onlineCount} presenceMap={presenceMap} onOpenChat={openChat} />
         </StaffErrorBoundary>
       )
     }

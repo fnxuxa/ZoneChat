@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents } from 'react-leaflet'
-import { Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
+import { Activity, Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
@@ -34,8 +34,39 @@ function fmtDate(value) {
   }).format(new Date(value))
 }
 
+function fmtRelative(value) {
+  if (!value) return 'agora'
+  const diff = Date.now() - new Date(value).getTime()
+  if (diff < 60 * 1000) return 'agora'
+  if (diff < 60 * 60 * 1000) return `há ${Math.max(1, Math.floor(diff / 60000))} min`
+  if (diff < 24 * 60 * 60 * 1000) return `há ${Math.max(1, Math.floor(diff / 3600000))} h`
+  return `há ${Math.max(1, Math.floor(diff / 86400000))} d`
+}
+
 function initials(name) {
   return String(name || '?').slice(0, 2).toUpperCase()
+}
+
+function calcBoundsAreaKm2(bounds) {
+  if (!bounds) return 0
+  const latDiff = Math.max(0, Number(bounds.north) - Number(bounds.south))
+  const lngDiff = Math.max(0, Number(bounds.east) - Number(bounds.west))
+  const avgLat = ((Number(bounds.north) + Number(bounds.south)) / 2) * Math.PI / 180
+  return latDiff * 111 * lngDiff * 111 * Math.cos(avgLat)
+}
+
+function getZoneScaleLabel(bounds) {
+  const km2 = calcBoundsAreaKm2(bounds)
+  if (km2 < 50) return 'bairro'
+  if (km2 < 1000) return 'cidade'
+  if (km2 < 50000) return 'estado'
+  if (km2 < 1000000) return 'país'
+  if (km2 < 10000000) return 'continente'
+  return 'mundo'
+}
+
+function getZoneModeLabel(mode) {
+  return mode === 'adult' ? '+18' : 'normal'
 }
 
 function fmtAnnouncementRemaining(value) {
@@ -139,6 +170,16 @@ function AccessDenied({ profile }) {
         <p className="staff-denied__hint">
           Perfil atual: {profile?.username || 'sem perfil'} · role: {profile?.role || 'user'}
         </p>
+        <article>
+          <Map size={18} />
+          <span>{stats.activeZones}</span>
+          <p>zonas ativas</p>
+        </article>
+        <article>
+          <Activity size={18} />
+          <span>{stats.activeGroupsCount}</span>
+          <p>grupos ativos</p>
+        </article>
       </section>
     </main>
   )
@@ -210,15 +251,18 @@ function PaginationControls({ page, totalPages, onPageChange }) {
   )
 }
 
-export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
+export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, onOpenChat }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reports, setReports] = useState([])
   const [profiles, setProfiles] = useState([])
   const [zones, setZones] = useState([])
+  const [activeGroups, setActiveGroups] = useState([])
+  const [recentProfileVisits, setRecentProfileVisits] = useState([])
   const [profileMap, setProfileMap] = useState({})
   const [messageMap, setMessageMap] = useState({})
   const [photoQueue, setPhotoQueue] = useState([])
+  const [searchUsers, setSearchUsers] = useState('')
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
   const [banHours, setBanHours] = useState('')
@@ -243,6 +287,11 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [announcementHours, setAnnouncementHours] = useState('24')
   const [publishingAnnouncement, setPublishingAnnouncement] = useState(false)
   const PLACES_PER_PAGE = 6
+  const reportsRef = useRef(null)
+  const onlineRef = useRef(null)
+  const placesRef = useRef(null)
+  const photosRef = useRef(null)
+  const profilesRef = useRef(null)
 
   const REPORTS_PER_PAGE = 8
   const PHOTOS_PER_PAGE = 6
@@ -252,8 +301,11 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     const openReports = reports.filter((report) => report.status === 'open').length
     const bannedUsers = profiles.filter((item) => item.is_banned).length
     const photosPending = photoQueue.filter((photo) => photo.status === 'pending' || photo.status === 'review').length
-    return { openReports, bannedUsers, photosPending }
-  }, [reports, profiles, photoQueue])
+    const onlineUsers = Object.keys(presenceMap || {}).length
+    const activeZones = zones.length
+    const activeGroupsCount = activeGroups.length
+    return { openReports, bannedUsers, photosPending, onlineUsers, activeZones, activeGroupsCount }
+  }, [reports, profiles, photoQueue, presenceMap, zones, activeGroups])
 
   const pendingPhotos = useMemo(
     () => photoQueue.filter((photo) => photo.status === 'pending'),
@@ -273,7 +325,23 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const reportsTotalPages = Math.max(1, Math.ceil(activeReports.length / REPORTS_PER_PAGE))
   const pendingPhotosTotalPages = Math.max(1, Math.ceil(pendingPhotos.length / PHOTOS_PER_PAGE))
   const deepReviewTotalPages = Math.max(1, Math.ceil(deepReviewPhotos.length / PHOTOS_PER_PAGE))
-  const profilesTotalPages = Math.max(1, Math.ceil(profiles.filter(Boolean).length / USERS_PER_PAGE))
+  const searchableProfiles = useMemo(() => {
+    const query = searchUsers.trim().toLowerCase()
+    if (!query) return profiles.filter(Boolean)
+    return profiles.filter((user) => {
+      const haystack = [
+        user.username,
+        user.id,
+        user.role,
+        user.gender,
+        user.bio,
+        user.is_banned ? 'banido' : '',
+      ].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [profiles, searchUsers])
+
+  const profilesTotalPages = Math.max(1, Math.ceil(searchableProfiles.length / USERS_PER_PAGE))
 
   const visibleReports = useMemo(
     () => activeReports.slice((reportsPage - 1) * REPORTS_PER_PAGE, reportsPage * REPORTS_PER_PAGE),
@@ -291,8 +359,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   )
 
   const visibleProfiles = useMemo(
-    () => profiles.filter(Boolean).slice((profilesPage - 1) * USERS_PER_PAGE, profilesPage * USERS_PER_PAGE),
-    [profiles, profilesPage],
+    () => searchableProfiles.slice((profilesPage - 1) * USERS_PER_PAGE, profilesPage * USERS_PER_PAGE),
+    [profilesPage, searchableProfiles],
   )
 
   const frequentPlaceSearches = useMemo(() => {
@@ -334,6 +402,102 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     () => savedPlaces.slice((savedPlacesPage - 1) * PLACES_PER_PAGE, savedPlacesPage * PLACES_PER_PAGE),
     [savedPlaces, savedPlacesPage],
   )
+
+  const zoneByUserId = useMemo(
+    () => Object.fromEntries(zones.map((zone) => [zone.user_id, zone])),
+    [zones],
+  )
+
+  const onlineProfiles = useMemo(() => {
+    return Object.entries(presenceMap || {})
+      .map(([userId, presence]) => {
+        const profileRecord = profileMap[userId] || profiles.find((item) => item.id === userId)
+        const zone = zoneByUserId[userId] || null
+        return {
+          id: userId,
+          profile: profileRecord || null,
+          zone,
+          onlineAt: presence?.online_at || presence?.last_seen_at || null,
+        }
+      })
+      .sort((a, b) => {
+        const aTime = new Date(a.onlineAt || 0).getTime()
+        const bTime = new Date(b.onlineAt || 0).getTime()
+        return bTime - aTime
+      })
+  }, [presenceMap, profileMap, profiles, zoneByUserId])
+
+  const recentEvents = useMemo(() => {
+    const events = [
+      ...activeReports.slice(0, 12).map((report) => ({
+        id: `report:${report.id}`,
+        type: 'report',
+        tone: '#ff8787',
+        title: `${REPORT_REASONS[report.reason] || report.reason || 'Denúncia'} aberta`,
+        body: `${profileMap[report.reported_user_id]?.username || 'usuário'} foi denunciado por ${profileMap[report.reporter_id]?.username || 'outro perfil'}.`,
+        at: report.created_at,
+      })),
+      ...pendingPhotos.slice(0, 12).map((photo) => ({
+        id: `photo:${photo.id}`,
+        type: 'photo',
+        tone: '#74c0fc',
+        title: 'Nova foto aguardando revisão',
+        body: `${photo.user?.username || profileMap[photo.user_id]?.username || 'usuário'} enviou foto para moderação.`,
+        at: photo.created_at,
+      })),
+      ...activeGroups.slice(0, 12).map((group) => ({
+        id: `group:${group.id}`,
+        type: 'group',
+        tone: '#63e6be',
+        title: 'Grupo regional ativo',
+        body: `${group.name || 'Grupo'} · ${group.topic || 'geral'} · ${group.member_count || 0}/${group.max_members || 0} membros.`,
+        at: group.last_activity_at || group.created_at,
+      })),
+      ...recentProfileVisits.slice(0, 12).map((visit) => ({
+        id: `visit:${visit.id}`,
+        type: 'visit',
+        tone: '#ffd166',
+        title: 'Visita de perfil registrada',
+        body: `${profileMap[visit.viewer_id]?.username || 'alguém'} abriu o perfil de ${profileMap[visit.viewed_id]?.username || 'outro perfil'}.`,
+        at: visit.created_at,
+      })),
+    ]
+
+    return events
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+      .slice(0, 16)
+  }, [activeGroups, activeReports, pendingPhotos, profileMap, recentProfileVisits])
+
+  const riskyProfiles = useMemo(() => {
+    const counts = {}
+
+    reports.forEach((report) => {
+      if (!report.reported_user_id) return
+      counts[report.reported_user_id] = counts[report.reported_user_id] || { reports: 0, pendingPhotos: 0, rejectedPhotos: 0 }
+      counts[report.reported_user_id].reports += 1
+    })
+
+    photoQueue.forEach((photo) => {
+      counts[photo.user_id] = counts[photo.user_id] || { reports: 0, pendingPhotos: 0, rejectedPhotos: 0 }
+      if (photo.status === 'pending' || photo.status === 'review') counts[photo.user_id].pendingPhotos += 1
+      if (photo.status === 'rejected') counts[photo.user_id].rejectedPhotos += 1
+    })
+
+    return Object.entries(counts)
+      .map(([userId, metrics]) => ({
+        userId,
+        profile: profileMap[userId] || profiles.find((item) => item.id === userId) || null,
+        score: metrics.reports * 3 + metrics.pendingPhotos * 2 + metrics.rejectedPhotos * 4,
+        ...metrics,
+      }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || b.reports - a.reports)
+      .slice(0, 8)
+  }, [photoQueue, profileMap, profiles, reports])
+
+  function scrollToSection(ref) {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
 
   useEffect(() => {
@@ -379,7 +543,9 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         reportsResult,
         profilesResult,
         zonesResult,
+        groupsResult,
         photosResult,
+        profileVisitsResult,
         savedPlacesResult,
         placeLogsResult,
         activeAnnouncementsResult,
@@ -393,14 +559,24 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           .limit(120),
         supabase
           .from('zones')
-          .select('user_id, bounds, is_active, expires_at, updated_at, created_at')
+          .select('user_id, zone_mode, bounds, is_active, expires_at, updated_at, created_at')
           .eq('is_active', true)
           .limit(500),
+        supabase
+          .from('region_groups')
+          .select('id, name, creator_id, topic, member_count, max_members, is_active, expires_at, last_activity_at, created_at')
+          .eq('is_active', true)
+          .limit(120),
         supabase
           .from('profile_photos')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(80),
+        supabase
+          .from('profile_visits')
+          .select('id, viewer_id, viewed_id, source, created_at')
+          .order('created_at', { ascending: false })
+          .limit(120),
         supabase
           .from('saved_places')
           .select('*')
@@ -446,6 +622,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
         ...new Set([
           ...nextReports.flatMap((report) => [report.reporter_id, report.reported_user_id]).filter(Boolean),
           ...(photosResult.data || []).map((photo) => photo.user_id).filter(Boolean),
+          ...(groupsResult.data || []).map((group) => group.creator_id).filter(Boolean),
+          ...(profileVisitsResult.data || []).flatMap((visit) => [visit.viewer_id, visit.viewed_id]).filter(Boolean),
         ]),
       ]
 
@@ -464,6 +642,8 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       setProfiles(nextProfiles)
       setReports(nextReports)
       setZones((zonesResult.data || []).filter((zone) => !zone.expires_at || new Date(zone.expires_at).getTime() > Date.now()))
+      setActiveGroups((groupsResult.data || []).filter((group) => !group.expires_at || new Date(group.expires_at).getTime() > Date.now()))
+      setRecentProfileVisits(profileVisitsResult.data || [])
 
       const messageIds = [...new Set(nextReports.map((report) => report.message_id).filter(Boolean))]
       if (messageIds.length) {
@@ -479,6 +659,12 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
 
       if (photosResult.error && !String(photosResult.error.message || '').includes('profile_photos')) {
         throw photosResult.error
+      }
+      if (groupsResult.error && !String(groupsResult.error.message || '').includes('region_groups')) {
+        throw groupsResult.error
+      }
+      if (profileVisitsResult.error && !String(profileVisitsResult.error.message || '').includes('profile_visits')) {
+        throw profileVisitsResult.error
       }
       if (savedPlacesResult.error && !String(savedPlacesResult.error.message || '').includes('saved_places')) {
         throw savedPlacesResult.error
@@ -869,26 +1055,180 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       </header>
 
       <section className="staff-stats">
-        <article>
+        <button type="button" className="staff-stat-card" onClick={() => scrollToSection(reportsRef)}>
           <ShieldAlert size={18} />
           <span>{stats.openReports}</span>
           <p>denúncias abertas</p>
-        </article>
-        <article>
+        </button>
+        <button type="button" className="staff-stat-card" onClick={() => scrollToSection(photosRef)}>
           <ImagePlus size={18} />
           <span>{stats.photosPending}</span>
           <p>fotos para revisar</p>
-        </article>
-        <article>
+        </button>
+        <button type="button" className="staff-stat-card" onClick={() => scrollToSection(onlineRef)}>
           <Users size={18} />
-          <span>{onlineCount}</span>
+          <span>{stats.onlineUsers || onlineCount}</span>
           <p>online agora</p>
-        </article>
-        <article>
+        </button>
+        <button type="button" className="staff-stat-card" onClick={() => scrollToSection(profilesRef)}>
           <Ban size={18} />
           <span>{stats.bannedUsers}</span>
           <p>contas banidas</p>
-        </article>
+        </button>
+      </section>
+
+      <section className="staff-grid staff-grid--ops">
+        <div ref={onlineRef} className="staff-panel staff-panel--wide">
+          <div className="staff-panel__head">
+            <div>
+              <p>PresenÃ§a</p>
+              <h2>Online agora</h2>
+            </div>
+            <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>
+              {onlineProfiles.length} presentes
+            </span>
+          </div>
+          <div className="staff-list">
+            {onlineProfiles.length === 0 ? (
+              <div className="staff-empty">Nenhum usuÃ¡rio presente no canal realtime agora.</div>
+            ) : onlineProfiles.map((entry) => {
+              const user = entry.profile
+              const zone = entry.zone
+              return (
+                <article key={entry.id} className="staff-user staff-user--online">
+                  <div className="staff-avatar" style={{ background: user?.avatar_color || '#6c63ff' }}>
+                    {initials(user?.username)}
+                  </div>
+                  <div>
+                    <h3>{user?.username || entry.id}</h3>
+                    <p>
+                      online {fmtRelative(entry.onlineAt)}
+                      {user?.role ? ` Â· role ${user.role}` : ''}
+                      {user?.is_guest ? ' Â· convidado' : ''}
+                    </p>
+                    <div className="staff-report__meta">
+                      <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>online</span>
+                      {zone ? <span>{getZoneScaleLabel(zone.bounds)}</span> : <span>sem zona ativa</span>}
+                      {zone ? <span>{getZoneModeLabel(zone.zone_mode)}</span> : null}
+                      {user?.is_banned ? <span style={{ color: '#ffb8b8' }}>banido</span> : null}
+                    </div>
+                    <span>{entry.id}</span>
+                  </div>
+                  <div className="staff-user__actions">
+                    <button onClick={() => {
+                      setSelectedUserId(entry.id)
+                      scrollToSection(profilesRef)
+                    }}>
+                      <Eye size={13} />
+                      Focar perfil
+                    </button>
+                    <button onClick={() => onOpenChat?.(user || { id: entry.id, username: entry.id, avatar_color: '#6c63ff' })}>
+                      <MessageCircle size={13} />
+                      Chat
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+
+        <aside className="staff-panel">
+          <div className="staff-panel__head">
+            <div>
+              <p>OperaÃ§Ã£o</p>
+              <h2>Atalhos rÃ¡pidos</h2>
+            </div>
+          </div>
+          <div className="staff-quick-actions">
+            <button className="staff-button" onClick={() => scrollToSection(reportsRef)}>Ver denÃºncias</button>
+            <button className="staff-button" onClick={() => scrollToSection(photosRef)}>Ver fotos</button>
+            <button className="staff-button" onClick={() => scrollToSection(placesRef)}>Ver locais</button>
+            <button className="staff-button" onClick={() => scrollToSection(profilesRef)}>Ver perfis</button>
+          </div>
+          <p className="staff-hint">
+            Use os atalhos para pular direto para a fila que precisa de aÃ§Ã£o.
+          </p>
+        </aside>
+
+        <aside className="staff-panel">
+          <div className="staff-panel__head">
+            <div>
+              <p>SaÃºde</p>
+              <h2>Resumo do app</h2>
+            </div>
+          </div>
+          <div className="staff-health">
+            <div><strong>{stats.activeZones}</strong><span>zonas ativas</span></div>
+            <div><strong>{stats.activeGroupsCount}</strong><span>grupos ativos</span></div>
+            <div><strong>{recentProfileVisits.length}</strong><span>visitas recentes</span></div>
+            <div><strong>{activeAnnouncements.length}</strong><span>avisos no ar</span></div>
+          </div>
+        </aside>
+      </section>
+
+      <section className="staff-grid staff-grid--ops">
+        <div className="staff-panel">
+          <div className="staff-panel__head">
+            <div>
+              <p>Atividade</p>
+              <h2>Eventos recentes</h2>
+            </div>
+          </div>
+          <div className="staff-list">
+            {recentEvents.length === 0 ? (
+              <div className="staff-empty">Sem atividade recente suficiente para exibir.</div>
+            ) : recentEvents.map((event) => (
+              <article key={event.id} className="staff-report staff-report--event">
+                <div className="staff-report__top">
+                  <span className="staff-status" style={{ color: event.tone, background: `${event.tone}22` }}>
+                    {event.type}
+                  </span>
+                  <span>{fmtRelative(event.at)}</span>
+                </div>
+                <h3>{event.title}</h3>
+                <p>{event.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+
+        <div className="staff-panel">
+          <div className="staff-panel__head">
+            <div>
+              <p>Risco</p>
+              <h2>Perfis para priorizar</h2>
+            </div>
+          </div>
+          <div className="staff-list">
+            {riskyProfiles.length === 0 ? (
+              <div className="staff-empty">Nenhum perfil acumulou sinais suficientes ainda.</div>
+            ) : riskyProfiles.map((item) => (
+              <article key={item.userId} className="staff-report">
+                <div className="staff-report__top">
+                  <span className="staff-status" style={{ color: '#ff8787', background: 'rgba(255,135,135,0.12)' }}>
+                    score {item.score}
+                  </span>
+                  <span>{item.profile?.username || item.userId}</span>
+                </div>
+                <p>{item.reports} denÃºncia(s) Â· {item.pendingPhotos} foto(s) pendente(s) Â· {item.rejectedPhotos} rejeitada(s)</p>
+                <div className="staff-row">
+                  <button onClick={() => {
+                    setSelectedUserId(item.userId)
+                    scrollToSection(profilesRef)
+                  }}>
+                    <Eye size={13} />
+                    Abrir no painel
+                  </button>
+                  <button onClick={() => onOpenChat?.(item.profile || { id: item.userId, username: item.userId, avatar_color: '#6c63ff' })}>
+                    <MessageCircle size={13} />
+                    Chat
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="staff-panel">
@@ -984,7 +1324,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       </section>
 
       <section className="staff-grid">
-        <div className="staff-panel staff-panel--wide">
+        <div ref={reportsRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
             <div>
               <p>Denúncias</p>
@@ -1094,7 +1434,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           </p>
         </aside>
 
-        <div className="staff-panel staff-panel--wide">
+        <div ref={placesRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
             <div>
               <p>Locais salvos</p>
@@ -1273,7 +1613,7 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           </div>
         </div>
 
-        <div className="staff-panel staff-panel--wide">
+        <div ref={photosRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
             <div>
               <p>Fotos do perfil</p>
@@ -1467,15 +1807,28 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           </div>
         </div>
 
-        <div className="staff-panel staff-panel--wide">
+        <div ref={profilesRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
             <div>
               <p>Perfis</p>
               <h2>Usuários recentes</h2>
             </div>
           </div>
+          <label className="staff-field">
+            Buscar perfil
+            <input
+              value={searchUsers}
+              onChange={(event) => {
+                setSearchUsers(event.target.value)
+                setProfilesPage(1)
+              }}
+              placeholder="username, id, role, bio..."
+            />
+          </label>
           <div className="staff-users">
-            {visibleProfiles.map((user) => (
+            {visibleProfiles.length === 0 ? (
+              <div className="staff-empty">Nenhum perfil encontrado com esse filtro.</div>
+            ) : visibleProfiles.map((user) => (
               <article key={user.id} className="staff-user">
                 <div className="staff-avatar" style={{ background: user.avatar_color || '#6c63ff' }}>
                   {initials(user.username)}
