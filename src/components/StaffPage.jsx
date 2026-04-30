@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents } from 'react-leaflet'
-import { Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
+import { Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
@@ -35,6 +35,17 @@ function fmtDate(value) {
 
 function initials(name) {
   return String(name || '?').slice(0, 2).toUpperCase()
+}
+
+function fmtAnnouncementRemaining(value) {
+  if (!value) return 'sem prazo'
+  const ms = new Date(value).getTime() - Date.now()
+  if (ms <= 0) return 'expirado'
+  const totalMinutes = Math.max(1, Math.floor(ms / 60000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours <= 0) return `expira em ${minutes}min`
+  return `expira em ${hours}h ${minutes}min`
 }
 
 function SwipeHint({ side, active, label }) {
@@ -225,6 +236,11 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
   const [savingPlace, setSavingPlace] = useState(false)
   const [frequentPage, setFrequentPage] = useState(1)
   const [savedPlacesPage, setSavedPlacesPage] = useState(1)
+  const [activeAnnouncements, setActiveAnnouncements] = useState([])
+  const [announcementHistory, setAnnouncementHistory] = useState([])
+  const [announcementMessage, setAnnouncementMessage] = useState('')
+  const [announcementHours, setAnnouncementHours] = useState('24')
+  const [publishingAnnouncement, setPublishingAnnouncement] = useState(false)
   const PLACES_PER_PAGE = 6
 
   const REPORTS_PER_PAGE = 8
@@ -355,7 +371,19 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
     setLoading(true)
     setLoadError('')
     try {
-      const [reportsResult, profilesResult, zonesResult, photosResult, savedPlacesResult, placeLogsResult] = await Promise.all([
+      const nowIso = new Date().toISOString()
+      const historyCutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
+
+      const [
+        reportsResult,
+        profilesResult,
+        zonesResult,
+        photosResult,
+        savedPlacesResult,
+        placeLogsResult,
+        activeAnnouncementsResult,
+        announcementHistoryResult,
+      ] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
           .from('profiles')
@@ -383,6 +411,20 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           .select('*')
           .order('created_at', { ascending: false })
           .limit(250),
+        supabase
+          .from('announcements')
+          .select('*')
+          .eq('is_active', true)
+          .gt('expires_at', nowIso)
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('announcements')
+          .select('*')
+          .or(`is_active.eq.false,expires_at.lte.${nowIso}`)
+          .gte('expires_at', historyCutoff)
+          .order('expires_at', { ascending: false })
+          .limit(30),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -443,6 +485,12 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       if (placeLogsResult.error && !String(placeLogsResult.error.message || '').includes('place_search_logs')) {
         throw placeLogsResult.error
       }
+      if (activeAnnouncementsResult.error && !String(activeAnnouncementsResult.error.message || '').includes('announcements')) {
+        throw activeAnnouncementsResult.error
+      }
+      if (announcementHistoryResult.error && !String(announcementHistoryResult.error.message || '').includes('announcements')) {
+        throw announcementHistoryResult.error
+      }
       const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
         ...photo,
         previewUrl: await getSignedMediaUrl(photo.storage_path),
@@ -451,12 +499,73 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
       setPhotoQueue(nextPhotoRows)
       setSavedPlaces(savedPlacesResult.data || [])
       setPlaceLogs(placeLogsResult.data || [])
+      setActiveAnnouncements(activeAnnouncementsResult.data || [])
+      setAnnouncementHistory(announcementHistoryResult.data || [])
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
       toast.error('Não foi possível carregar o staff. Confira o SQL, as policies e a Edge Function.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function publishAnnouncement() {
+    const message = announcementMessage.trim()
+    const hours = Number(announcementHours)
+    if (!message) {
+      toast.error('Digite a mensagem do aviso.')
+      return
+    }
+    if (!Number.isFinite(hours) || hours <= 0) {
+      toast.error('Informe uma duração em horas válida.')
+      return
+    }
+
+    setPublishingAnnouncement(true)
+    try {
+      const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+      const payload = {
+        message,
+        expires_at: expiresAt,
+        created_by: profile?.id || null,
+        is_active: true,
+      }
+      const { data, error } = await supabase
+        .from('announcements')
+        .insert(payload)
+        .select('*')
+        .single()
+      if (error) throw error
+
+      setActiveAnnouncements((prev) => [data, ...prev])
+      setAnnouncementMessage('')
+      setAnnouncementHours('24')
+      toast.success('Aviso publicado.')
+    } catch (err) {
+      console.error('publishAnnouncement:', err)
+      toast.error(err?.message || 'Não foi possível publicar o aviso.')
+    } finally {
+      setPublishingAnnouncement(false)
+    }
+  }
+
+  async function deactivateAnnouncement(item) {
+    try {
+      const { data, error } = await supabase
+        .from('announcements')
+        .update({ is_active: false })
+        .eq('id', item.id)
+        .select('*')
+        .single()
+      if (error) throw error
+
+      setActiveAnnouncements((prev) => prev.filter((row) => row.id !== item.id))
+      setAnnouncementHistory((prev) => [data, ...prev.filter((row) => row.id !== item.id)].slice(0, 30))
+      toast.success('Aviso removido.')
+    } catch (err) {
+      console.error('deactivateAnnouncement:', err)
+      toast.error(err?.message || 'Não foi possível remover o aviso.')
     }
   }
 
@@ -779,6 +888,98 @@ export default function StaffPage({ profile, onlineCount = 0, onOpenChat }) {
           <span>{stats.bannedUsers}</span>
           <p>contas banidas</p>
         </article>
+      </section>
+
+      <section className="staff-panel">
+        <div className="staff-panel__head">
+          <div>
+            <p>Avisos</p>
+            <h2>Avisos do sistema</h2>
+          </div>
+          <Megaphone size={18} />
+        </div>
+
+        <div className="staff-row" style={{ alignItems: 'stretch', flexWrap: 'wrap' }}>
+          <label className="staff-field" style={{ flex: '1 1 460px', marginBottom: 0 }}>
+            Mensagem
+            <input
+              value={announcementMessage}
+              onChange={(event) => setAnnouncementMessage(event.target.value)}
+              placeholder="Ex.: Hoje às 21h tem mais gente online nas áreas do Brasil."
+              maxLength={220}
+            />
+          </label>
+          <label className="staff-field" style={{ width: 160, marginBottom: 0 }}>
+            Duração (h)
+            <input
+              value={announcementHours}
+              onChange={(event) => setAnnouncementHours(event.target.value)}
+              inputMode="numeric"
+              placeholder="24"
+            />
+          </label>
+          <button className="staff-button" onClick={publishAnnouncement} disabled={publishingAnnouncement} style={{ alignSelf: 'flex-end' }}>
+            <Megaphone size={15} />
+            {publishingAnnouncement ? 'Publicando...' : 'Publicar aviso'}
+          </button>
+        </div>
+
+        <div className="staff-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: 18 }}>
+          <div className="staff-report">
+            <div className="staff-panel__head" style={{ marginBottom: 12 }}>
+              <div>
+                <p>Ativos</p>
+                <h2 style={{ fontSize: 18 }}>No ticker</h2>
+              </div>
+              <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>
+                {activeAnnouncements.length} ativos
+              </span>
+            </div>
+            <div className="staff-list">
+              {activeAnnouncements.length === 0 ? (
+                <div className="staff-empty">Nenhum aviso ativo.</div>
+              ) : activeAnnouncements.map((item) => (
+                <article key={item.id} className="staff-report" style={{ marginBottom: 0 }}>
+                  <div className="staff-report__top">
+                    <span className="staff-status" style={{ color: '#00d4aa', background: 'rgba(0,212,170,0.12)' }}>ativo</span>
+                    <span>{fmtAnnouncementRemaining(item.expires_at)}</span>
+                  </div>
+                  <p style={{ marginBottom: 12 }}>{item.message}</p>
+                  <div className="staff-row">
+                    <button className="danger" onClick={() => deactivateAnnouncement(item)}>Remover</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          <div className="staff-report">
+            <div className="staff-panel__head" style={{ marginBottom: 12 }}>
+              <div>
+                <p>Histórico</p>
+                <h2 style={{ fontSize: 18 }}>Últimas 48h</h2>
+              </div>
+              <span className="staff-status" style={{ color: '#ffd166', background: 'rgba(255,209,102,0.12)' }}>
+                {announcementHistory.length} registros
+              </span>
+            </div>
+            <div className="staff-list">
+              {announcementHistory.length === 0 ? (
+                <div className="staff-empty">Nenhum aviso expirado nas últimas 48h.</div>
+              ) : announcementHistory.map((item) => (
+                <article key={item.id} className="staff-report" style={{ marginBottom: 0 }}>
+                  <div className="staff-report__top">
+                    <span className={`staff-status ${item.is_active ? '' : 'staff-status--dismissed'}`}>
+                      {item.is_active ? 'ativo' : 'encerrado'}
+                    </span>
+                    <span>expirou {fmtDate(item.expires_at)}</span>
+                  </div>
+                  <p style={{ marginBottom: 0 }}>{item.message}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="staff-grid">
