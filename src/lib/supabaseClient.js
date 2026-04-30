@@ -31,6 +31,7 @@ export const supabase = createClient(
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
   - profiles.last_seen_at para limpeza de convidados inativos
   - profile_visits para "quem visitou seu perfil"
+    com limpeza automática de registros acima de 2 dias
   - profiles.bio, profiles.age
   - profile_photos para galeria de até 4 fotos com aprovação manual
   - reports.target_type, staff_note, resolved_by, resolved_at
@@ -418,6 +419,12 @@ export const supabase = createClient(
     'expire-old-region-groups',
     '0,10,20,30,40,50 * * * *',
     $$ update region_groups set is_active = false where is_active = true and expires_at is not null and expires_at < now() $$
+  );
+
+  select cron.schedule(
+    'delete-old-profile-visits',
+    '0 * * * *',
+    $$ delete from profile_visits where created_at < now() - interval '2 days' $$
   );
 
   -- Storage bucket media (criar manualmente ou via SQL)

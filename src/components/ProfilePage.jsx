@@ -170,6 +170,7 @@ export default function ProfilePage({
           .from('profile_visits')
           .select('viewer_id, source, created_at')
           .eq('viewed_id', profile.id)
+          .gte('created_at', new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString())
           .order('created_at', { ascending: false })
           .limit(50)
 

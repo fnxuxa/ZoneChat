@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
+import { REPORT_REASONS } from '../lib/reportReasons'
 import {
   isConversationFavorited,
   isConversationMuted,
@@ -16,16 +17,6 @@ const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
 const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
-
-const REPORT_REASONS = [
-  { value: 'minor', label: 'Menor de idade' },
-  { value: 'nudity_outside_18', label: 'Nudez fora dos chats +18' },
-  { value: 'harassment', label: 'Assédio ou ameaça' },
-  { value: 'spam', label: 'Spam ou golpe' },
-  { value: 'illegal', label: 'Conteúdo ilegal' },
-  { value: 'adult_outside_adult_zone', label: 'Tentou +18 fora da área +18' },
-  { value: 'other', label: 'Outro' },
-]
 
 function isCooldownActive(profile, scopes = []) {
   if (!profile?.cooldown_until) return false

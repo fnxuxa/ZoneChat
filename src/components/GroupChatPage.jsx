@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle, Flag } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
+import { REPORT_REASONS } from '../lib/reportReasons'
 
 const GROUP_SCALE_COLORS = {
   bairro: '#00d4aa', cidade: '#6c63ff', estado: '#ffa94d',
@@ -197,7 +198,7 @@ function AudioRecorder({ onRecorded, onCancel }) {
   )
 }
 
-function MsgBubble({ msg, isMe, senderProfile }) {
+function MsgBubble({ msg, isMe, senderProfile, onReport }) {
   const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const initials = senderProfile?.username?.slice(0, 2).toUpperCase() || '??'
   const isMedia = msg.type === 'image' || msg.type === 'video' || msg.type === 'audio'
@@ -208,6 +209,15 @@ function MsgBubble({ msg, isMe, senderProfile }) {
       animate={{ opacity: 1, y: 0 }}
       className={`flex gap-2 mb-3 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
     >
+      {!isMe && onReport && (
+        <button
+          onClick={() => onReport(msg)}
+          className="self-end mb-1 mr-1 text-zone-muted hover:text-zone-amber"
+          title="Denunciar mensagem"
+        >
+          <Flag className="w-3.5 h-3.5" />
+        </button>
+      )}
       {!isMe && (
         <div
           className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-display font-bold text-white flex-shrink-0 mt-1"
@@ -253,6 +263,9 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
   const [memberQuery, setMemberQuery] = useState('')
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  const [reportReason, setReportReason] = useState('minor')
+  const [reportMessage, setReportMessage] = useState(null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const fileRef = useRef(null)
@@ -450,6 +463,33 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     await sendMedia(new File([blob], `audio_${Date.now()}.webm`, { type: 'audio/webm' }))
   }
 
+  async function reportGroupMessage() {
+    if (!reportMessage) return
+    try {
+      const payload = {
+        reporter_id: profile.id,
+        reported_user_id: reportMessage.sender_id,
+        group_id: group.id,
+        message_id: reportMessage.id,
+        reason: reportReason,
+        status: 'open',
+        target_type: 'group_message',
+      }
+      let { error } = await supabase.from('reports').insert(payload)
+      if (error && String(error.message || '').includes('target_type')) {
+        const { target_type, ...fallbackPayload } = payload
+        ;({ error } = await supabase.from('reports').insert(fallbackPayload))
+      }
+      if (error) throw error
+      setShowReport(false)
+      setReportMessage(null)
+      toast.success('Denúncia enviada')
+    } catch (err) {
+      console.error('reportGroupMessage:', err)
+      toast.error('Não foi possível denunciar a mensagem.')
+    }
+  }
+
   const scaleColor = GROUP_SCALE_COLORS[group.scale?.toLowerCase()] || '#7a7a9a'
   const isFull = group.member_count >= group.max_members
   const isCreator = group.creator_id === profile.id
@@ -513,6 +553,49 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
 
       {/* Painel de membros */}
       <AnimatePresence>
+        {showReport && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-[80] bg-black/60 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.98 }}
+              className="w-full max-w-sm bg-zone-card border border-zone-border rounded-2xl p-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-zone-text font-body font-bold text-sm">Denunciar mensagem</p>
+                  <p className="text-zone-muted font-body text-xs mt-1">Escolha o motivo para ajudar a moderação.</p>
+                </div>
+                <button onClick={() => { setShowReport(false); setReportMessage(null) }} className="text-zone-muted hover:text-zone-text">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-4 space-y-2">
+                {REPORT_REASONS.map((reason) => (
+                  <label key={reason.value} className="flex items-center gap-2 rounded-xl border border-zone-border bg-zone-surface px-3 py-2 text-zone-text text-sm font-body">
+                    <input
+                      type="radio"
+                      name="group-report-reason"
+                      value={reason.value}
+                      checked={reportReason === reason.value}
+                      onChange={() => setReportReason(reason.value)}
+                    />
+                    {reason.label}
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-2 mt-4">
+                <button onClick={() => { setShowReport(false); setReportMessage(null) }} className="btn-ghost flex-1">Cancelar</button>
+                <button onClick={reportGroupMessage} className="btn-primary flex-1">Enviar</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
         {showMembers && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
@@ -622,6 +705,10 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
                 msg={msg}
                 isMe={msg.sender_id === profile.id}
                 senderProfile={profiles[msg.sender_id]}
+                onReport={(message) => {
+                  setReportMessage(message)
+                  setShowReport(true)
+                }}
               />
             ))}
             <div ref={bottomRef} />

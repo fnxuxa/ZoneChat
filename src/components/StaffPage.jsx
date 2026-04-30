@@ -11,7 +11,8 @@ const STAFF_ROLES = ['staff', 'admin', 'owner']
 
 const REPORT_REASONS = {
   minor: 'Menor de idade',
-  nudity_outside_18: 'Nudez fora dos chats +18',
+  nudity_outside_18: 'Conteúdo +18 fora da área/chat +18',
+  adult_outside_adult_zone: 'Conteúdo +18 fora da área/chat +18',
   harassment: 'Assédio ou ameaça',
   spam: 'Spam ou golpe',
   illegal: 'Conteúdo ilegal',
