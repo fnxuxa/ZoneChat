@@ -82,6 +82,60 @@ const USE_CASES = [
   },
 ]
 
+const ABOUT_SECTIONS = {
+  '/': {
+    eyebrow: 'Sobre o ZoneChat',
+    title: 'Conversa por região, não por sorte',
+    body: 'Cansou de chat aleatório que conecta você com qualquer pessoa do mundo? No ZoneChat, a ideia é diferente: você escolhe a região no mapa e conversa com pessoas que também têm interesse naquela área.',
+    notice: 'O ZoneChat ainda está começando. Para encontrar mais pessoas, entre nos horários de pico: todos os dias às 21h.',
+  },
+  '/chat-anonimo': {
+    eyebrow: 'Sobre este chat',
+    title: 'Anonimato com contexto local',
+    body: 'O ZoneChat mantém a proposta de chat anônimo, mas troca a conversa jogada ao acaso por uma área escolhida no mapa. Você entra sem perfil público e fala com quem também quer conversar naquela região digital.',
+  },
+  '/chat-com-estranhos': {
+    eyebrow: 'Sobre este chat',
+    title: 'Estranhos, mas dentro de uma área escolhida',
+    body: 'Em vez de cair em qualquer sala aleatória, aqui você define a região antes da conversa. Isso deixa o papo com estranhos mais contextual, seja para bairro, cidade, evento ou campus.',
+  },
+  '/chat-com-desconhecidos': {
+    eyebrow: 'Sobre este chat',
+    title: 'Desconhecidos com um ponto em comum',
+    body: 'O diferencial do ZoneChat é simples: você conversa com desconhecidos, mas dentro de uma zona que também faz sentido para a outra pessoa. Isso reduz a sensação de chat solto e aproxima conversas mais naturais.',
+  },
+  '/chat-18': {
+    eyebrow: 'Sobre este chat',
+    title: 'Área escolhida e consentimento no próprio chat',
+    body: 'No chat +18 do ZoneChat, a conversa adulta não fica liberada por padrão. Primeiro existe a escolha da área no mapa; depois, qualquer conteúdo +18 só pode acontecer quando os dois aceitam explicitamente dentro da conversa.',
+  },
+  '/chat-online': {
+    eyebrow: 'Sobre este chat',
+    title: 'Chat online com recorte de região',
+    body: 'O ZoneChat funciona como um chat online mais direcionado: você marca uma zona, vê quem também está disponível por ali e entra no papo sem depender de feed, algoritmo ou match demorado.',
+  },
+  '/omegle': {
+    eyebrow: 'Sobre esta alternativa',
+    title: 'Menos aleatório do que um chat tipo Omegle',
+    body: 'Se a ideia é encontrar uma alternativa ao Omegle, aqui a diferença está no contexto. O ZoneChat continua anônimo e rápido, mas você entra em conversas guiadas por uma área do mapa, não por sorte pura.',
+  },
+  '/alternativa-omegle': {
+    eyebrow: 'Sobre esta alternativa',
+    title: 'Uma alternativa ao Omegle com foco em região',
+    body: 'Para quem quer algo no espírito do Omegle, mas com mais contexto, o ZoneChat organiza as conversas por zonas temporárias no mapa. Você escolhe a área antes e conversa com quem também se interessa por ela.',
+  },
+  '/buzzr': {
+    eyebrow: 'Sobre esta alternativa',
+    title: 'Uma alternativa ao Buzzr com mapa',
+    body: 'O ZoneChat segue a ideia de conversar com desconhecidos online, mas adiciona um recorte regional. Em vez de trocar de conversa até achar algo interessante, você entra direto em uma área que faz sentido para você.',
+  },
+  '/alternativa-buzzr': {
+    eyebrow: 'Sobre esta alternativa',
+    title: 'Chat anônimo com mais direção do que o Buzzr',
+    body: 'Quem procura uma alternativa ao Buzzr encontra aqui uma proposta mais contextual. O mapa ajuda a filtrar o papo por região, evento ou bairro, mantendo o formato leve e anônimo.',
+  },
+}
+
 function useDeferredSpline(delay = 700) {
   const [enabled, setEnabled] = useState(false)
 
@@ -428,6 +482,8 @@ export default function SeoLandingPage({ page, onStart }) {
     applySeo(page)
   }, [page])
 
+  const aboutSection = ABOUT_SECTIONS[page.canonical] || ABOUT_SECTIONS['/']
+
   return (
     <div className="landing-page">
       <SeoJsonLd page={page} />
@@ -479,14 +535,14 @@ export default function SeoLandingPage({ page, onStart }) {
               animate={{ opacity: 1, y: 0 }}
               className="landing-eyebrow"
             >
-              Chat anônimo por áreas no mapa
+              {page.eyebrow}
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08 }}
             >
-              Converse com pessoas da sua região, não com alguém a 900 km.
+              {page.h1}
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 18 }}
@@ -494,7 +550,7 @@ export default function SeoLandingPage({ page, onStart }) {
               transition={{ delay: 0.16 }}
               className="landing-lead"
             >
-              O ZoneChat é um chat anônimo por áreas no mapa. Marque uma zona, entre no papo e descubra quem também está por ali.
+              {page.intro}
             </motion.p>
             <motion.div
               initial={{ opacity: 0, y: 18 }}
@@ -503,67 +559,9 @@ export default function SeoLandingPage({ page, onStart }) {
               className="landing-hero__actions"
             >
               <button onClick={onStart} className="landing-primary">
-                Entrar no ZoneChat <ArrowRight size={17} />
+                Começar agora <ArrowRight size={17} />
               </button>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              style={{
-                marginTop: 18,
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(108,99,255,0.18)',
-                borderRadius: 18,
-                padding: '18px 18px 16px',
-                maxWidth: 640,
-              }}
-            >
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 14,
-                  lineHeight: 1.65,
-                  fontFamily: 'DM Sans, sans-serif',
-                  color: '#d6d6e3',
-                }}
-              >
-                Cansou de chat aleatório que conecta você com qualquer pessoa do Mundo? No ZoneChat, a ideia é diferente: você escolhe a região no mapa e conversa com pessoas que também têm interesse naquela área.
-              </p>
-              <div
-                style={{
-                  marginTop: 14,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  borderRadius: 999,
-                  padding: '7px 12px',
-                  background: 'rgba(255, 209, 102, 0.08)',
-                  border: '1px solid rgba(255, 209, 102, 0.22)',
-                }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: '#ffd166',
-                    boxShadow: '0 0 10px rgba(255,209,102,0.55)',
-                    flexShrink: 0,
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 12,
-                    lineHeight: 1.45,
-                    fontFamily: 'DM Sans, sans-serif',
-                    color: '#ffe7a6',
-                    fontWeight: 600,
-                  }}
-                >
-                  O ZoneChat ainda está começando. Para encontrar mais pessoas, entre nos horários de pico: todos os dias às 21h.
-                </span>
-              </div>
+              <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
             <OnlineCounter />
             <div className="landing-keywords" aria-label="Tópicos">
@@ -572,6 +570,32 @@ export default function SeoLandingPage({ page, onStart }) {
               ))}
             </div>
           </div>
+        </section>
+
+        <section className="landing-section landing-section--about">
+          <motion.div
+            className="landing-about"
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ duration: 0.6, ease: 'easeOut' }}
+          >
+            <div className="landing-section__head">
+              <p>{aboutSection.eyebrow}</p>
+              <h2>{aboutSection.title}</h2>
+            </div>
+            <div className="landing-about__cards">
+              <article className="landing-about__card">
+                <p>{aboutSection.body}</p>
+              </article>
+              {aboutSection.notice ? (
+                <article className="landing-about__card landing-about__card--notice">
+                  <span className="landing-about__dot" aria-hidden="true" />
+                  <p>{aboutSection.notice}</p>
+                </article>
+              ) : null}
+            </div>
+          </motion.div>
         </section>
 
         <section className="landing-section landing-section--features">
