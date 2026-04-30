@@ -479,14 +479,14 @@ export default function SeoLandingPage({ page, onStart }) {
               animate={{ opacity: 1, y: 0 }}
               className="landing-eyebrow"
             >
-              {page.eyebrow}
+              Chat anônimo por áreas no mapa
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08 }}
             >
-              {page.h1}
+              Converse com pessoas da sua região, não com alguém a 900 km.
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 18 }}
@@ -494,7 +494,7 @@ export default function SeoLandingPage({ page, onStart }) {
               transition={{ delay: 0.16 }}
               className="landing-lead"
             >
-              {page.intro}
+              O ZoneChat é um chat anônimo por áreas no mapa. Marque uma zona, entre no papo e descubra quem também está por ali.
             </motion.p>
             <motion.div
               initial={{ opacity: 0, y: 18 }}
@@ -503,9 +503,67 @@ export default function SeoLandingPage({ page, onStart }) {
               className="landing-hero__actions"
             >
               <button onClick={onStart} className="landing-primary">
-                Começar agora <ArrowRight size={17} />
+                Entrar no ZoneChat <ArrowRight size={17} />
               </button>
-              <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              style={{
+                marginTop: 18,
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(108,99,255,0.18)',
+                borderRadius: 18,
+                padding: '18px 18px 16px',
+                maxWidth: 640,
+              }}
+            >
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 14,
+                  lineHeight: 1.65,
+                  fontFamily: 'DM Sans, sans-serif',
+                  color: '#d6d6e3',
+                }}
+              >
+                Cansou de chat aleatório que conecta você com qualquer pessoa do Mundo? No ZoneChat, a ideia é diferente: você escolhe a região no mapa e conversa com pessoas que também têm interesse naquela área.
+              </p>
+              <div
+                style={{
+                  marginTop: 14,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderRadius: 999,
+                  padding: '7px 12px',
+                  background: 'rgba(255, 209, 102, 0.08)',
+                  border: '1px solid rgba(255, 209, 102, 0.22)',
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#ffd166',
+                    boxShadow: '0 0 10px rgba(255,209,102,0.55)',
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1.45,
+                    fontFamily: 'DM Sans, sans-serif',
+                    color: '#ffe7a6',
+                    fontWeight: 600,
+                  }}
+                >
+                  O ZoneChat ainda está começando. Para encontrar mais pessoas, entre nos horários de pico: todos os dias às 21h.
+                </span>
+              </div>
             </motion.div>
             <OnlineCounter />
             <div className="landing-keywords" aria-label="Tópicos">
