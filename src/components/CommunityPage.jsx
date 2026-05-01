@@ -26,8 +26,8 @@ function timeAgo(dateStr) {
   return `há ${Math.floor(h / 24)} dia(s)`
 }
 
-function PollCard({ poll, votes, profile, onVote, onNavigateToLogin }) {
-  const userVote = votes.find((item) => item.user_id === profile?.id)?.option_index ?? null
+function PollCard({ poll, votes, currentUserId, canVote, onVote, onNavigateToLogin }) {
+  const userVote = votes.find((item) => item.user_id === currentUserId)?.option_index ?? null
   const totalVotes = votes.length
   const endsAtText = poll.ends_at ? ` · encerra em ${Math.ceil((new Date(poll.ends_at) - Date.now()) / 3600000)}h` : ''
 
@@ -59,19 +59,19 @@ function PollCard({ poll, votes, profile, onVote, onNavigateToLogin }) {
               key={`${poll.id}-${index}`}
               type="button"
               onClick={() => {
-                if (!profile) return
+                if (!canVote) return
                 onVote(poll.id, index)
               }}
-              disabled={!profile}
+              disabled={!canVote}
               style={{
                 width: '100%',
                 borderRadius: 10,
                 border: '1px solid rgba(108,99,255,0.2)',
                 background: 'rgba(108,99,255,0.1)',
-                color: profile ? '#e8e8f0' : '#7a7a9a',
+                color: canVote ? '#e8e8f0' : '#7a7a9a',
                 padding: '10px 12px',
                 textAlign: 'left',
-                cursor: profile ? 'pointer' : 'not-allowed',
+                cursor: canVote ? 'pointer' : 'not-allowed',
                 fontSize: 12,
                 fontFamily: 'DM Sans, sans-serif',
                 fontWeight: 700,
@@ -83,7 +83,7 @@ function PollCard({ poll, votes, profile, onVote, onNavigateToLogin }) {
         })}
       </div>
 
-      {!profile && userVote === null && (
+      {!canVote && userVote === null && (
         <p style={{ color: '#ffa94d', fontSize: 11, margin: '10px 0 0', fontFamily: 'DM Sans, sans-serif' }}>
           Crie uma conta para votar →
           <button
@@ -122,7 +122,28 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   const [pollLoading, setPollLoading] = useState(true)
   const [historyPolls, setHistoryPolls] = useState([])
   const [showHistory, setShowHistory] = useState(false)
+  const [authUserId, setAuthUserId] = useState(null)
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function syncAuthUser() {
+      const { data } = await supabase.auth.getUser()
+      if (!cancelled) setAuthUserId(data?.user?.id || null)
+    }
+
+    syncAuthUser()
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUserId(session?.user?.id || null)
+    })
+
+    return () => {
+      cancelled = true
+      authListener?.subscription?.unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     fetchPosts(1, false)
@@ -154,20 +175,21 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   }, [])
 
   useEffect(() => {
-    if (!profile?.id) {
+    const activeUserId = authUserId || profile?.id || null
+    if (!activeUserId) {
       setLikedIds(new Set())
       return
     }
 
     let cancelled = false
     async function loadLikes() {
-      const { data } = await supabase.from('community_likes').select('post_id').eq('user_id', profile.id)
+      const { data } = await supabase.from('community_likes').select('post_id').eq('user_id', activeUserId)
       if (!cancelled) setLikedIds(new Set((data || []).map((item) => item.post_id)))
     }
 
     loadLikes()
     return () => { cancelled = true }
-  }, [profile?.id])
+  }, [authUserId, profile?.id])
 
   useEffect(() => {
     fetchRanking()
@@ -313,7 +335,8 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   }
 
   async function handleToggleLike(post) {
-    if (!profile?.id) {
+    const activeUserId = authUserId || profile?.id || null
+    if (!activeUserId) {
       toast.info('Crie uma conta para curtir')
       return
     }
@@ -321,10 +344,10 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
     const isLiked = likedIds.has(post.id)
     try {
       if (isLiked) {
-        const { error } = await supabase.from('community_likes').delete().eq('post_id', post.id).eq('user_id', profile.id)
+        const { error } = await supabase.from('community_likes').delete().eq('post_id', post.id).eq('user_id', activeUserId)
         if (error) throw error
       } else {
-        const { error } = await supabase.from('community_likes').insert({ post_id: post.id, user_id: profile.id })
+        const { error } = await supabase.from('community_likes').insert({ post_id: post.id, user_id: activeUserId })
         if (error) throw error
       }
 
@@ -347,12 +370,13 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   }
 
   async function handleReport(postId) {
-    if (!profile?.id) {
+    const activeUserId = authUserId || profile?.id || null
+    if (!activeUserId) {
       toast.info('Crie uma conta para denunciar')
       return
     }
     try {
-      const { error } = await supabase.from('community_reports').insert({ post_id: postId, user_id: profile.id })
+      const { error } = await supabase.from('community_reports').insert({ post_id: postId, user_id: activeUserId })
       if (error) throw error
       toast.success('Denúncia enviada')
     } catch (err) {
@@ -363,13 +387,13 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
 
   async function handleVote(pollId, optionIndex) {
     const poll = activePolls.find((item) => item.id === pollId)
-    if (!poll || !profile?.id) return
+    if (!poll || !authUserId) return
     try {
-      const { error } = await supabase.from('poll_votes').insert({ poll_id: poll.id, user_id: profile.id, option_index: optionIndex })
+      const { error } = await supabase.from('poll_votes').insert({ poll_id: poll.id, user_id: authUserId, option_index: optionIndex })
       if (error) throw error
       setPollVotesMap((prev) => ({
         ...prev,
-        [poll.id]: [...(prev[poll.id] || []), { option_index: optionIndex, user_id: profile.id }],
+        [poll.id]: [...(prev[poll.id] || []), { option_index: optionIndex, user_id: authUserId }],
       }))
     } catch (err) {
       console.error('community vote:', err)
@@ -591,7 +615,8 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                     key={poll.id}
                     poll={poll}
                     votes={pollVotesMap[poll.id] || []}
-                    profile={profile}
+                    currentUserId={authUserId || profile?.id || null}
+                    canVote={Boolean(authUserId || profile?.id)}
                     onVote={handleVote}
                     onNavigateToLogin={onNavigateToLogin}
                   />
@@ -612,7 +637,8 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                           key={poll.id}
                           poll={poll}
                           votes={pollVotesMap[poll.id] || []}
-                          profile={profile}
+                          currentUserId={authUserId || profile?.id || null}
+                          canVote={Boolean(authUserId || profile?.id)}
                           onVote={handleVote}
                           onNavigateToLogin={onNavigateToLogin}
                         />
