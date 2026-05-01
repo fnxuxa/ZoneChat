@@ -53,6 +53,7 @@ export const supabase = createClient(
 
   Para mural da comunidade com imagem e limite anti-spam:
   - Rode supabase/community-wall.sql
+  - Rode supabase/community-like-counts.sql para sincronizar `community_posts.likes`
   - Bucket `community-images` fica público com limite de 5 MB por imagem
   - Guests autenticados podem postar, mas com limite mais baixo por hora
 
