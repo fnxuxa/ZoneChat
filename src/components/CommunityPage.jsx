@@ -146,6 +146,14 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   }, [])
 
   useEffect(() => {
+    const interval = setInterval(() => {
+      fetchPosts(1, false, true)
+    }, 30000)
+
+    return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
     if (!profile?.id) {
       setLikedIds(new Set())
       return
@@ -171,8 +179,8 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
     fetchPolls()
   }, [profile?.id])
 
-  async function fetchPosts(nextPage = 1, append = false) {
-    if (!append) setLoadingPosts(true)
+  async function fetchPosts(nextPage = 1, append = false, silent = false) {
+    if (!append && !silent) setLoadingPosts(true)
     try {
       const { data, error } = await supabase
         .from('community_posts')
@@ -190,7 +198,7 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
       console.error('community posts:', err)
       if (!append) setPosts([])
     } finally {
-      if (!append) setLoadingPosts(false)
+      if (!append && !silent) setLoadingPosts(false)
     }
   }
 
@@ -279,13 +287,23 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
         image_url: uploadedUrl,
       }
 
-      const { error } = await supabase.from('community_posts').insert(payload)
+      const { data: insertedPost, error } = await supabase
+        .from('community_posts')
+        .insert(payload)
+        .select('id, content, city, likes, created_at, image_url')
+        .single()
       if (error) throw error
+
+      if (insertedPost) {
+        setPosts((prev) => [insertedPost, ...prev.filter((item) => item.id !== insertedPost.id)])
+      }
 
       setContent('')
       setCity('')
       setImageFile(null)
+      if (imagePreview) URL.revokeObjectURL(imagePreview)
       setImagePreview('')
+      if (fileInputRef.current) fileInputRef.current.value = ''
     } catch (err) {
       console.error('submit community post:', err)
       toast.error(err?.message || 'Não foi possível publicar.')
@@ -450,12 +468,13 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                 </button>
               </div>
               {imagePreview && (
-                <div style={{ marginTop: 10, position: 'relative', width: 'fit-content' }}>
-                  <img src={imagePreview} alt="preview" style={{ maxHeight: 120, borderRadius: 10, display: 'block' }} />
+                <div style={{ marginTop: 10, position: 'relative', width: 'fit-content', maxWidth: '100%' }}>
+                  <img src={imagePreview} alt="preview" style={{ display: 'block', width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: 160, borderRadius: 10 }} />
                   <button
                     type="button"
                     onClick={() => {
                       setImageFile(null)
+                      if (imagePreview) URL.revokeObjectURL(imagePreview)
                       setImagePreview('')
                       if (fileInputRef.current) fileInputRef.current.value = ''
                     }}
@@ -478,14 +497,20 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
               </article>
             ) : posts.map((post) => (
               <article key={post.id} style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
-                <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, lineHeight: 1.6, fontFamily: 'DM Sans, sans-serif' }}>{post.content}</p>
+                <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, lineHeight: 1.6, fontFamily: 'DM Sans, sans-serif', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{post.content}</p>
                 {post.city && (
                   <div style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999, padding: '4px 8px', background: 'rgba(108,99,255,0.12)', color: '#9f99ff', fontSize: 11, fontWeight: 700 }}>
                     📍 {post.city}
                   </div>
                 )}
                 {post.image_url && (
-                  <img src={post.image_url} alt={post.city || 'post da comunidade'} style={{ maxWidth: '100%', borderRadius: 10, marginTop: 8, maxHeight: 300, objectFit: 'cover' }} />
+                  <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', background: '#0f0f18', border: '1px solid #242436' }}>
+                    <img
+                      src={post.image_url}
+                      alt={post.city || 'post da comunidade'}
+                      style={{ display: 'block', width: '100%', maxWidth: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', background: '#0f0f18' }}
+                    />
+                  </div>
                 )}
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ color: '#7a7a9a', fontSize: 11 }}>{timeAgo(post.created_at)}</span>
