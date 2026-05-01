@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import 'leaflet/dist/leaflet.css'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import AnnouncementTicker from './AnnouncementTicker.jsx'
+import PollWidget from './PollWidget.jsx'
 
 const OVERLAP_THRESHOLD = 0.25
 const INITIAL_MAP_CENTER = [15, 0]
@@ -1752,6 +1753,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
       <AnnouncementTicker compact={isCompactMapUi} />
+      <PollWidget profile={profile} supabase={supabase} />
       <MapContainer
         center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
         style={{ width: '100%', height: '100%' }}

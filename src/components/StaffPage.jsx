@@ -286,6 +286,12 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const [announcementMessage, setAnnouncementMessage] = useState('')
   const [announcementHours, setAnnouncementHours] = useState('24')
   const [publishingAnnouncement, setPublishingAnnouncement] = useState(false)
+  const [polls, setPolls] = useState([])
+  const [newQuestion, setNewQuestion] = useState('')
+  const [newOptions, setNewOptions] = useState(['', ''])
+  const [pollEndsAt, setPollEndsAt] = useState('')
+  const [savingPoll, setSavingPoll] = useState(false)
+  const [communityPosts, setCommunityPosts] = useState([])
   const PLACES_PER_PAGE = 6
   const reportsRef = useRef(null)
   const onlineRef = useRef(null)
@@ -550,6 +556,8 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         placeLogsResult,
         activeAnnouncementsResult,
         announcementHistoryResult,
+        pollsResult,
+        communityPostsResult,
       ] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
@@ -602,6 +610,16 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           .gte('expires_at', historyCutoff)
           .order('expires_at', { ascending: false })
           .limit(30),
+        supabase
+          .from('polls')
+          .select('*, poll_votes(count)')
+          .order('created_at', { ascending: false })
+          .limit(50),
+        supabase
+          .from('community_posts')
+          .select('*, community_reports(count)')
+          .order('created_at', { ascending: false })
+          .limit(50),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -678,6 +696,12 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       if (announcementHistoryResult.error && !String(announcementHistoryResult.error.message || '').includes('announcements')) {
         throw announcementHistoryResult.error
       }
+      if (pollsResult.error && !String(pollsResult.error.message || '').includes('polls')) {
+        throw pollsResult.error
+      }
+      if (communityPostsResult.error && !String(communityPostsResult.error.message || '').includes('community_posts')) {
+        throw communityPostsResult.error
+      }
       const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
         ...photo,
         previewUrl: await getSignedMediaUrl(photo.storage_path),
@@ -688,6 +712,8 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       setPlaceLogs(placeLogsResult.data || [])
       setActiveAnnouncements(activeAnnouncementsResult.data || [])
       setAnnouncementHistory(announcementHistoryResult.data || [])
+      setPolls(pollsResult.data || [])
+      setCommunityPosts(communityPostsResult.data || [])
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
@@ -753,6 +779,85 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
     } catch (err) {
       console.error('deactivateAnnouncement:', err)
       toast.error(err?.message || 'Não foi possível remover o aviso.')
+    }
+  }
+
+  async function publishPoll() {
+    const question = newQuestion.trim()
+    const options = newOptions.map((item) => item.trim()).filter(Boolean)
+    if (!question || options.length < 2) {
+      toast.error('Preencha a pergunta e pelo menos 2 opções.')
+      return
+    }
+
+    setSavingPoll(true)
+    try {
+      const { error } = await supabase.from('polls').insert({
+        question,
+        options,
+        ends_at: pollEndsAt || null,
+      })
+      if (error) throw error
+      setNewQuestion('')
+      setNewOptions(['', ''])
+      setPollEndsAt('')
+      await loadData()
+      toast.success('Enquete publicada.')
+    } catch (err) {
+      console.error('publishPoll:', err)
+      toast.error(err?.message || 'Não foi possível publicar a enquete.')
+    } finally {
+      setSavingPoll(false)
+    }
+  }
+
+  async function closePoll(pollId) {
+    try {
+      const { error } = await supabase.from('polls').update({ is_active: false }).eq('id', pollId)
+      if (error) throw error
+      setPolls((prev) => prev.map((item) => (item.id === pollId ? { ...item, is_active: false } : item)))
+      toast.success('Enquete encerrada.')
+    } catch (err) {
+      console.error('closePoll:', err)
+      toast.error('Não foi possível encerrar a enquete.')
+    }
+  }
+
+  async function deletePoll(pollId) {
+    if (!window.confirm('Excluir esta enquete?')) return
+    try {
+      const { error } = await supabase.from('polls').delete().eq('id', pollId)
+      if (error) throw error
+      setPolls((prev) => prev.filter((item) => item.id !== pollId))
+      toast.success('Enquete excluída.')
+    } catch (err) {
+      console.error('deletePoll:', err)
+      toast.error('Não foi possível excluir a enquete.')
+    }
+  }
+
+  async function updateCommunityPostVisibility(postId, isVisible) {
+    try {
+      const { error } = await supabase.from('community_posts').update({ is_visible: isVisible }).eq('id', postId)
+      if (error) throw error
+      setCommunityPosts((prev) => prev.map((item) => (item.id === postId ? { ...item, is_visible: isVisible } : item)))
+      toast.success(isVisible ? 'Post restaurado.' : 'Post ocultado.')
+    } catch (err) {
+      console.error('updateCommunityPostVisibility:', err)
+      toast.error('Não foi possível atualizar o post.')
+    }
+  }
+
+  async function deleteCommunityPost(postId) {
+    if (!window.confirm('Excluir este post da comunidade?')) return
+    try {
+      const { error } = await supabase.from('community_posts').delete().eq('id', postId)
+      if (error) throw error
+      setCommunityPosts((prev) => prev.filter((item) => item.id !== postId))
+      toast.success('Post excluído.')
+    } catch (err) {
+      console.error('deleteCommunityPost:', err)
+      toast.error('Não foi possível excluir o post.')
     }
   }
 
@@ -1320,6 +1425,133 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="staff-grid staff-grid--ops">
+        <div className="staff-panel">
+          <div className="staff-panel__head">
+            <div>
+              <p>Enquetes</p>
+              <h2>Publicar e moderar</h2>
+            </div>
+          </div>
+          <div className="staff-list">
+            <label className="staff-field">
+              Pergunta
+              <input value={newQuestion} onChange={(event) => setNewQuestion(event.target.value)} placeholder="Ex.: Qual área está mais animada hoje?" />
+            </label>
+            {newOptions.map((option, index) => (
+              <label key={`poll-option-${index}`} className="staff-field" style={{ marginBottom: 0 }}>
+                Opção {index + 1}
+                <div className="staff-row" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    value={option}
+                    onChange={(event) => setNewOptions((prev) => prev.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
+                    placeholder={`Opção ${index + 1}`}
+                  />
+                  {newOptions.length > 2 && (
+                    <button type="button" className="danger" onClick={() => setNewOptions((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}>
+                      ×
+                    </button>
+                  )}
+                </div>
+              </label>
+            ))}
+            <div className="staff-row">
+              {newOptions.length < 4 && (
+                <button type="button" onClick={() => setNewOptions((prev) => [...prev, ''])}>+ Opção</button>
+              )}
+            </div>
+            <label className="staff-field">
+              Encerra em
+              <input type="datetime-local" value={pollEndsAt} onChange={(event) => setPollEndsAt(event.target.value)} />
+            </label>
+            <button className="staff-button" onClick={publishPoll} disabled={savingPoll}>
+              {savingPoll ? 'Publicando...' : 'Publicar enquete'}
+            </button>
+          </div>
+        </div>
+
+        <div className="staff-panel staff-panel--wide">
+          <div className="staff-panel__head">
+            <div>
+              <p>Lista</p>
+              <h2>Enquetes existentes</h2>
+            </div>
+          </div>
+          <div className="staff-list">
+            {polls.length === 0 ? (
+              <div className="staff-empty">Nenhuma enquete encontrada.</div>
+            ) : polls.map((poll) => {
+              const voteCount = Array.isArray(poll.poll_votes)
+                ? Number(poll.poll_votes[0]?.count || 0)
+                : Number(poll.poll_votes?.count || 0)
+              return (
+                <article key={poll.id} className="staff-report">
+                  <div className="staff-report__top">
+                    <span className="staff-status" style={{ color: poll.is_active ? '#00d4aa' : '#c5c5d6', background: poll.is_active ? 'rgba(0,212,170,0.12)' : 'rgba(122,122,154,0.14)' }}>
+                      {poll.is_active ? 'ativa' : 'encerrada'}
+                    </span>
+                    <span>{voteCount} voto(s)</span>
+                    <span>{fmtDate(poll.created_at)}</span>
+                  </div>
+                  <h3>{poll.question}</h3>
+                  <p>{(poll.options || []).join(' · ')}</p>
+                  <div className="staff-row">
+                    {poll.is_active && <button onClick={() => closePoll(poll.id)}>Encerrar</button>}
+                    <button className="danger" onClick={() => deletePoll(poll.id)}>Excluir</button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="staff-panel">
+        <div className="staff-panel__head">
+          <div>
+            <p>Comunidade</p>
+            <h2>Mural da comunidade</h2>
+          </div>
+        </div>
+        <div className="staff-list">
+          {communityPosts.length === 0 ? (
+            <div className="staff-empty">Nenhum post da comunidade encontrado.</div>
+          ) : communityPosts.map((post) => {
+            const reportCount = Array.isArray(post.community_reports)
+              ? Number(post.community_reports[0]?.count || 0)
+              : Number(post.community_reports?.count || 0)
+            return (
+              <article key={post.id} className="staff-report">
+                <div className="staff-report__top">
+                  <span className="staff-status" style={{ color: post.is_visible === false ? '#c5c5d6' : '#00d4aa', background: post.is_visible === false ? 'rgba(122,122,154,0.14)' : 'rgba(0,212,170,0.12)' }}>
+                    {post.is_visible === false ? 'oculto' : 'visível'}
+                  </span>
+                  {reportCount > 0 && (
+                    <span className="staff-status" style={{ color: '#ff8787', background: 'rgba(255,135,135,0.12)' }}>
+                      {reportCount} denúncia(s)
+                    </span>
+                  )}
+                  <span>{fmtDate(post.created_at)}</span>
+                </div>
+                <h3>{post.city || 'Sem cidade'}</h3>
+                <p>{post.content}</p>
+                {post.image_url ? (
+                  <img src={post.image_url} alt={post.city || 'post da comunidade'} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 10, marginTop: 8 }} />
+                ) : null}
+                <div className="staff-row" style={{ marginTop: 10 }}>
+                  {post.is_visible === false ? (
+                    <button onClick={() => updateCommunityPostVisibility(post.id, true)}>Restaurar</button>
+                  ) : (
+                    <button onClick={() => updateCommunityPostVisibility(post.id, false)}>Ocultar</button>
+                  )}
+                  <button className="danger" onClick={() => deleteCommunityPost(post.id)}>Excluir</button>
+                </div>
+              </article>
+            )
+          })}
         </div>
       </section>
 

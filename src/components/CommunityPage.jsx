@@ -1,0 +1,545 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Flag, Heart, Image as ImageIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { supabase } from '../lib/supabaseClient'
+
+function timeAgo(dateStr) {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `há ${h}h`
+  return `há ${Math.floor(h / 24)} dia(s)`
+}
+
+function PollCard({ poll, votes, profile, onVote, onNavigateToLogin }) {
+  const userVote = votes.find((item) => item.user_id === profile?.id)?.option_index ?? null
+  const totalVotes = votes.length
+  const endsAtText = poll.ends_at ? ` · encerra em ${Math.ceil((new Date(poll.ends_at) - Date.now()) / 3600000)}h` : ''
+
+  return (
+    <article style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#151520', padding: 14 }}>
+      <p style={{ margin: 0, color: '#f4f4fb', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 16 }}>
+        {poll.question}
+      </p>
+      <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+        {(poll.options || []).map((option, index) => {
+          const count = votes.filter((item) => item.option_index === index).length
+          const percent = Math.round((count / totalVotes) * 100) || 0
+          if (userVote !== null) {
+            const isMine = userVote === index
+            return (
+              <div key={`${poll.id}-${index}`} style={{ position: 'relative', overflow: 'hidden', borderRadius: 10, border: `1px solid ${isMine ? 'rgba(108,99,255,0.5)' : '#2a2a3d'}`, background: '#101019', padding: '9px 10px' }}>
+                <div style={{ position: 'absolute', inset: 0, width: `${percent}%`, background: 'rgba(108,99,255,0.16)' }} />
+                <div style={{ position: 'relative', zIndex: 1, display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                  <span style={{ color: isMine ? '#9f99ff' : '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>{option}</span>
+                  <span style={{ color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Mono, monospace' }}>{percent}%</span>
+                </div>
+              </div>
+            )
+          }
+
+          return (
+            <button
+              key={`${poll.id}-${index}`}
+              type="button"
+              onClick={() => {
+                if (!profile) return
+                onVote(poll.id, index)
+              }}
+              disabled={!profile}
+              style={{
+                width: '100%',
+                borderRadius: 10,
+                border: '1px solid rgba(108,99,255,0.2)',
+                background: 'rgba(108,99,255,0.1)',
+                color: profile ? '#e8e8f0' : '#7a7a9a',
+                padding: '10px 12px',
+                textAlign: 'left',
+                cursor: profile ? 'pointer' : 'not-allowed',
+                fontSize: 12,
+                fontFamily: 'DM Sans, sans-serif',
+                fontWeight: 700,
+              }}
+            >
+              {option}
+            </button>
+          )
+        })}
+      </div>
+
+      {!profile && userVote === null && (
+        <p style={{ color: '#ffa94d', fontSize: 11, margin: '10px 0 0', fontFamily: 'DM Sans, sans-serif' }}>
+          Crie uma conta para votar →
+          <button
+            type="button"
+            onClick={onNavigateToLogin}
+            style={{ marginLeft: 6, background: 'none', border: 0, color: '#9f99ff', cursor: 'pointer', fontWeight: 700 }}
+          >
+            Entrar
+          </button>
+        </p>
+      )}
+
+      <p style={{ margin: '10px 0 0', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+        {totalVotes} voto(s){endsAtText}
+      </p>
+    </article>
+  )
+}
+
+export default function CommunityPage({ profile, onNavigateToLogin }) {
+  const [tab, setTab] = useState('mural')
+  const [posts, setPosts] = useState([])
+  const [loadingPosts, setLoadingPosts] = useState(true)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(true)
+  const [content, setContent] = useState('')
+  const [city, setCity] = useState('')
+  const [imageFile, setImageFile] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [likedIds, setLikedIds] = useState(() => new Set())
+  const [ranking, setRanking] = useState([])
+  const [rankingLoading, setRankingLoading] = useState(true)
+  const [activePolls, setActivePolls] = useState([])
+  const [pollVotesMap, setPollVotesMap] = useState({})
+  const [pollLoading, setPollLoading] = useState(true)
+  const [historyPolls, setHistoryPolls] = useState([])
+  const [showHistory, setShowHistory] = useState(false)
+  const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    fetchPosts(1, false)
+  }, [])
+
+  useEffect(() => {
+    if (page === 1) return
+    fetchPosts(page, true)
+  }, [page])
+
+  useEffect(() => {
+    const channel = supabase.channel('community_posts')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_posts' }, (payload) => {
+        setPosts((prev) => [payload.new, ...prev.filter((item) => item.id !== payload.new.id)])
+      })
+      .subscribe()
+
+    return () => {
+      channel.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!profile?.id) {
+      setLikedIds(new Set())
+      return
+    }
+
+    let cancelled = false
+    async function loadLikes() {
+      const { data } = await supabase.from('community_likes').select('post_id').eq('user_id', profile.id)
+      if (!cancelled) setLikedIds(new Set((data || []).map((item) => item.post_id)))
+    }
+
+    loadLikes()
+    return () => { cancelled = true }
+  }, [profile?.id])
+
+  useEffect(() => {
+    fetchRanking()
+    const interval = setInterval(fetchRanking, 60000)
+    return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    fetchPolls()
+  }, [profile?.id])
+
+  async function fetchPosts(nextPage = 1, append = false) {
+    if (!append) setLoadingPosts(true)
+    try {
+      const { data, error } = await supabase
+        .from('community_posts')
+        .select('id, content, city, likes, created_at, image_url')
+        .eq('is_visible', true)
+        .order('created_at', { ascending: false })
+        .range((nextPage - 1) * 10, nextPage * 10 - 1)
+
+      if (error) throw error
+
+      const rows = data || []
+      setHasMore(rows.length >= 10)
+      setPosts((prev) => append ? [...prev, ...rows.filter((row) => !prev.some((item) => item.id === row.id))] : rows)
+    } catch (err) {
+      console.error('community posts:', err)
+      if (!append) setPosts([])
+    } finally {
+      if (!append) setLoadingPosts(false)
+    }
+  }
+
+  async function fetchRanking() {
+    setRankingLoading(true)
+    try {
+      const { data, error } = await supabase.rpc('ranking_cidades')
+      if (error) throw error
+      setRanking(data || [])
+    } catch (err) {
+      console.error('ranking cidades:', err)
+      setRanking([])
+    } finally {
+      setRankingLoading(false)
+    }
+  }
+
+  async function fetchPolls() {
+    setPollLoading(true)
+    try {
+      const nowIso = new Date().toISOString()
+      const [activeResult, historyResult] = await Promise.all([
+        supabase
+          .from('polls')
+          .select('id, question, options, ends_at')
+          .eq('is_active', true)
+          .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('polls')
+          .select('id, question, options, ends_at, is_active')
+          .eq('is_active', false)
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ])
+
+      if (activeResult.error) throw activeResult.error
+      if (historyResult.error) throw historyResult.error
+
+      const nextPolls = activeResult.data || []
+      setActivePolls(nextPolls)
+      setHistoryPolls(historyResult.data || [])
+
+      const nextVotesMap = {}
+      await Promise.all(nextPolls.concat(historyResult.data || []).map(async (poll) => {
+        const { data } = await supabase.from('poll_votes').select('option_index, user_id').eq('poll_id', poll.id)
+        nextVotesMap[poll.id] = data || []
+      }))
+      setPollVotesMap(nextVotesMap)
+    } catch (err) {
+      console.error('community polls:', err)
+      setActivePolls([])
+      setHistoryPolls([])
+      setPollVotesMap({})
+    } finally {
+      setPollLoading(false)
+    }
+  }
+
+  async function handleSubmitPost() {
+    if (!content.trim() || submitting) return
+    setSubmitting(true)
+    try {
+      let uploadedUrl = null
+      if (imageFile) {
+        const filePath = `${Date.now()}_${imageFile.name}`
+        const { error: uploadError } = await supabase.storage.from('community-images').upload(filePath, imageFile, { upsert: false })
+        if (uploadError) throw uploadError
+        const { data } = supabase.storage.from('community-images').getPublicUrl(filePath)
+        uploadedUrl = data?.publicUrl || null
+      }
+
+      const payload = {
+        content: content.trim(),
+        city: city.trim() || null,
+        user_id: profile?.id || null,
+        image_url: uploadedUrl,
+      }
+
+      const { error } = await supabase.from('community_posts').insert(payload)
+      if (error) throw error
+
+      setContent('')
+      setCity('')
+      setImageFile(null)
+      setImagePreview('')
+    } catch (err) {
+      console.error('submit community post:', err)
+      toast.error(err?.message || 'Não foi possível publicar.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleToggleLike(post) {
+    if (!profile?.id) {
+      toast.info('Crie uma conta para curtir')
+      return
+    }
+
+    const isLiked = likedIds.has(post.id)
+    try {
+      if (isLiked) {
+        const { error } = await supabase.from('community_likes').delete().eq('post_id', post.id).eq('user_id', profile.id)
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from('community_likes').insert({ post_id: post.id, user_id: profile.id })
+        if (error) throw error
+      }
+
+      setLikedIds((prev) => {
+        const next = new Set(prev)
+        if (isLiked) next.delete(post.id)
+        else next.add(post.id)
+        return next
+      })
+
+      setPosts((prev) => prev.map((item) => (
+        item.id === post.id
+          ? { ...item, likes: Math.max(0, Number(item.likes || 0) + (isLiked ? -1 : 1)) }
+          : item
+      )))
+    } catch (err) {
+      console.error('toggle community like:', err)
+      toast.error('Não foi possível curtir agora')
+    }
+  }
+
+  async function handleReport(postId) {
+    if (!profile?.id) {
+      toast.info('Crie uma conta para denunciar')
+      return
+    }
+    try {
+      const { error } = await supabase.from('community_reports').insert({ post_id: postId, user_id: profile.id })
+      if (error) throw error
+      toast.success('Denúncia enviada')
+    } catch (err) {
+      console.error('community report:', err)
+      toast.error('Não foi possível denunciar agora')
+    }
+  }
+
+  async function handleVote(pollId, optionIndex) {
+    const poll = activePolls.find((item) => item.id === pollId)
+    if (!poll || !profile?.id) return
+    try {
+      await supabase.from('poll_votes').insert({ poll_id: poll.id, user_id: profile.id, option_index: optionIndex })
+      setPollVotesMap((prev) => ({
+        ...prev,
+        [poll.id]: [...(prev[poll.id] || []), { option_index: optionIndex, user_id: profile.id }],
+      }))
+    } catch (err) {
+      console.error('community vote:', err)
+    }
+  }
+
+  function handleFileChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setImageFile(file)
+    setImagePreview(URL.createObjectURL(file))
+  }
+
+  const rankingMax = ranking[0]?.count || 1
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-zone-bg">
+      <div className="px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur">
+        <h2 className="font-display font-bold text-base text-zone-text">Comunidade</h2>
+        <p className="text-zone-muted text-xs font-body mt-1">Mural local, ranking por cidade e enquetes abertas.</p>
+      </div>
+
+      <div className="px-4 pt-3 flex gap-2 border-b border-zone-border bg-zone-surface/60">
+        {[
+          ['mural', 'Mural'],
+          ['ranking', 'Ranking'],
+          ['polls', 'Enquetes'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            style={{
+              border: 0,
+              borderBottom: tab === id ? '2px solid #6c63ff' : '2px solid transparent',
+              background: 'transparent',
+              color: tab === id ? '#e8e8f0' : '#7a7a9a',
+              padding: '10px 4px 9px',
+              fontFamily: 'DM Sans, sans-serif',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        {tab === 'mural' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <article style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
+              <textarea
+                value={content}
+                onChange={(event) => setContent(event.target.value.slice(0, 280))}
+                placeholder="O que está rolando na sua região?"
+                rows={4}
+                style={{ width: '100%', resize: 'vertical', border: '1px solid #2a2a3d', borderRadius: 12, background: '#0a0a0f', color: '#e8e8f0', padding: 12, fontFamily: 'DM Sans, sans-serif', fontSize: 13, outline: 'none' }}
+              />
+              <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  value={city}
+                  onChange={(event) => setCity(event.target.value)}
+                  placeholder="Cidade (opcional)"
+                  style={{ flex: '1 1 180px', minHeight: 40, border: '1px solid #2a2a3d', borderRadius: 12, background: '#0a0a0f', color: '#e8e8f0', padding: '0 12px', fontFamily: 'DM Sans, sans-serif', fontSize: 13, outline: 'none' }}
+                />
+                <span style={{ color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Mono, monospace' }}>{280 - content.length}</span>
+              </div>
+              <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-ghost" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                  <ImageIcon size={14} />
+                  Imagem
+                </button>
+                <button type="button" onClick={handleSubmitPost} className="btn-primary text-sm" disabled={!content.trim() || submitting}>
+                  {submitting ? 'Publicando...' : 'Publicar'}
+                </button>
+              </div>
+              {imagePreview && (
+                <div style={{ marginTop: 10, position: 'relative', width: 'fit-content' }}>
+                  <img src={imagePreview} alt="preview" style={{ maxHeight: 120, borderRadius: 10, display: 'block' }} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImageFile(null)
+                      setImagePreview('')
+                      if (fileInputRef.current) fileInputRef.current.value = ''
+                    }}
+                    style={{ position: 'absolute', top: 6, right: 6, border: 0, width: 24, height: 24, borderRadius: 999, background: 'rgba(10,10,15,0.9)', color: '#e8e8f0', cursor: 'pointer' }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </article>
+
+            {loadingPosts ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+                <p className="text-zone-muted text-sm font-body">Carregando mural...</p>
+              </div>
+            ) : posts.map((post) => (
+              <article key={post.id} style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
+                <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, lineHeight: 1.6, fontFamily: 'DM Sans, sans-serif' }}>{post.content}</p>
+                {post.city && (
+                  <div style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999, padding: '4px 8px', background: 'rgba(108,99,255,0.12)', color: '#9f99ff', fontSize: 11, fontWeight: 700 }}>
+                    📍 {post.city}
+                  </div>
+                )}
+                {post.image_url && (
+                  <img src={post.image_url} alt={post.city || 'post da comunidade'} style={{ maxWidth: '100%', borderRadius: 10, marginTop: 8, maxHeight: 300, objectFit: 'cover' }} />
+                )}
+                <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ color: '#7a7a9a', fontSize: 11 }}>{timeAgo(post.created_at)}</span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" onClick={() => handleToggleLike(post)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                      <Heart size={13} fill={likedIds.has(post.id) ? '#ff6b6b' : 'none'} color={likedIds.has(post.id) ? '#ff6b6b' : 'currentColor'} />
+                      {post.likes || 0}
+                    </button>
+                    <button type="button" onClick={() => handleReport(post.id)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                      <Flag size={13} />
+                      Denunciar
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+
+            {hasMore && !loadingPosts && (
+              <button type="button" onClick={() => setPage((prev) => prev + 1)} className="btn-ghost">
+                Ver mais
+              </button>
+            )}
+          </div>
+        )}
+
+        {tab === 'ranking' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            {rankingLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+                <p className="text-zone-muted text-sm font-body">Carregando ranking...</p>
+              </div>
+            ) : ranking.map((row, index) => {
+              const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`
+              const percent = Math.max(8, Math.round(((row.count || 0) / rankingMax) * 100))
+              return (
+                <article key={`${row.city}-${index}`} style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#151520', padding: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <span style={{ width: 28, textAlign: 'center' }}>{medal}</span>
+                      <strong style={{ color: '#f4f4fb', fontSize: 14 }}>{row.city}</strong>
+                    </div>
+                    <span style={{ color: '#9f99ff', fontFamily: 'DM Mono, monospace', fontSize: 12 }}>{row.count}</span>
+                  </div>
+                  <div style={{ marginTop: 8, height: 8, borderRadius: 999, background: 'rgba(255,255,255,0.05)', overflow: 'hidden' }}>
+                    <div style={{ width: `${percent}%`, height: '100%', background: 'linear-gradient(90deg, #6c63ff, #00d4aa)' }} />
+                  </div>
+                </article>
+              )
+            })}
+            <p style={{ margin: 0, color: '#7a7a9a', fontSize: 12 }}>
+              Bora colocar sua cidade no topo? Selecione uma zona no mapa.
+            </p>
+          </div>
+        )}
+
+        {tab === 'polls' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {pollLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+                <p className="text-zone-muted text-sm font-body">Carregando enquetes...</p>
+              </div>
+            ) : (
+              <>
+                {activePolls.map((poll) => (
+                  <PollCard
+                    key={poll.id}
+                    poll={poll}
+                    votes={pollVotesMap[poll.id] || []}
+                    profile={profile}
+                    onVote={handleVote}
+                    onNavigateToLogin={onNavigateToLogin}
+                  />
+                ))}
+
+                <article style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#151520', padding: 14 }}>
+                  <button type="button" onClick={() => setShowHistory((prev) => !prev)} style={{ border: 0, background: 'transparent', color: '#e8e8f0', cursor: 'pointer', padding: 0, fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 16 }}>
+                    Histórico
+                  </button>
+                  {showHistory && (
+                    <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+                      {historyPolls.map((poll) => (
+                        <PollCard
+                          key={poll.id}
+                          poll={poll}
+                          votes={pollVotesMap[poll.id] || []}
+                          profile={profile}
+                          onVote={handleVote}
+                          onNavigateToLogin={onNavigateToLogin}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

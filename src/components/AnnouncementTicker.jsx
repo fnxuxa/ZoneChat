@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 
 const REFRESH_MS = 5 * 60 * 1000
@@ -9,9 +9,21 @@ function durationFromText(text) {
   return Math.max(10, Math.min(40, seconds))
 }
 
+function timeAgo(dateStr) {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `há ${h}h`
+  return `há ${Math.floor(h / 24)} dia(s)`
+}
+
 export default function AnnouncementTicker({ compact = false }) {
   const [items, setItems] = useState([])
+  const [zoneItems, setZoneItems] = useState([])
   const [loopCount, setLoopCount] = useState(0)
+  const geoCache = useRef({})
 
   useEffect(() => {
     let cancelled = false
@@ -19,19 +31,60 @@ export default function AnnouncementTicker({ compact = false }) {
     async function load() {
       try {
         const nowIso = new Date().toISOString()
-        const { data, error } = await supabase
-          .from('announcements')
-          .select('id, message, expires_at')
-          .eq('is_active', true)
-          .gt('expires_at', nowIso)
-          .order('created_at', { ascending: false })
-          .limit(30)
+        const cutoffIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+        const [announcementsResult, zonesResult] = await Promise.all([
+          supabase
+            .from('announcements')
+            .select('id, message, expires_at')
+            .eq('is_active', true)
+            .gt('expires_at', nowIso)
+            .order('created_at', { ascending: false })
+            .limit(30),
+          supabase
+            .from('zones')
+            .select('id, center_lat, center_lng, created_at')
+            .gt('created_at', cutoffIso)
+            .order('created_at', { ascending: false })
+            .limit(5),
+        ])
 
-        if (error) throw error
-        if (!cancelled) setItems(data || [])
+        if (announcementsResult.error) throw announcementsResult.error
+        if (zonesResult.error) throw zonesResult.error
+        if (cancelled) return
+
+        setItems(announcementsResult.data || [])
+
+        async function getCity(lat, lng) {
+          const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`
+          if (geoCache.current[key]) return geoCache.current[key]
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`)
+            const data = await res.json()
+            const city = data.address?.city || data.address?.town || data.address?.state || 'alguma região'
+            geoCache.current[key] = city
+            return city
+          } catch {
+            geoCache.current[key] = 'alguma região'
+            return 'alguma região'
+          }
+        }
+
+        const zones = zonesResult.data || []
+        const zoneMessages = await Promise.all(zones.map(async (zone) => {
+          const city = await getCity(zone.center_lat, zone.center_lng)
+          return {
+            id: zone.id,
+            message: `Alguém marcou uma área em ${city} ${timeAgo(zone.created_at)}`,
+            created_at: zone.created_at,
+          }
+        }))
+        if (!cancelled) setZoneItems(zoneMessages)
       } catch (err) {
         console.error('announcement ticker:', err)
-        if (!cancelled) setItems([])
+        if (!cancelled) {
+          setItems([])
+          setZoneItems([])
+        }
       }
     }
 
@@ -44,15 +97,30 @@ export default function AnnouncementTicker({ compact = false }) {
     }
   }, [])
 
+  const combinedItems = useMemo(() => {
+    const announcements = items.map((item) => ({ id: `announcement:${item.id}`, message: item.message }))
+    const zones = zoneItems.map((item) => ({ id: `zone:${item.id}`, message: item.message }))
+    if (!announcements.length) return zones
+    if (!zones.length) return announcements
+
+    const merged = []
+    const max = Math.max(announcements.length, zones.length)
+    for (let index = 0; index < max; index += 1) {
+      if (announcements[index]) merged.push(announcements[index])
+      if (zones[index]) merged.push(zones[index])
+    }
+    return merged
+  }, [items, zoneItems])
+
   const joined = useMemo(
-    () => items.map((item) => item.message).filter(Boolean).join(`  ${'\u00B7'}  `),
-    [items],
+    () => combinedItems.map((item) => item.message).filter(Boolean).join(`  ${'\u00B7'}  `),
+    [combinedItems],
   )
 
   const sessionKey = useMemo(() => {
-    if (!items.length) return null
-    return `zonechat-announcement-loops:${items.map((item) => `${item.id}:${item.expires_at || ''}`).join('|')}`
-  }, [items])
+    if (!combinedItems.length) return null
+    return `zonechat-announcement-loops:${combinedItems.map((item) => item.id).join('|')}`
+  }, [combinedItems])
 
   useEffect(() => {
     if (!sessionKey || typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {

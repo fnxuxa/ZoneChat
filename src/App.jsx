@@ -6,7 +6,7 @@ import ConversationList from './components/ConversationList.jsx'
 import MapPage from './components/MapPage.jsx'
 import PeoplePage from './components/PeoplePage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
-import { LogOut } from 'lucide-react'
+import { LogOut, Users2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
 import {
@@ -22,6 +22,7 @@ const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
+const CommunityPage = lazy(() => import('./components/CommunityPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
@@ -173,6 +174,9 @@ function IconChat({ active }) {
     </svg>
   )
 }
+function IconCommunity({ active }) {
+  return <Users2 className="w-5 h-5" strokeWidth={active ? 2 : 1.6} />
+}
 function IconProfile({ active }) {
   return (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
@@ -184,6 +188,7 @@ function IconProfile({ active }) {
 const TABS = [
   { id: 'map',     label: 'Mapa',      Icon: IconMap },
   { id: 'people',  label: 'Pessoas',   Icon: IconPeople },
+  { id: 'community', label: 'Comunidade', Icon: IconCommunity },
   { id: 'convs',   label: 'Mensagens', Icon: IconChat },
   { id: 'profile', label: 'Perfil',    Icon: IconProfile },
 ]
@@ -646,6 +651,13 @@ export default function App() {
               initialTab={peopleInitialTab}
               onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
             />
+          </div>
+        )}
+
+        {/* Mensagens */}
+        {tab === 'community' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <CommunityPage profile={profile} onNavigateToLogin={() => setMode('login')} />
           </div>
         )}
 
