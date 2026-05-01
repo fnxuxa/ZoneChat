@@ -6,6 +6,7 @@ import ConversationList from './components/ConversationList.jsx'
 import MapPage from './components/MapPage.jsx'
 import PeoplePage from './components/PeoplePage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
+import CommunityPage from './components/CommunityPage.jsx'
 import { LogOut, Users2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
@@ -22,7 +23,6 @@ const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
-const CommunityPage = lazy(() => import('./components/CommunityPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
