@@ -3,6 +3,19 @@ import { Flag, Heart, Image as ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 
+const COMMUNITY_ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+const COMMUNITY_MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+function sanitizeFileName(name) {
+  const safe = String(name || 'imagem')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+
+  return safe || 'imagem'
+}
+
 function timeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime()
   const min = Math.floor(diff / 60000)
@@ -241,9 +254,18 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
     if (!content.trim() || submitting) return
     setSubmitting(true)
     try {
+      const { data: authData, error: authError } = await supabase.auth.getUser()
+      if (authError) throw authError
+
+      const authUserId = authData?.user?.id || null
+      const postUserId = authUserId || profile?.id || null
+      if (!postUserId) {
+        throw new Error('Entre como convidado ou faça login para publicar.')
+      }
+
       let uploadedUrl = null
       if (imageFile) {
-        const filePath = `${Date.now()}_${imageFile.name}`
+        const filePath = `posts/${postUserId}/${Date.now()}_${sanitizeFileName(imageFile.name)}`
         const { error: uploadError } = await supabase.storage.from('community-images').upload(filePath, imageFile, { upsert: false })
         if (uploadError) throw uploadError
         const { data } = supabase.storage.from('community-images').getPublicUrl(filePath)
@@ -253,7 +275,7 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
       const payload = {
         content: content.trim(),
         city: city.trim() || null,
-        user_id: profile?.id || null,
+        user_id: postUserId,
         image_url: uploadedUrl,
       }
 
@@ -340,6 +362,23 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   function handleFileChange(event) {
     const file = event.target.files?.[0]
     if (!file) return
+
+    if (!COMMUNITY_ALLOWED_IMAGE_TYPES.has(file.type)) {
+      toast.error('Use JPG, PNG, WEBP ou GIF.')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > COMMUNITY_MAX_IMAGE_SIZE) {
+      toast.error('A imagem precisa ter no máximo 5 MB.')
+      event.target.value = ''
+      return
+    }
+
+    if (imagePreview) {
+      URL.revokeObjectURL(imagePreview)
+    }
+
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
   }

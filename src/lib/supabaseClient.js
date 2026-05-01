@@ -31,6 +31,7 @@ export const supabase = createClient(
   - profiles.role, profiles.is_banned, ban_reason, banned_at, banned_until, banned_by
   - profiles.last_seen_at para limpeza de convidados inativos
   - profile_visits para "quem visitou seu perfil"
+  - community_posts para mural temporario da comunidade (retencao sugerida: 2 meses via cron, exceto keep_forever)
     com limpeza automática de registros acima de 2 dias
   - profiles.bio, profiles.age
   - profile_photos para galeria de até 4 fotos com aprovação manual
@@ -49,6 +50,11 @@ export const supabase = createClient(
   - Rode supabase/profile-photos-moderation.sql
   - Todas as fotos do perfil entram em aprovação manual no /staff
   - Somente fotos aprovadas manualmente ficam públicas para outros usuários
+
+  Para mural da comunidade com imagem e limite anti-spam:
+  - Rode supabase/community-wall.sql
+  - Bucket `community-images` fica público com limite de 5 MB por imagem
+  - Guests autenticados podem postar, mas com limite mais baixo por hora
 
   Para lugares salvos e curadoria da busca do mapa:
   - Rode supabase/saved-places.sql
@@ -425,6 +431,14 @@ export const supabase = createClient(
     'delete-old-profile-visits',
     '0 * * * *',
     $$ delete from profile_visits where created_at < now() - interval '2 days' $$
+  );
+
+  select cron.schedule(
+    'delete-old-community-posts',
+    '0 3 * * *',
+    $$ delete from community_posts
+       where created_at < now() - interval '2 months'
+         and coalesce(keep_forever, false) = false $$
   );
 
   -- Storage bucket media (criar manualmente ou via SQL)
