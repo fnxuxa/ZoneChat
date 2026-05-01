@@ -54,31 +54,40 @@ export default function AnnouncementTicker({ compact = false }) {
 
         setItems(announcementsResult.data || [])
 
-        async function getCity(lat, lng) {
+        async function getPlaceLabel(lat, lng) {
           const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`
-          if (geoCache.current[key]) return geoCache.current[key]
+          if (Object.prototype.hasOwnProperty.call(geoCache.current, key)) return geoCache.current[key]
+
           try {
             const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`)
             const data = await res.json()
-            const city = data.address?.city || data.address?.town || data.address?.state || 'alguma região'
-            geoCache.current[key] = city
-            return city
+            const place =
+              data.address?.city ||
+              data.address?.town ||
+              data.address?.village ||
+              data.address?.suburb ||
+              data.address?.state ||
+              null
+            geoCache.current[key] = place
+            return place
           } catch {
-            geoCache.current[key] = 'alguma região'
-            return 'alguma região'
+            geoCache.current[key] = null
+            return null
           }
         }
 
         const zones = zonesResult.data || []
-        const zoneMessages = await Promise.all(zones.map(async (zone) => {
-          const city = await getCity(zone.center_lat, zone.center_lng)
+        const nextZoneItems = await Promise.all(zones.map(async (zone) => {
+          const place = await getPlaceLabel(zone.center_lat, zone.center_lng)
+          if (!place) return null
+
           return {
             id: zone.id,
-            message: `Alguém marcou uma área em ${city} ${timeAgo(zone.created_at)}`,
-            created_at: zone.created_at,
+            message: `Alguém marcou uma área em ${place} ${timeAgo(zone.created_at)}`,
           }
         }))
-        if (!cancelled) setZoneItems(zoneMessages)
+
+        if (!cancelled) setZoneItems(nextZoneItems.filter(Boolean))
       } catch (err) {
         console.error('announcement ticker:', err)
         if (!cancelled) {

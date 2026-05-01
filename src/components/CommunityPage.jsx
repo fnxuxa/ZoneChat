@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Flag, Heart, Image as ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
@@ -27,6 +27,7 @@ function PollCard({ poll, votes, profile, onVote, onNavigateToLogin }) {
         {(poll.options || []).map((option, index) => {
           const count = votes.filter((item) => item.option_index === index).length
           const percent = Math.round((count / totalVotes) * 100) || 0
+
           if (userVote !== null) {
             const isMine = userVote === index
             return (
@@ -324,13 +325,15 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
     const poll = activePolls.find((item) => item.id === pollId)
     if (!poll || !profile?.id) return
     try {
-      await supabase.from('poll_votes').insert({ poll_id: poll.id, user_id: profile.id, option_index: optionIndex })
+      const { error } = await supabase.from('poll_votes').insert({ poll_id: poll.id, user_id: profile.id, option_index: optionIndex })
+      if (error) throw error
       setPollVotesMap((prev) => ({
         ...prev,
         [poll.id]: [...(prev[poll.id] || []), { option_index: optionIndex, user_id: profile.id }],
       }))
     } catch (err) {
       console.error('community vote:', err)
+      toast.error(err?.message || 'Não foi possível votar agora')
     }
   }
 
@@ -344,13 +347,13 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
   const rankingMax = ranking[0]?.count || 1
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-zone-bg">
-      <div className="px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur">
+    <div style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', background: '#0a0a0f' }}>
+      <div className="px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur" style={{ flexShrink: 0 }}>
         <h2 className="font-display font-bold text-base text-zone-text">Comunidade</h2>
         <p className="text-zone-muted text-xs font-body mt-1">Mural local, ranking por cidade e enquetes abertas.</p>
       </div>
 
-      <div className="px-4 pt-3 flex gap-2 border-b border-zone-border bg-zone-surface/60">
+      <div className="px-4 pt-3 flex gap-2 border-b border-zone-border bg-zone-surface/60" style={{ flexShrink: 0 }}>
         {[
           ['mural', 'Mural'],
           ['ranking', 'Ranking'],
@@ -430,6 +433,10 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                 <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
                 <p className="text-zone-muted text-sm font-body">Carregando mural...</p>
               </div>
+            ) : posts.length === 0 ? (
+              <article style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
+                <p style={{ margin: 0, color: '#7a7a9a', fontSize: 13 }}>Ainda não há posts visíveis no mural.</p>
+              </article>
             ) : posts.map((post) => (
               <article key={post.id} style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
                 <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, lineHeight: 1.6, fontFamily: 'DM Sans, sans-serif' }}>{post.content}</p>
@@ -472,6 +479,10 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                 <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
                 <p className="text-zone-muted text-sm font-body">Carregando ranking...</p>
               </div>
+            ) : ranking.length === 0 ? (
+              <article style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#151520', padding: 14 }}>
+                <p style={{ margin: 0, color: '#7a7a9a', fontSize: 13 }}>Ranking ainda sem dados suficientes.</p>
+              </article>
             ) : ranking.map((row, index) => {
               const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`
               const percent = Math.max(8, Math.round(((row.count || 0) / rankingMax) * 100))
@@ -505,6 +516,12 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
               </div>
             ) : (
               <>
+                {activePolls.length === 0 && (
+                  <article style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#151520', padding: 14 }}>
+                    <p style={{ margin: 0, color: '#7a7a9a', fontSize: 13 }}>Nenhuma enquete ativa agora.</p>
+                  </article>
+                )}
+
                 {activePolls.map((poll) => (
                   <PollCard
                     key={poll.id}
@@ -522,7 +539,11 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
                   </button>
                   {showHistory && (
                     <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-                      {historyPolls.map((poll) => (
+                      {historyPolls.length === 0 ? (
+                        <article style={{ border: '1px solid #2a2a3d', borderRadius: 14, background: '#101019', padding: 14 }}>
+                          <p style={{ margin: 0, color: '#7a7a9a', fontSize: 13 }}>Nenhuma enquete encerrada ainda.</p>
+                        </article>
+                      ) : historyPolls.map((poll) => (
                         <PollCard
                           key={poll.id}
                           poll={poll}

@@ -805,7 +805,11 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       toast.success('Enquete publicada.')
     } catch (err) {
       console.error('publishPoll:', err)
-      toast.error(err?.message || 'Não foi possível publicar a enquete.')
+      if (String(err?.message || '').includes('row-level security')) {
+        toast.error('Falta aplicar o SQL de RLS das enquetes no Supabase.')
+      } else {
+        toast.error(err?.message || 'Não foi possível publicar a enquete.')
+      }
     } finally {
       setSavingPoll(false)
     }
