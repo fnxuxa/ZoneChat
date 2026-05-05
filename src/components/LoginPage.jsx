@@ -1,18 +1,56 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapPin, Mail, Lock, Eye, EyeOff, ArrowRight, Zap } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 
-export default function LoginPage({ onSuccess }) {
+function clearRecoveryUrl() {
+  const url = new URL(window.location.href)
+  url.hash = ''
+  ;['type', 'access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'code'].forEach((key) => {
+    url.searchParams.delete(key)
+  })
+  const next = `${url.pathname}${url.searchParams.toString() ? `?${url.searchParams}` : ''}`
+  window.history.replaceState({}, '', next)
+}
+
+export default function LoginPage({ onSuccess, recoveryMode = false, onRecoveryResolved }) {
   const [tab, setTab] = useState('login') // login | signup
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
 
+  useEffect(() => {
+    if (!recoveryMode) return
+    setTab('login')
+    setPassword('')
+    setConfirmPassword('')
+    setShowPass(false)
+  }, [recoveryMode])
+
   async function handleAuth(e) {
     e.preventDefault()
+    if (recoveryMode) {
+      setLoading(true)
+      try {
+        if (password.length < 6) throw new Error('A nova senha precisa ter pelo menos 6 caracteres.')
+        if (password !== confirmPassword) throw new Error('As senhas não coincidem.')
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        clearRecoveryUrl()
+        onRecoveryResolved?.()
+        toast.success('Senha atualizada com sucesso.')
+        onSuccess()
+      } catch (err) {
+        toast.error(err.message || 'Não foi possível atualizar a senha.')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
+
     setLoading(true)
     try {
       if (tab === 'login') {
@@ -26,6 +64,26 @@ export default function LoginPage({ onSuccess }) {
       }
     } catch (err) {
       toast.error(err.message || 'Erro ao autenticar')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleForgotPassword() {
+    if (!email.trim()) {
+      toast.info('Digite seu e-mail para receber o link de recuperação.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      })
+      if (error) throw error
+      toast.success('Enviamos um link de recuperação para o seu e-mail.')
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível enviar o e-mail de recuperação.')
     } finally {
       setLoading(false)
     }
@@ -99,34 +157,43 @@ export default function LoginPage({ onSuccess }) {
         {/* Card */}
         <div className="card p-6">
           {/* Tabs */}
-          <div className="flex bg-zone-surface rounded-xl p-1 mb-6">
-            {['login', 'signup'].map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`flex-1 py-2 text-sm font-body font-medium rounded-lg transition-all duration-200 ${
-                  tab === t
-                    ? 'bg-zone-accent text-white'
-                    : 'text-zone-muted hover:text-zone-text'
-                }`}
-              >
-                {t === 'login' ? 'Entrar' : 'Criar conta'}
-              </button>
-            ))}
-          </div>
+          {recoveryMode ? (
+            <div className="mb-6 rounded-xl border border-zone-accent/30 bg-zone-accent/10 px-4 py-3">
+              <p className="text-sm font-body font-semibold text-zone-text">Redefinir senha</p>
+              <p className="mt-1 text-xs font-body text-zone-muted">Digite sua nova senha para concluir a recuperação.</p>
+            </div>
+          ) : (
+            <div className="flex bg-zone-surface rounded-xl p-1 mb-6">
+              {['login', 'signup'].map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTab(t)}
+                  className={`flex-1 py-2 text-sm font-body font-medium rounded-lg transition-all duration-200 ${
+                    tab === t
+                      ? 'bg-zone-accent text-white'
+                      : 'text-zone-muted hover:text-zone-text'
+                  }`}
+                >
+                  {t === 'login' ? 'Entrar' : 'Criar conta'}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form onSubmit={handleAuth} className="space-y-4">
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zone-muted" />
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="seu@email.com"
-                required
-                className="input-field pl-10"
-              />
-            </div>
+            {!recoveryMode && (
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zone-muted" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                  required
+                  className="input-field pl-10"
+                />
+              </div>
+            )}
 
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zone-muted" />
@@ -148,6 +215,34 @@ export default function LoginPage({ onSuccess }) {
               </button>
             </div>
 
+            {recoveryMode && (
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zone-muted" />
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  placeholder="Confirmar nova senha"
+                  required
+                  minLength={6}
+                  className="input-field pl-10"
+                />
+              </div>
+            )}
+
+            {!recoveryMode && tab === 'login' && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={loading}
+                  className="text-zone-accent hover:text-zone-teal transition-colors text-xs font-body font-medium"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={loading}
@@ -157,39 +252,43 @@ export default function LoginPage({ onSuccess }) {
                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
               ) : (
                 <>
-                  {tab === 'login' ? 'Entrar' : 'Criar conta'}
+                  {recoveryMode ? 'Salvar nova senha' : tab === 'login' ? 'Entrar' : 'Criar conta'}
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
 
-          <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px bg-zone-border" />
-            <span className="text-zone-muted text-xs font-body">ou</span>
-            <div className="flex-1 h-px bg-zone-border" />
-          </div>
+          {!recoveryMode && (
+            <>
+              <div className="flex items-center gap-3 my-5">
+                <div className="flex-1 h-px bg-zone-border" />
+                <span className="text-zone-muted text-xs font-body">ou</span>
+                <div className="flex-1 h-px bg-zone-border" />
+              </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleAuth}
-            disabled={loading}
-            className="btn-ghost w-full flex items-center justify-center gap-2 mb-3"
-          >
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[13px] font-bold text-zone-bg">
-              G
-            </span>
-            {tab === 'login' ? 'Entrar com Google' : 'Criar conta com Google'}
-          </button>
+              <button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={loading}
+                className="btn-ghost w-full flex items-center justify-center gap-2 mb-3"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[13px] font-bold text-zone-bg">
+                  G
+                </span>
+                {tab === 'login' ? 'Entrar com Google' : 'Criar conta com Google'}
+              </button>
 
-          <button
-            onClick={handleGuest}
-            disabled={loading}
-            className="btn-ghost w-full flex items-center justify-center gap-2"
-          >
-            <Zap className="w-4 h-4" />
-            Entrar como convidado
-          </button>
+              <button
+                onClick={handleGuest}
+                disabled={loading}
+                className="btn-ghost w-full flex items-center justify-center gap-2"
+              >
+                <Zap className="w-4 h-4" />
+                Entrar como convidado
+              </button>
+            </>
+          )}
         </div>
 
         <p className="text-center text-zone-muted/60 text-xs mt-6 font-body leading-relaxed px-4">

@@ -217,6 +217,7 @@ export default function App() {
   const legalPage = getLegalPage(window.location.pathname)
   const staffRoute = window.location.pathname === '/staff'
   const [mode, setMode] = useState('loading')
+  const [authRecoveryMode, setAuthRecoveryMode] = useState(false)
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
   const [chatTarget, setChatTarget] = useState(null)
@@ -240,6 +241,12 @@ export default function App() {
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
   const notificationPrefsRef = useRef(notificationPrefs)
+
+  function isRecoveryAuthFlow() {
+    const searchParams = new URLSearchParams(window.location.search)
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    return searchParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery'
+  }
 
   if (supabaseConfigError) {
     return (
@@ -298,13 +305,24 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      const recoveryFlow = isRecoveryAuthFlow()
       setSession(session)
-      if (session) loadProfile(session.user.id)
+      if (recoveryFlow) {
+        setAuthRecoveryMode(true)
+        setMode('login')
+      } else if (session) loadProfile(session.user.id)
       else setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login')
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const recoveryFlow = event === 'PASSWORD_RECOVERY' || isRecoveryAuthFlow()
       setSession(session)
-      if (session) loadProfile(session.user.id)
+      if (recoveryFlow) {
+        setAuthRecoveryMode(true)
+        setMode('login')
+      } else if (session) {
+        setAuthRecoveryMode(false)
+        loadProfile(session.user.id)
+      }
       else { setProfile(null); setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login') }
     })
     return () => subscription.unsubscribe()
@@ -531,7 +549,7 @@ export default function App() {
       return <StaffStatusScreen title="Carregando staff" message="Verificando sua sessão e permissões de admin." />
     }
     if (mode === 'login') {
-      return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
+      return withSuspense(<LoginPage onSuccess={() => setMode('loading')} recoveryMode={authRecoveryMode} onRecoveryResolved={() => setAuthRecoveryMode(false)} />)
     }
     if (mode === 'onboarding') {
       return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
@@ -553,7 +571,7 @@ export default function App() {
   }
   if (mode === 'banned') return <BannedScreen profile={profile} />
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
-  if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} />)
+  if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} recoveryMode={authRecoveryMode} onRecoveryResolved={() => setAuthRecoveryMode(false)} />)
   if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
   if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} presenceMap={presenceMap} onBack={closeChat} />)
   if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} onOpenChat={openChat} />)
