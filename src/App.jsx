@@ -33,7 +33,7 @@ function getTutorialStorageKey(userId) {
 }
 
 function tutorialTargetTab(step) {
-  if (step === 'community-nav-intro' || step === 'community-nav' || step === 'community-post') return 'community'
+  if (step === 'community-nav-intro' || step === 'community-nav' || step === 'community-post-intro' || step === 'community-post') return 'community'
   if (step === 'profile-nav-intro' || step === 'profile-nav' || step === 'profile-fields') return 'profile'
   return null
 }
@@ -56,6 +56,11 @@ function TutorialOverlay({ step, onSkip, onNext }) {
       title: 'Faça seu primeiro post',
       body: 'Escreva algo curto sobre sua região, o que procura ou um assunto para puxar conversa. Isso ajuda outras pessoas a te notar.',
       action: 'Agora ver meu perfil',
+    },
+    'community-post-intro': {
+      title: 'Agora faÃ§a seu primeiro post',
+      body: 'Quando vocÃª tocar em OK, o campo vai ficar livre para escrever sem esse fundo desfocado.',
+      action: 'OK, escrever agora',
     },
     'profile-nav-intro': {
       title: 'Complete seu perfil',
@@ -384,6 +389,10 @@ export default function App() {
       setTutorialStep('community-nav')
       return
     }
+    if (tutorialStep === 'community-post-intro') {
+      setTutorialStep('community-post')
+      return
+    }
     if (tutorialStep === 'community-post') {
       setTutorialStep('profile-nav-intro')
       return
@@ -509,7 +518,7 @@ export default function App() {
 
   useEffect(() => {
     if (tutorialStep === 'community-nav' && tab === 'community') {
-      setTutorialStep('community-post')
+      setTutorialStep('community-post-intro')
     } else if (tutorialStep === 'profile-nav' && tab === 'profile') {
       setTutorialStep('profile-fields')
     }
