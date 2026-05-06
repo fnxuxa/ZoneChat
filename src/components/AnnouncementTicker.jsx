@@ -4,7 +4,6 @@ import { supabase } from '../lib/supabaseClient'
 const REFRESH_MS = 5 * 60 * 1000
 const MAX_SESSION_LOOPS = 3
 const DISPLAY_MS = 5000
-const TRANSITION_MS = 320
 
 function timeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -21,8 +20,6 @@ export default function AnnouncementTicker({ compact = false }) {
   const [zoneItems, setZoneItems] = useState([])
   const [loopCount, setLoopCount] = useState(0)
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [visibleMessage, setVisibleMessage] = useState('')
-  const [phase, setPhase] = useState('idle')
   const geoCache = useRef({})
 
   useEffect(() => {
@@ -130,26 +127,18 @@ export default function AnnouncementTicker({ compact = false }) {
     if (!sessionKey || typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
       setLoopCount(0)
       setCurrentIndex(0)
-      setVisibleMessage('')
-      setPhase('idle')
       return
     }
 
     const stored = Number(window.sessionStorage.getItem(sessionKey) || 0)
     setLoopCount(Number.isFinite(stored) ? stored : 0)
     setCurrentIndex(0)
-    setVisibleMessage(combinedItems[0]?.message || '')
-    setPhase('enter')
   }, [sessionKey])
 
   useEffect(() => {
     if (!combinedItems.length || loopCount >= MAX_SESSION_LOOPS) return undefined
 
-    const exitTimer = setTimeout(() => {
-      setPhase('exit')
-    }, Math.max(1000, DISPLAY_MS - TRANSITION_MS))
-
-    const switchTimer = setTimeout(() => {
+    const interval = setInterval(() => {
       setCurrentIndex((current) => {
         const nextIndex = current + 1
         if (nextIndex >= combinedItems.length) {
@@ -167,29 +156,13 @@ export default function AnnouncementTicker({ compact = false }) {
     }, DISPLAY_MS)
 
     return () => {
-      clearTimeout(exitTimer)
-      clearTimeout(switchTimer)
+      clearInterval(interval)
     }
   }, [combinedItems.length, currentIndex, loopCount, sessionKey])
 
-  useEffect(() => {
-    const nextMessage = combinedItems[currentIndex]?.message || ''
-    setVisibleMessage(nextMessage)
-    if (nextMessage) {
-      setPhase('enter')
-    } else {
-      setPhase('idle')
-    }
-  }, [combinedItems, currentIndex])
+  const currentItem = combinedItems[currentIndex] || null
 
-  if (!visibleMessage || loopCount >= MAX_SESSION_LOOPS) return null
-
-  const transform =
-    phase === 'enter'
-      ? 'translateX(100%)'
-      : phase === 'exit'
-        ? 'translateX(-110%)'
-        : 'translateX(0%)'
+  if (!currentItem?.message || loopCount >= MAX_SESSION_LOOPS) return null
 
   return (
     <div
@@ -208,12 +181,19 @@ export default function AnnouncementTicker({ compact = false }) {
       }}
       aria-label="Avisos do sistema"
     >
+      <style>{`
+        @keyframes zonechat-single-announcement {
+          from { transform: translateX(0); }
+          to { transform: translateX(-100%); }
+        }
+      `}</style>
       <div
+        key={currentItem.id}
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
           minWidth: 'max-content',
-          paddingLeft: compact ? 12 : 16,
+          paddingLeft: '100%',
           paddingRight: compact ? 18 : 20,
           paddingTop: compact ? 8 : 9,
           paddingBottom: compact ? 8 : 9,
@@ -222,12 +202,11 @@ export default function AnnouncementTicker({ compact = false }) {
           fontSize: compact ? 11 : 13,
           fontWeight: 600,
           lineHeight: 1.2,
-          transform,
-          transition: `transform ${phase === 'enter' ? DISPLAY_MS - TRANSITION_MS : TRANSITION_MS}ms linear`,
+          animation: `zonechat-single-announcement ${DISPLAY_MS}ms linear 1`,
           willChange: 'transform',
         }}
       >
-        {visibleMessage}
+        {currentItem.message}
       </div>
     </div>
   )
