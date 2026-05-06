@@ -26,6 +26,118 @@ const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
+const FIRST_RUN_TUTORIAL_KEY = 'zonechat-first-run-tutorial-v1'
+
+function getTutorialStorageKey(userId) {
+  return `${FIRST_RUN_TUTORIAL_KEY}:${userId || 'guest'}`
+}
+
+function tutorialTargetTab(step) {
+  if (step === 'community-nav' || step === 'community-post') return 'community'
+  if (step === 'profile-nav' || step === 'profile-fields') return 'profile'
+  return null
+}
+
+function TutorialOverlay({ step, onSkip, onNext }) {
+  if (!step) return null
+
+  const copy = {
+    'community-nav': {
+      title: 'Veja a Comunidade',
+      body: 'Toque em Comunidade para abrir o mural do app e aparecer para mais gente.',
+      action: null,
+    },
+    'community-post': {
+      title: 'Faça seu primeiro post',
+      body: 'Escreva algo curto sobre sua região, o que procura ou um assunto para puxar conversa. Isso ajuda outras pessoas a te notar.',
+      action: 'Agora ver meu perfil',
+    },
+    'profile-nav': {
+      title: 'Complete seu perfil',
+      body: 'Toque em Perfil para deixar sua conta mais interessante e aumentar suas chances de resposta.',
+      action: null,
+    },
+    'profile-fields': {
+      title: 'Idade, bio e fotos',
+      body: 'Preencha sua idade, uma bio curta e envie fotos para passar mais confiança e contexto.',
+      action: 'Concluir tutorial',
+    },
+  }[step]
+
+  if (!copy) return null
+
+  return (
+    <>
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(6, 6, 10, 0.38)',
+          backdropFilter: 'blur(2px)',
+          WebkitBackdropFilter: 'blur(2px)',
+          pointerEvents: 'none',
+          zIndex: 80,
+        }}
+      />
+      <div
+        style={{
+          position: 'fixed',
+          left: '50%',
+          bottom: 84,
+          transform: 'translateX(-50%)',
+          width: 'min(92vw, 360px)',
+          borderRadius: 18,
+          border: '1px solid rgba(108,99,255,0.35)',
+          background: 'rgba(18,18,28,0.94)',
+          boxShadow: '0 18px 50px rgba(0,0,0,0.45), 0 0 28px rgba(108,99,255,0.18)',
+          padding: 16,
+          zIndex: 110,
+          pointerEvents: 'auto',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div>
+            <p style={{ margin: 0, color: '#f4f4fb', fontFamily: 'Syne, sans-serif', fontSize: 16, fontWeight: 700 }}>
+              {copy.title}
+            </p>
+            <p style={{ margin: '8px 0 0', color: '#b5b5cb', fontFamily: 'DM Sans, sans-serif', fontSize: 12, lineHeight: 1.55 }}>
+              {copy.body}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSkip}
+            style={{ border: 0, background: 'none', color: '#9f99ff', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}
+          >
+            Pular
+          </button>
+        </div>
+
+        {copy.action && (
+          <button
+            type="button"
+            onClick={onNext}
+            style={{
+              marginTop: 14,
+              width: '100%',
+              border: '1px solid rgba(108,99,255,0.35)',
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, rgba(108,99,255,0.28), rgba(108,99,255,0.14))',
+              color: '#f4f4fb',
+              padding: '11px 14px',
+              fontFamily: 'DM Sans, sans-serif',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {copy.action}
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
 
 function hasPremiumUser(record) {
   return Boolean(
@@ -223,6 +335,7 @@ export default function App() {
   const [chatTarget, setChatTarget] = useState(null)
   const [groupTarget, setGroupTarget] = useState(null)
   const [tab, setTab] = useState('map')
+  const [tutorialStep, setTutorialStep] = useState(null)
 
   const [myZone, setMyZone] = useState(null)
   const [myZoneMode, setMyZoneMode] = useState('normal')
@@ -241,6 +354,27 @@ export default function App() {
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
   const notificationPrefsRef = useRef(notificationPrefs)
+
+  function finishFirstRunTutorial() {
+    if (profile?.id) {
+      localStorage.setItem(getTutorialStorageKey(profile.id), 'done')
+    }
+    setTutorialStep(null)
+  }
+
+  function skipFirstRunTutorial() {
+    finishFirstRunTutorial()
+  }
+
+  function continueFirstRunTutorial() {
+    if (tutorialStep === 'community-post') {
+      setTutorialStep('profile-nav')
+      return
+    }
+    if (tutorialStep === 'profile-fields') {
+      finishFirstRunTutorial()
+    }
+  }
 
   function isRecoveryAuthFlow() {
     const searchParams = new URLSearchParams(window.location.search)
@@ -335,6 +469,30 @@ export default function App() {
     const u = setInterval(fetchUnread, UNREAD_POLL_MS)
     return () => { clearInterval(u) }
   }, [profile])
+
+  useEffect(() => {
+    if (!profile || mode !== 'app') return
+    const storageKey = getTutorialStorageKey(profile.id)
+    if (localStorage.getItem(storageKey) === 'done') {
+      setTutorialStep(null)
+      return
+    }
+
+    setTutorialStep((current) => {
+      if (current) return current
+      if (tab === 'profile') return 'profile-fields'
+      if (tab === 'community') return 'community-post'
+      return 'community-nav'
+    })
+  }, [profile?.id, mode])
+
+  useEffect(() => {
+    if (tutorialStep === 'community-nav' && tab === 'community') {
+      setTutorialStep('community-post')
+    } else if (tutorialStep === 'profile-nav' && tab === 'profile') {
+      setTutorialStep('profile-fields')
+    }
+  }, [tab, tutorialStep])
 
   useEffect(() => {
     if (!profile) return
@@ -675,7 +833,11 @@ export default function App() {
         {/* Mensagens */}
         {tab === 'community' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <CommunityPage profile={profile} onNavigateToLogin={() => setMode('login')} />
+            <CommunityPage
+              profile={profile}
+              tutorialHighlightComposer={tutorialStep === 'community-post'}
+              onNavigateToLogin={() => setMode('login')}
+            />
           </div>
         )}
 
@@ -693,6 +855,8 @@ export default function App() {
               profile={profile}
               setProfile={setProfile}
               notificationPrefs={notificationPrefs}
+              tutorialHighlightIdentity={tutorialStep === 'profile-fields'}
+              tutorialHighlightPhotos={tutorialStep === 'profile-fields'}
               onOpenChat={openChat}
               myZone={myZone}
               onUpdateNotificationPrefs={(nextPrefs) => {
@@ -716,6 +880,7 @@ export default function App() {
         {TABS.map(({ id, label, Icon }) => {
           const active = tab === id
           const badge = id === 'people' ? nearbyPeople.length : id === 'convs' ? unreadCount : 0
+          const tutorialTarget = tutorialTargetTab(tutorialStep) === id
           return (
             <button
               key={id}
@@ -723,9 +888,16 @@ export default function App() {
               style={{
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center', gap: 4,
-                padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
+                padding: '10px 0',
+                background: tutorialTarget ? 'rgba(108,99,255,0.12)' : 'none',
+                border: 'none',
+                borderRadius: 14,
+                cursor: 'pointer',
                 color: active ? '#6c63ff' : '#7a7a9a',
                 transition: 'color 0.15s',
+                position: 'relative',
+                zIndex: tutorialTarget ? 95 : 'auto',
+                boxShadow: tutorialTarget ? '0 0 0 1px rgba(108,99,255,0.45), 0 0 18px rgba(108,99,255,0.4), inset 0 0 20px rgba(108,99,255,0.12)' : 'none',
               }}
             >
               <div style={{ position: 'relative' }}>
@@ -748,6 +920,7 @@ export default function App() {
           )
         })}
       </div>
+      <TutorialOverlay step={tutorialStep} onSkip={skipFirstRunTutorial} onNext={continueFirstRunTutorial} />
     </div>
   )
 }

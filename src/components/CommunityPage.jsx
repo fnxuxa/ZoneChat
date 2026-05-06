@@ -103,7 +103,7 @@ function PollCard({ poll, votes, currentUserId, canVote, onVote, onNavigateToLog
   )
 }
 
-export default function CommunityPage({ profile, onNavigateToLogin }) {
+export default function CommunityPage({ profile, onNavigateToLogin, tutorialHighlightComposer = false }) {
   const [tab, setTab] = useState('mural')
   const [posts, setPosts] = useState([])
   const [loadingPosts, setLoadingPosts] = useState(true)
@@ -464,7 +464,15 @@ export default function CommunityPage({ profile, onNavigateToLogin }) {
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {tab === 'mural' && (
           <div style={{ display: 'grid', gap: 14 }}>
-            <article style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
+            <article
+              style={{
+                border: tutorialHighlightComposer ? '1px solid rgba(108,99,255,0.55)' : '1px solid #2a2a3d',
+                borderRadius: 16,
+                background: tutorialHighlightComposer ? 'rgba(24,24,38,0.98)' : '#151520',
+                padding: 14,
+                boxShadow: tutorialHighlightComposer ? '0 0 0 1px rgba(108,99,255,0.2), 0 0 24px rgba(108,99,255,0.22)' : 'none',
+              }}
+            >
               <textarea
                 value={content}
                 onChange={(event) => setContent(event.target.value.slice(0, 280))}

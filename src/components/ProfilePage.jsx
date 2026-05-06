@@ -100,6 +100,8 @@ export default function ProfilePage({
   onLogout,
   onOpenChat,
   myZone,
+  tutorialHighlightIdentity = false,
+  tutorialHighlightPhotos = false,
 }) {
   const [username, setUsername] = useState(profile.username || '')
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color || '#6c63ff')
@@ -614,7 +616,13 @@ export default function ProfilePage({
           )}
         </div>
 
-        <div className="card p-4 space-y-4">
+        <div
+          className="card p-4 space-y-4"
+          style={tutorialHighlightIdentity ? {
+            border: '1px solid rgba(108,99,255,0.55)',
+            boxShadow: '0 0 0 1px rgba(108,99,255,0.18), 0 0 24px rgba(108,99,255,0.2)',
+          } : undefined}
+        >
           <div>
             <label className="text-zone-muted text-xs font-body block mb-2">Apelido</label>
             <input
@@ -699,7 +707,14 @@ export default function ProfilePage({
           )}
         </div>
 
-        <motion.div layout className="card p-4 space-y-4">
+        <motion.div
+          layout
+          className="card p-4 space-y-4"
+          style={tutorialHighlightPhotos ? {
+            border: '1px solid rgba(108,99,255,0.55)',
+            boxShadow: '0 0 0 1px rgba(108,99,255,0.18), 0 0 24px rgba(108,99,255,0.2)',
+          } : undefined}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
