@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 
 const REFRESH_MS = 5 * 60 * 1000
 const MAX_SESSION_LOOPS = 3
-const DISPLAY_MS = 5000
+const DISPLAY_MS = 8000
 
 function timeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime()
