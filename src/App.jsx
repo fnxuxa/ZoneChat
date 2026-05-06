@@ -93,7 +93,7 @@ function TutorialOverlay({ step, onSkip, onNext }) {
             backdropFilter: 'blur(2px)',
             WebkitBackdropFilter: 'blur(2px)',
             pointerEvents: 'none',
-            zIndex: 80,
+            zIndex: 12000,
           }}
         />
       )}
@@ -109,7 +109,7 @@ function TutorialOverlay({ step, onSkip, onNext }) {
           background: 'rgba(18,18,28,0.94)',
           boxShadow: '0 18px 50px rgba(0,0,0,0.45), 0 0 28px rgba(108,99,255,0.18)',
           padding: 16,
-          zIndex: 110,
+          zIndex: 12010,
           pointerEvents: 'auto',
         }}
       >
@@ -926,7 +926,7 @@ export default function App() {
                 color: active ? '#6c63ff' : '#7a7a9a',
                 transition: 'color 0.15s',
                 position: 'relative',
-                zIndex: tutorialTarget ? 95 : 'auto',
+                zIndex: tutorialTarget ? 12020 : 'auto',
                 boxShadow: tutorialTarget ? '0 0 0 1px rgba(108,99,255,0.45), 0 0 18px rgba(108,99,255,0.4), inset 0 0 20px rgba(108,99,255,0.12)' : 'none',
               }}
             >
