@@ -58,8 +58,8 @@ function TutorialOverlay({ step, onSkip, onNext }) {
       action: 'Agora ver meu perfil',
     },
     'community-post-intro': {
-      title: 'Agora faÃ§a seu primeiro post',
-      body: 'Quando vocÃª tocar em OK, o campo vai ficar livre para escrever sem esse fundo desfocado.',
+      title: 'Agora faça seu primeiro post',
+      body: 'Quando você tocar em OK, o campo vai ficar livre para escrever sem esse fundo desfocado.',
       action: 'OK, escrever agora',
     },
     'profile-nav-intro': {
