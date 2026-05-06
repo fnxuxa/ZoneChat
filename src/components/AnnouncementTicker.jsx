@@ -3,11 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 
 const REFRESH_MS = 5 * 60 * 1000
 const MAX_SESSION_LOOPS = 3
-
-function durationFromText(text) {
-  const seconds = Math.ceil((text?.length || 0) / 7)
-  return Math.max(10, Math.min(40, seconds))
-}
+const DISPLAY_MS = 5000
 
 function timeAgo(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -23,6 +19,7 @@ export default function AnnouncementTicker({ compact = false }) {
   const [items, setItems] = useState([])
   const [zoneItems, setZoneItems] = useState([])
   const [loopCount, setLoopCount] = useState(0)
+  const [currentIndex, setCurrentIndex] = useState(0)
   const geoCache = useRef({})
 
   useEffect(() => {
@@ -121,11 +118,6 @@ export default function AnnouncementTicker({ compact = false }) {
     return merged
   }, [items, zoneItems])
 
-  const joined = useMemo(
-    () => combinedItems.map((item) => item.message).filter(Boolean).join(`  ${'\u00B7'}  `),
-    [combinedItems],
-  )
-
   const sessionKey = useMemo(() => {
     if (!combinedItems.length) return null
     return `zonechat-announcement-loops:${combinedItems.map((item) => item.id).join('|')}`
@@ -134,26 +126,41 @@ export default function AnnouncementTicker({ compact = false }) {
   useEffect(() => {
     if (!sessionKey || typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
       setLoopCount(0)
+      setCurrentIndex(0)
       return
     }
 
     const stored = Number(window.sessionStorage.getItem(sessionKey) || 0)
     setLoopCount(Number.isFinite(stored) ? stored : 0)
+    setCurrentIndex(0)
   }, [sessionKey])
 
-  if (!joined || loopCount >= MAX_SESSION_LOOPS) return null
+  useEffect(() => {
+    if (!combinedItems.length || loopCount >= MAX_SESSION_LOOPS) return undefined
 
-  const duration = durationFromText(joined)
+    const interval = setInterval(() => {
+      setCurrentIndex((current) => {
+        const nextIndex = current + 1
+        if (nextIndex >= combinedItems.length) {
+          setLoopCount((loopCurrent) => {
+            const nextLoop = loopCurrent + 1
+            if (sessionKey && typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+              window.sessionStorage.setItem(sessionKey, String(nextLoop))
+            }
+            return nextLoop
+          })
+          return 0
+        }
+        return nextIndex
+      })
+    }, DISPLAY_MS)
 
-  function handleAnimationIteration() {
-    setLoopCount((current) => {
-      const next = current + 1
-      if (sessionKey && typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
-        window.sessionStorage.setItem(sessionKey, String(next))
-      }
-      return next
-    })
-  }
+    return () => clearInterval(interval)
+  }, [combinedItems.length, loopCount, sessionKey])
+
+  const currentMessage = combinedItems[currentIndex]?.message || ''
+
+  if (!currentMessage || loopCount >= MAX_SESSION_LOOPS) return null
 
   return (
     <div
@@ -172,19 +179,14 @@ export default function AnnouncementTicker({ compact = false }) {
       }}
       aria-label="Avisos do sistema"
     >
-      <style>{`
-        @keyframes zonechat-announcement-ticker {
-          from { transform: translateX(0); }
-          to { transform: translateX(-100%); }
-        }
-      `}</style>
       <div
-        onAnimationIteration={handleAnimationIteration}
         style={{
-          display: 'inline-block',
+          display: 'block',
           whiteSpace: 'nowrap',
-          paddingLeft: '100%',
-          paddingRight: compact ? 18 : 28,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          paddingLeft: compact ? 12 : 16,
+          paddingRight: compact ? 18 : 20,
           paddingTop: compact ? 8 : 9,
           paddingBottom: compact ? 8 : 9,
           color: '#f3f3f7',
@@ -192,11 +194,10 @@ export default function AnnouncementTicker({ compact = false }) {
           fontSize: compact ? 11 : 13,
           fontWeight: 600,
           lineHeight: 1.2,
-          animation: `zonechat-announcement-ticker ${duration}s linear infinite`,
-          willChange: 'transform',
+          transition: 'opacity 180ms ease',
         }}
       >
-        {joined}
+        {currentMessage}
       </div>
     </div>
   )
