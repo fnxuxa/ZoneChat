@@ -33,8 +33,8 @@ function getTutorialStorageKey(userId) {
 }
 
 function tutorialTargetTab(step) {
-  if (step === 'community-nav' || step === 'community-post') return 'community'
-  if (step === 'profile-nav' || step === 'profile-fields') return 'profile'
+  if (step === 'community-nav-intro' || step === 'community-nav' || step === 'community-post') return 'community'
+  if (step === 'profile-nav-intro' || step === 'profile-nav' || step === 'profile-fields') return 'profile'
   return null
 }
 
@@ -42,9 +42,14 @@ function TutorialOverlay({ step, onSkip, onNext }) {
   if (!step) return null
 
   const copy = {
-    'community-nav': {
+    'community-nav-intro': {
       title: 'Veja a Comunidade',
-      body: 'Toque em Comunidade para abrir o mural do app e aparecer para mais gente.',
+      body: 'Aqui você consegue aparecer para mais gente. Toque em OK e depois clique no botão Comunidade destacado abaixo.',
+      action: 'OK, vamos lá',
+    },
+    'community-nav': {
+      title: 'Abra a Comunidade',
+      body: 'Agora toque em Comunidade para abrir o mural.',
       action: null,
     },
     'community-post': {
@@ -52,9 +57,14 @@ function TutorialOverlay({ step, onSkip, onNext }) {
       body: 'Escreva algo curto sobre sua região, o que procura ou um assunto para puxar conversa. Isso ajuda outras pessoas a te notar.',
       action: 'Agora ver meu perfil',
     },
-    'profile-nav': {
+    'profile-nav-intro': {
       title: 'Complete seu perfil',
-      body: 'Toque em Perfil para deixar sua conta mais interessante e aumentar suas chances de resposta.',
+      body: 'Antes de continuar, vale completar seu perfil. Toque em OK e depois clique no botão Perfil destacado.',
+      action: 'OK, entendi',
+    },
+    'profile-nav': {
+      title: 'Abra seu Perfil',
+      body: 'Agora toque em Perfil para editar seus dados.',
       action: null,
     },
     'profile-fields': {
@@ -65,26 +75,29 @@ function TutorialOverlay({ step, onSkip, onNext }) {
   }[step]
 
   if (!copy) return null
+  const actionPhase = step === 'community-nav' || step === 'community-post' || step === 'profile-nav' || step === 'profile-fields'
 
   return (
     <>
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(6, 6, 10, 0.38)',
-          backdropFilter: 'blur(2px)',
-          WebkitBackdropFilter: 'blur(2px)',
-          pointerEvents: 'none',
-          zIndex: 80,
-        }}
-      />
+      {!actionPhase && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(6, 6, 10, 0.38)',
+            backdropFilter: 'blur(2px)',
+            WebkitBackdropFilter: 'blur(2px)',
+            pointerEvents: 'none',
+            zIndex: 80,
+          }}
+        />
+      )}
       <div
         style={{
           position: 'fixed',
           left: '50%',
-          bottom: 84,
-          transform: 'translateX(-50%)',
+          bottom: actionPhase ? 84 : '50%',
+          transform: actionPhase ? 'translateX(-50%)' : 'translate(-50%, 50%)',
           width: 'min(92vw, 360px)',
           borderRadius: 18,
           border: '1px solid rgba(108,99,255,0.35)',
@@ -367,7 +380,15 @@ export default function App() {
   }
 
   function continueFirstRunTutorial() {
+    if (tutorialStep === 'community-nav-intro') {
+      setTutorialStep('community-nav')
+      return
+    }
     if (tutorialStep === 'community-post') {
+      setTutorialStep('profile-nav-intro')
+      return
+    }
+    if (tutorialStep === 'profile-nav-intro') {
       setTutorialStep('profile-nav')
       return
     }
@@ -482,7 +503,7 @@ export default function App() {
       if (current) return current
       if (tab === 'profile') return 'profile-fields'
       if (tab === 'community') return 'community-post'
-      return 'community-nav'
+      return 'community-nav-intro'
     })
   }, [profile?.id, mode])
 
