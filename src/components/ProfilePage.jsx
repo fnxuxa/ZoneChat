@@ -842,7 +842,25 @@ export default function ProfilePage({
             </div>
           ) : activeStoryCount ? (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
+              <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={() => setStoryComposerOpen((prev) => !prev)} className="btn-ghost text-xs">
+                  {storyComposerOpen ? 'Fechar' : 'Adicionar story'}
+                </button>
+                <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
+                  Escolher imagem
+                </button>
+                <button onClick={() => { setStoryViewerIndex(0); setShowStoryViewer(true) }} className="btn-ghost text-xs">
+                  Abrir
+                </button>
+                <button onClick={deleteOwnStory} className="btn-ghost text-xs">
+                  Apagar atual
+                </button>
+              </div>
+              <p className="text-zone-muted text-xs font-body">
+                {activeStoryCount} story(s) ativo(s). O resumo de quem viu e curtiu aparece só ao abrir seu próprio story.
+              </p>
+              {false && <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-zone-text text-sm font-body font-semibold">Seu story está no ar</p>
@@ -863,8 +881,8 @@ export default function ProfilePage({
                 {activeStory.caption && (
                   <p className="text-zone-text text-xs font-body whitespace-pre-wrap">{activeStory.caption}</p>
                 )}
-              </div>
-              <div className="rounded-2xl border border-zone-border bg-zone-surface p-3">
+              </div>}
+              {false && <div className="rounded-2xl border border-zone-border bg-zone-surface p-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-zone-text text-sm font-body font-semibold">Quem viu / curtiu</p>
@@ -893,7 +911,7 @@ export default function ProfilePage({
                     </div>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
           ) : (
             <div className="space-y-3">
