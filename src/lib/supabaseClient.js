@@ -57,6 +57,14 @@ export const supabase = createClient(
   - Bucket `community-images` fica público com limite de 5 MB por imagem
   - Guests autenticados podem postar, mas com limite mais baixo por hora
 
+  Para stories privados entre contatos que ja se responderam:
+  - Rode supabase/private-stories.sql
+  - Cria `stories`, `story_views` e `story_hides`
+  - Story nasce no perfil, dura 24h e usa `media/stories/<user_id>/...`
+  - So aparece para quem ja trocou ao menos 1 mensagem de cada lado
+  - Block e ocultacao de stories removem a visibilidade
+  - Quem curte aparece so com coracao na lista do dono; quem apenas viu aparece com olho
+
   Para lugares salvos e curadoria da busca do mapa:
   - Rode supabase/saved-places.sql
   - `saved_places` guarda os locais curados manualmente no /staff

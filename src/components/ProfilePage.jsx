@@ -13,11 +13,20 @@ import {
   ImagePlus,
   Trash2,
   Clock3,
+  Plus,
+  Heart,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
+import StoryViewer from './StoryViewer.jsx'
+import {
+  getSignedStoryUrl,
+  loadOwnActiveStory,
+  loadStoryAudience,
+  resolveAvatarUrl as resolveStoryAvatarUrl,
+} from '../lib/stories'
 
 const AVATAR_COLORS = [
   '#6c63ff', '#00d4aa', '#ff6b6b', '#ffa94d',
@@ -26,6 +35,7 @@ const AVATAR_COLORS = [
 
 const MAX_PROFILE_PHOTOS = 4
 const ACCEPTED_PROFILE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const STORY_ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 function hasPremiumProfile(record) {
   return Boolean(
@@ -85,6 +95,15 @@ function normalizeAvatarStoragePath(value) {
   return value
 }
 
+function sanitizeStoryFileName(name) {
+  const safe = String(name || 'story')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  return safe || 'story'
+}
+
 async function resolveAvatarUrl(value) {
   if (!value) return null
   const normalized = normalizeAvatarStoragePath(value)
@@ -120,8 +139,19 @@ export default function ProfilePage({
   const [profilePhotos, setProfilePhotos] = useState([])
   const [loadingPhotos, setLoadingPhotos] = useState(false)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
+  const [activeStory, setActiveStory] = useState(null)
+  const [storyAudience, setStoryAudience] = useState([])
+  const [loadingStory, setLoadingStory] = useState(false)
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false)
+  const [storyCaption, setStoryCaption] = useState('')
+  const [storyAdultBlur, setStoryAdultBlur] = useState(false)
+  const [storyFile, setStoryFile] = useState(null)
+  const [storyPreview, setStoryPreview] = useState('')
+  const [submittingStory, setSubmittingStory] = useState(false)
+  const [showStoryViewer, setShowStoryViewer] = useState(false)
   const avatarInputRef = useRef(null)
   const galleryInputRefs = useRef({})
+  const storyInputRef = useRef(null)
 
   const initials = username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = profile.gender === 'male' ? 'Homem' : profile.gender === 'female' ? 'Mulher' : 'Não informado'
@@ -259,6 +289,55 @@ export default function ProfilePage({
     return () => { cancelled = true }
   }, [profile.id])
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadStory() {
+      setLoadingStory(true)
+      try {
+        const story = await loadOwnActiveStory(profile.id)
+        if (!story) {
+          if (!cancelled) {
+            setActiveStory(null)
+            setStoryAudience([])
+          }
+          return
+        }
+
+        const audience = await loadStoryAudience(story.id)
+        if (!cancelled) {
+          setActiveStory({
+            ...story,
+            profile: {
+              id: profile.id,
+              username: profile.username,
+              avatar_color: profile.avatar_color,
+              avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
+            },
+          })
+          setStoryAudience(audience)
+        }
+      } catch (err) {
+        console.error('loadOwnStory:', err)
+        if (!cancelled) {
+          setActiveStory(null)
+          setStoryAudience([])
+        }
+      } finally {
+        if (!cancelled) setLoadingStory(false)
+      }
+    }
+
+    loadStory()
+    return () => { cancelled = true }
+  }, [profile.id, profile.username, profile.avatar_color, profile.avatar_url, avatarStoragePath])
+
+  useEffect(() => {
+    return () => {
+      if (storyPreview) URL.revokeObjectURL(storyPreview)
+    }
+  }, [storyPreview])
+
   async function refreshProfilePhotos() {
     try {
       const { data, error } = await supabase
@@ -395,6 +474,115 @@ export default function ProfilePage({
     setAvatarColor(profile.avatar_color || '#6c63ff')
   }
 
+  async function handleStoryFileChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!STORY_ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      toast.error('Envie um story em JPG, PNG, WEBP ou GIF')
+      event.target.value = ''
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('O story pode ter até 8 MB')
+      event.target.value = ''
+      return
+    }
+    if (storyPreview) URL.revokeObjectURL(storyPreview)
+    setStoryFile(file)
+    setStoryPreview(URL.createObjectURL(file))
+  }
+
+  function clearStoryDraft() {
+    setStoryCaption('')
+    setStoryAdultBlur(false)
+    setStoryFile(null)
+    if (storyPreview) URL.revokeObjectURL(storyPreview)
+    setStoryPreview('')
+    if (storyInputRef.current) storyInputRef.current.value = ''
+  }
+
+  async function refreshOwnStory() {
+    const story = await loadOwnActiveStory(profile.id)
+    if (!story) {
+      setActiveStory(null)
+      setStoryAudience([])
+      return
+    }
+    const audience = await loadStoryAudience(story.id)
+    setActiveStory({
+      ...story,
+      profile: {
+        id: profile.id,
+        username: profile.username,
+        avatar_color: profile.avatar_color,
+        avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
+      },
+    })
+    setStoryAudience(audience)
+  }
+
+  async function publishStory() {
+    if (!storyFile || submittingStory) return
+    setSubmittingStory(true)
+    try {
+      const { data: oldStories } = await supabase
+        .from('stories')
+        .select('id, media_path')
+        .eq('user_id', profile.id)
+        .eq('is_visible', true)
+
+      if (oldStories?.length) {
+        await supabase.from('stories').delete().eq('user_id', profile.id).eq('is_visible', true)
+        const oldPaths = oldStories.map((item) => item.media_path).filter(Boolean)
+        if (oldPaths.length) await supabase.storage.from('media').remove(oldPaths)
+      }
+
+      const ext = storyFile.name.split('.').pop() || 'jpg'
+      const path = `stories/${profile.id}/${Date.now()}_${sanitizeStoryFileName(storyFile.name)}.${ext}`
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, storyFile, {
+        contentType: storyFile.type,
+        upsert: false,
+      })
+      if (uploadError) throw uploadError
+
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      const { error } = await supabase.from('stories').insert({
+        user_id: profile.id,
+        caption: storyCaption.trim() || null,
+        media_path: path,
+        adult_blur: storyAdultBlur,
+        expires_at: expiresAt,
+      })
+      if (error) throw error
+
+      clearStoryDraft()
+      setStoryComposerOpen(false)
+      await refreshOwnStory()
+      toast.success('Story publicado por 24h')
+    } catch (err) {
+      console.error('publishStory:', err)
+      toast.error(err?.message || 'Não foi possível publicar o story')
+    } finally {
+      setSubmittingStory(false)
+    }
+  }
+
+  async function deleteOwnStory() {
+    if (!activeStory) return
+    try {
+      const { error } = await supabase.from('stories').delete().eq('id', activeStory.id).eq('user_id', profile.id)
+      if (error) throw error
+      if (activeStory.media_path) await supabase.storage.from('media').remove([activeStory.media_path])
+      setActiveStory(null)
+      setStoryAudience([])
+      setShowStoryViewer(false)
+      toast.success('Story removido')
+    } catch (err) {
+      console.error('deleteOwnStory:', err)
+      toast.error('Não foi possível remover o story')
+    }
+  }
+
   async function handleProfileIdentitySave() {
     const normalizedUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
     if (normalizedUsername.length < 3) {
@@ -500,12 +688,25 @@ export default function ProfilePage({
       <div className="p-6 space-y-6">
         <div className="flex flex-col items-center gap-3">
           <div className="relative">
-            <div
-              className="w-24 h-24 rounded-full flex items-center justify-center text-2xl font-display font-bold text-white overflow-hidden"
-              style={{ background: avatarUrl ? 'transparent' : avatarColor }}
+            <button
+              type="button"
+              onClick={() => activeStory && setShowStoryViewer(true)}
+              className="block"
+              style={{
+                padding: activeStory ? 4 : 0,
+                borderRadius: 999,
+                background: activeStory ? 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)' : 'transparent',
+                boxShadow: activeStory ? '0 0 0 1px rgba(0,184,255,0.4), 0 0 22px rgba(0,184,255,0.4)' : 'none',
+                cursor: activeStory ? 'pointer' : 'default',
+              }}
             >
-              {avatarUrl ? <img src={avatarUrl} alt="avatar" className="w-full h-full object-cover" /> : initials}
-            </div>
+              <div
+                className="w-24 h-24 rounded-full flex items-center justify-center text-2xl font-display font-bold text-white overflow-hidden"
+                style={{ background: avatarUrl ? '#0a0a0f' : avatarColor }}
+              >
+                {avatarUrl ? <img src={avatarUrl} alt="avatar" className="w-full h-full object-cover" /> : initials}
+              </div>
+            </button>
             <button
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadingAvatar}
@@ -615,6 +816,125 @@ export default function ProfilePage({
             </div>
           )}
         </div>
+
+        <motion.div layout className="card p-4 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <Plus className="w-4 h-4 text-zone-accent" />
+                Story de 24h
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Só vê seu story quem já trocou mensagem dos dois lados com você e não estiver bloqueado.
+              </p>
+            </div>
+            {activeStory ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#00b8ff]/30 bg-[#00b8ff]/10 px-2 py-1 text-[10px] font-body font-semibold text-[#74c0fc]">
+                ativo
+              </span>
+            ) : null}
+          </div>
+
+          {loadingStory ? (
+            <div className="py-4 flex items-center justify-center">
+              <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : activeStory ? (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-zone-text text-sm font-body font-semibold">Seu story está no ar</p>
+                    <p className="text-zone-muted text-[11px] font-body mt-1">
+                      {activeStory.adult_blur ? '+18 com blur · ' : ''}{storyAudience.length} pessoa(s) viram ou curtiram
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => setShowStoryViewer(true)} className="btn-ghost text-xs">Abrir</button>
+                    <button onClick={deleteOwnStory} className="btn-ghost text-xs">Apagar</button>
+                  </div>
+                </div>
+                {activeStory.signed_url ? (
+                  <div className="rounded-xl overflow-hidden border border-zone-border bg-zone-card">
+                    <img src={activeStory.signed_url} alt="story ativo" className="w-full max-h-[320px] object-contain bg-zone-card" style={{ filter: activeStory.adult_blur ? 'blur(18px)' : 'none' }} />
+                  </div>
+                ) : null}
+                {activeStory.caption && (
+                  <p className="text-zone-text text-xs font-body whitespace-pre-wrap">{activeStory.caption}</p>
+                )}
+              </div>
+              <div className="rounded-2xl border border-zone-border bg-zone-surface p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-zone-text text-sm font-body font-semibold">Quem viu / curtiu</p>
+                    <p className="text-zone-muted text-[10px] font-body mt-1">Quem curtiu aparece só com coração. Quem só viu aparece com olhinho.</p>
+                  </div>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {storyAudience.length === 0 ? (
+                    <p className="text-zone-muted text-xs font-body">Ninguém viu ainda.</p>
+                  ) : storyAudience.map((item) => (
+                    <div key={item.viewer_id} className="flex items-center gap-3 rounded-xl border border-zone-border bg-zone-card px-3 py-2">
+                      <div
+                        className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
+                        style={{ background: item.profile?.avatar_color || '#6c63ff' }}
+                      >
+                        {item.profile?.avatar_signed_url ? <img src={item.profile.avatar_signed_url} alt={item.profile?.username} className="w-full h-full object-cover" /> : String(item.profile?.username || '?').slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-zone-text text-sm font-body font-medium truncate">{item.profile?.username || item.viewer_id}</p>
+                      </div>
+                      {item.liked ? (
+                        <Heart className="w-4 h-4 text-[#ff6b6b] fill-[#ff6b6b]" />
+                      ) : (
+                        <Eye className="w-4 h-4 text-[#74c0fc]" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={() => setStoryComposerOpen((prev) => !prev)} className="btn-ghost text-xs">
+                  {storyComposerOpen ? 'Fechar' : 'Criar story'}
+                </button>
+                <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
+                  Escolher imagem
+                </button>
+              </div>
+              {storyComposerOpen && (
+                <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
+                  <textarea
+                    value={storyCaption}
+                    onChange={(event) => setStoryCaption(event.target.value.slice(0, 180))}
+                    rows={3}
+                    className="input-field min-h-[96px] resize-none"
+                    placeholder="Legenda opcional do story..."
+                  />
+                  <label className="flex items-center gap-2 text-zone-text text-xs font-body">
+                    <input type="checkbox" checked={storyAdultBlur} onChange={(event) => setStoryAdultBlur(event.target.checked)} />
+                    Marcar como +18 com blur
+                  </label>
+                  {storyPreview ? (
+                    <div className="rounded-xl overflow-hidden border border-zone-border bg-zone-card">
+                      <img src={storyPreview} alt="preview story" className="w-full max-h-[320px] object-contain bg-zone-card" style={{ filter: storyAdultBlur ? 'blur(18px)' : 'none' }} />
+                    </div>
+                  ) : (
+                    <p className="text-zone-muted text-xs font-body">Escolha uma imagem para publicar.</p>
+                  )}
+                  <button onClick={publishStory} disabled={!storyFile || submittingStory} className="btn-primary w-full flex items-center justify-center gap-2">
+                    {submittingStory
+                      ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      : 'Publicar story'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </motion.div>
 
         <div
           className="card p-4 space-y-4"
@@ -1032,6 +1352,14 @@ export default function ProfilePage({
       </div>
 
       {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
+      {showStoryViewer && activeStory && (
+        <StoryViewer
+          story={activeStory}
+          isOwner
+          audience={storyAudience}
+          onClose={() => setShowStoryViewer(false)}
+        />
+      )}
     </div>
   )
 }

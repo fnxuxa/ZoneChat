@@ -9,6 +9,8 @@ import {
   getNotificationPrefs,
   setConversationFavorited,
 } from '../lib/chatPrefs'
+import StoryViewer from './StoryViewer.jsx'
+import { hideStoryOwner, loadVisibleStoriesForOwners, markStoryViewed, toggleStoryLike } from '../lib/stories'
 
 const POLL_INTERVAL = 10000
 const inboxCache = new Map()
@@ -94,6 +96,8 @@ function formatPresence(other, presenceMap = {}) {
 function ConvItem({
   conv,
   onOpen,
+  onOpenStory,
+  story,
   favorite,
   muted,
   onToggleFavorite,
@@ -113,6 +117,16 @@ function ConvItem({
     : null
 
   const preview = getMessagePreview(lastMsg)
+  const storyRingStyle = story
+    ? {
+        padding: 3,
+        borderRadius: 999,
+        background: story.has_viewed
+          ? 'linear-gradient(135deg, rgba(0,184,255,0.45), rgba(108,99,255,0.38))'
+          : 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)',
+        boxShadow: story.has_viewed ? '0 0 0 1px rgba(0,184,255,0.18)' : '0 0 0 1px rgba(0,184,255,0.4), 0 0 18px rgba(0,184,255,0.36)',
+      }
+    : null
 
   return (
     <motion.button
@@ -139,10 +153,20 @@ function ConvItem({
 
       <div className="relative flex-shrink-0">
         <div
-          className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
-          style={{ background: other?.avatar_color || '#6c63ff' }}
+          onClick={(event) => {
+            if (!story) return
+            event.stopPropagation()
+            onOpenStory?.(story)
+          }}
+          className={story ? 'cursor-pointer' : 'cursor-default'}
+          style={storyRingStyle || { background: 'transparent', borderRadius: 999, padding: 0 }}
         >
-          {initials}
+          <div
+            className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
+            style={{ background: other?.avatar_color || '#6c63ff' }}
+          >
+            {initials}
+          </div>
         </div>
         <div
           className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-zone-bg online-dot"
@@ -314,6 +338,8 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   const [mutedIds, setMutedIds] = useState(() => getMutedConversationIds(profile?.id))
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState([])
+  const [storiesByOwnerId, setStoriesByOwnerId] = useState({})
+  const [activeStoryOwnerId, setActiveStoryOwnerId] = useState(null)
   const pollRef = useRef(null)
   const mountedRef = useRef(true)
 
@@ -408,6 +434,11 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         })
       )
 
+      const storyMap = await loadVisibleStoriesForOwners(
+        profile.id,
+        conversationEntries.map((entry) => entry.other_profile?.id).filter(Boolean),
+      )
+
       const { data: memberships } = await supabase
         .from('region_group_members')
         .select('group_id, region_groups(*)')
@@ -492,6 +523,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
 
       setFavoriteIds(favorites)
       setMutedIds(nextMutedIds)
+      setStoriesByOwnerId(storyMap)
       setItems(visibleItems)
       setLastPoll(nextLastPoll)
     } catch (err) {
@@ -593,6 +625,23 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
     })
   }, [items, normalizedQuery])
   const allSelected = filteredItems.length > 0 && selectedIds.length === filteredItems.length
+  const activeStory = activeStoryOwnerId ? storiesByOwnerId[activeStoryOwnerId] : null
+
+  async function openStory(story) {
+    if (!story) return
+    setActiveStoryOwnerId(story.user_id)
+    if (!story.has_viewed) {
+      try {
+        await markStoryViewed(story.id, profile.id)
+        setStoriesByOwnerId((prev) => ({
+          ...prev,
+          [story.user_id]: { ...prev[story.user_id], has_viewed: true, viewed_at: new Date().toISOString() },
+        }))
+      } catch (err) {
+        console.error('openStory:', err)
+      }
+    }
+  }
 
   return (
     <div className="h-screen w-screen flex flex-col bg-zone-bg">
@@ -732,6 +781,8 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
                   <ConvItem
                     conv={item}
                     onOpen={selectionMode ? () => toggleSelect(item.id) : onOpenChat}
+                    onOpenStory={openStory}
+                    story={storiesByOwnerId[item.other_profile?.id] || null}
                     presenceMap={presenceMap}
                     favorite={favoriteIds.includes(item.other_profile?.id)}
                     muted={mutedIds.includes(item.other_profile?.id)}
@@ -754,6 +805,48 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
           Atualizando a cada 10s · Notificações: {notifyModeLabel}
         </p>
       </div>
+
+      {activeStory && (
+        <StoryViewer
+          story={activeStory}
+          onClose={() => setActiveStoryOwnerId(null)}
+          onToggleLike={async () => {
+            const nextLiked = await toggleStoryLike(activeStory.id, profile.id, activeStory.liked)
+            setStoriesByOwnerId((prev) => ({
+              ...prev,
+              [activeStory.user_id]: { ...prev[activeStory.user_id], liked: nextLiked, has_viewed: true, viewed_at: new Date().toISOString() },
+            }))
+          }}
+          onHideOwner={async () => {
+            await hideStoryOwner(profile.id, activeStory.user_id)
+            setStoriesByOwnerId((prev) => {
+              const next = { ...prev }
+              delete next[activeStory.user_id]
+              return next
+            })
+            setActiveStoryOwnerId(null)
+          }}
+          onReport={async (reason) => {
+            let { error } = await supabase.from('reports').insert({
+              reporter_id: profile.id,
+              reported_user_id: activeStory.user_id,
+              reason,
+              target_type: 'story',
+              staff_note: `story:${activeStory.id}`,
+            })
+            if (error && String(error.message || '').includes('target_type')) {
+              ;({ error } = await supabase.from('reports').insert({
+                reporter_id: profile.id,
+                reported_user_id: activeStory.user_id,
+                reason,
+              }))
+            }
+            if (error) throw error
+            toast.success('Denúncia enviada')
+          }}
+          canHide
+        />
+      )}
     </div>
   )
 }
