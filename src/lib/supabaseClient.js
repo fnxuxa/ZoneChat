@@ -57,6 +57,12 @@ export const supabase = createClient(
   - Bucket `community-images` fica público com limite de 5 MB por imagem
   - Guests autenticados podem postar, mas com limite mais baixo por hora
 
+  Para stories de 24h na comunidade:
+  - Rode supabase/story-system.sql
+  - Usa a tabela `stories` com expiração de 24h e a tabela `story_reports`
+  - Mídia vai para `media/stories/<user_id>/...` com signed URL no app
+  - O autor pode marcar o story como `adult_blur` para aplicar blur e tag +18
+
   Para lugares salvos e curadoria da busca do mapa:
   - Rode supabase/saved-places.sql
   - `saved_places` guarda os locais curados manualmente no /staff
@@ -377,16 +383,40 @@ export const supabase = createClient(
     created_at timestamptz default now()
   );
 
+  create table stories (
+    id uuid default uuid_generate_v4() primary key,
+    user_id uuid references profiles(id) on delete cascade,
+    caption text,
+    media_path text not null,
+    adult_blur boolean not null default false,
+    is_visible boolean not null default true,
+    expires_at timestamptz not null default (now() + interval '24 hours'),
+    created_at timestamptz default now()
+  );
+
+  create table story_reports (
+    id uuid default uuid_generate_v4() primary key,
+    story_id uuid references stories(id) on delete cascade,
+    reporter_id uuid references profiles(id) on delete cascade,
+    reason text not null default 'other',
+    created_at timestamptz default now(),
+    unique(story_id, reporter_id)
+  );
+
   create index messages_conversation_idx on messages(conversation_id, created_at desc);
   create index messages_created_idx on messages(created_at);
   create index zones_active_idx on zones(is_active) where is_active = true;
   create index profile_visits_viewed_idx on profile_visits(viewed_id, created_at desc);
+  create index stories_active_idx on stories(is_visible, expires_at desc);
+  create index story_reports_story_idx on story_reports(story_id, created_at desc);
 
   alter table profiles enable row level security;
   alter table zones enable row level security;
   alter table conversations enable row level security;
   alter table messages enable row level security;
   alter table profile_visits enable row level security;
+  alter table stories enable row level security;
+  alter table story_reports enable row level security;
 
   create policy "profiles_read_all" on profiles for select using (true);
   create policy "profiles_own_write" on profiles for all using (auth.uid() = id);
@@ -406,6 +436,19 @@ export const supabase = createClient(
     with check (auth.uid() = viewer_id);
   create policy "profile_visits_read_own" on profile_visits for select
     using (auth.uid() = viewed_id);
+  create policy "stories_read_active" on stories for select
+    using (is_visible = true and expires_at > now());
+  create policy "stories_insert_own" on stories for insert
+    with check (auth.uid() = user_id);
+  create policy "stories_update_own" on stories for update
+    using (auth.uid() = user_id)
+    with check (auth.uid() = user_id);
+  create policy "stories_delete_own" on stories for delete
+    using (auth.uid() = user_id);
+  create policy "story_reports_insert_own" on story_reports for insert
+    with check (auth.uid() = reporter_id);
+  create policy "story_reports_read_own" on story_reports for select
+    using (auth.uid() = reporter_id);
 
   alter publication supabase_realtime add table messages;
   alter publication supabase_realtime add table zones;
@@ -440,6 +483,12 @@ export const supabase = createClient(
     $$ delete from community_posts
        where created_at < now() - interval '2 months'
          and coalesce(keep_forever, false) = false $$
+  );
+
+  select cron.schedule(
+    'delete-expired-stories',
+    '0 * * * *',
+    $$ delete from stories where expires_at < now() $$
   );
 
   -- Storage bucket media (criar manualmente ou via SQL)
@@ -502,6 +551,38 @@ export const supabase = createClient(
       bucket_id = 'media'
       and (storage.foldername(name))[1] = 'avatars'
       and split_part(storage.filename(name), '.', 1) = auth.uid()::text
+    );
+
+  create policy "media_stories_read" on storage.objects
+    for select using (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'stories'
+      and auth.uid() is not null
+    );
+
+  create policy "media_stories_insert" on storage.objects
+    for insert with check (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'stories'
+      and (storage.foldername(name))[2] = auth.uid()::text
+    );
+
+  create policy "media_stories_delete_own" on storage.objects
+    for delete using (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'stories'
+      and (storage.foldername(name))[2] = auth.uid()::text
+    );
+
+  create policy "media_stories_delete_staff" on storage.objects
+    for delete using (
+      bucket_id = 'media'
+      and (storage.foldername(name))[1] = 'stories'
+      and exists (
+        select 1 from profiles p
+        where p.id = auth.uid()
+          and p.role in ('staff', 'admin', 'owner')
+      )
     );
 
   ============================================================
