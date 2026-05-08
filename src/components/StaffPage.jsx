@@ -292,7 +292,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const [pollEndsAt, setPollEndsAt] = useState('')
   const [savingPoll, setSavingPoll] = useState(false)
   const [communityPosts, setCommunityPosts] = useState([])
-  const [stories, setStories] = useState([])
   const PLACES_PER_PAGE = 6
   const reportsRef = useRef(null)
   const onlineRef = useRef(null)
@@ -559,7 +558,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         announcementHistoryResult,
         pollsResult,
         communityPostsResult,
-        storiesResult,
       ] = await Promise.all([
         supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
         supabase
@@ -622,11 +620,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           .select('*, community_reports(count)')
           .order('created_at', { ascending: false })
           .limit(50),
-        supabase
-          .from('stories')
-          .select('*, story_reports(count)')
-          .order('created_at', { ascending: false })
-          .limit(60),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -709,18 +702,10 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       if (communityPostsResult.error && !String(communityPostsResult.error.message || '').includes('community_posts')) {
         throw communityPostsResult.error
       }
-      if (storiesResult.error && !String(storiesResult.error.message || '').includes('stories')) {
-        throw storiesResult.error
-      }
       const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
         ...photo,
         previewUrl: await getSignedMediaUrl(photo.storage_path),
         user: nextProfileMap[photo.user_id] || null,
-      })))
-      const nextStories = await Promise.all((storiesResult.data || []).map(async (story) => ({
-        ...story,
-        previewUrl: await getSignedMediaUrl(story.media_path),
-        user: nextProfileMap[story.user_id] || null,
       })))
       setPhotoQueue(nextPhotoRows)
       setSavedPlaces(savedPlacesResult.data || [])
@@ -729,7 +714,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       setAnnouncementHistory(announcementHistoryResult.data || [])
       setPolls(pollsResult.data || [])
       setCommunityPosts(communityPostsResult.data || [])
-      setStories(nextStories)
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
@@ -878,34 +862,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
     } catch (err) {
       console.error('deleteCommunityPost:', err)
       toast.error('Não foi possível excluir o post.')
-    }
-  }
-
-  async function updateStoryVisibility(storyId, isVisible) {
-    try {
-      const { error } = await supabase.from('stories').update({ is_visible: isVisible }).eq('id', storyId)
-      if (error) throw error
-      setStories((prev) => prev.map((item) => (item.id === storyId ? { ...item, is_visible: isVisible } : item)))
-      toast.success(isVisible ? 'Story restaurado.' : 'Story ocultado.')
-    } catch (err) {
-      console.error('updateStoryVisibility:', err)
-      toast.error('Não foi possível atualizar o story.')
-    }
-  }
-
-  async function deleteStory(story) {
-    if (!window.confirm('Excluir este story?')) return
-    try {
-      const { error } = await supabase.from('stories').delete().eq('id', story.id)
-      if (error) throw error
-      if (story.media_path) {
-        await supabase.storage.from('media').remove([story.media_path])
-      }
-      setStories((prev) => prev.filter((item) => item.id !== story.id))
-      toast.success('Story excluído.')
-    } catch (err) {
-      console.error('deleteStory:', err)
-      toast.error('Não foi possível excluir o story.')
     }
   }
 
@@ -1596,61 +1552,6 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                     <button onClick={() => updateCommunityPostVisibility(post.id, false)}>Ocultar</button>
                   )}
                   <button className="danger" onClick={() => deleteCommunityPost(post.id)}>Excluir</button>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      </section>
-
-      <section className="staff-panel">
-        <div className="staff-panel__head">
-          <div>
-            <p>Stories</p>
-            <h2>Stories ativos e denúncias</h2>
-          </div>
-        </div>
-        <div className="staff-list">
-          {stories.length === 0 ? (
-            <div className="staff-empty">Nenhum story encontrado.</div>
-          ) : stories.map((story) => {
-            const reportCount = Array.isArray(story.story_reports)
-              ? Number(story.story_reports[0]?.count || 0)
-              : Number(story.story_reports?.count || 0)
-            return (
-              <article key={story.id} className="staff-report">
-                <div className="staff-report__top">
-                  <span className="staff-status" style={{ color: story.is_visible === false ? '#c5c5d6' : '#00d4aa', background: story.is_visible === false ? 'rgba(122,122,154,0.14)' : 'rgba(0,212,170,0.12)' }}>
-                    {story.is_visible === false ? 'oculto' : 'visível'}
-                  </span>
-                  {story.adult_blur ? (
-                    <span className="staff-status" style={{ color: '#ffb8b8', background: 'rgba(255,107,107,0.12)' }}>
-                      +18 com blur
-                    </span>
-                  ) : null}
-                  {reportCount > 0 && (
-                    <span className="staff-status" style={{ color: '#ff8787', background: 'rgba(255,135,135,0.12)' }}>
-                      {reportCount} denúncia(s)
-                    </span>
-                  )}
-                  <span>{fmtDate(story.created_at)}</span>
-                </div>
-                <h3>{story.user?.username || story.user_id || 'story'}</h3>
-                <p>{story.caption || 'Sem legenda.'}</p>
-                {story.previewUrl ? (
-                  <img src={story.previewUrl} alt={story.caption || 'story'} style={{ width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 10, marginTop: 8, background: '#0f1018' }} />
-                ) : null}
-                <div className="staff-report__meta">
-                  <span>expira: {fmtDate(story.expires_at)}</span>
-                  <span>user: {story.user_id?.slice(0, 8)}</span>
-                </div>
-                <div className="staff-row" style={{ marginTop: 10 }}>
-                  {story.is_visible === false ? (
-                    <button onClick={() => updateStoryVisibility(story.id, true)}>Restaurar</button>
-                  ) : (
-                    <button onClick={() => updateStoryVisibility(story.id, false)}>Ocultar</button>
-                  )}
-                  <button className="danger" onClick={() => deleteStory(story)}>Excluir</button>
                 </div>
               </article>
             )
