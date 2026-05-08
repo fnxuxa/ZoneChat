@@ -17,6 +17,11 @@ import {
   isConversationMuted,
   saveNotificationPrefs,
 } from './lib/chatPrefs'
+import {
+  isPushSupported,
+  removePushSubscription,
+  syncPushSubscription,
+} from './lib/pushNotifications'
 
 const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
 const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
@@ -27,6 +32,38 @@ const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 const OVERLAP_THRESHOLD = 0.25
 const UNREAD_POLL_MS = 10000
 const FIRST_RUN_TUTORIAL_KEY = 'zonechat-first-run-tutorial-v1'
+
+function playNotificationBeep() {
+  if (typeof window === 'undefined') return
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext
+  if (!AudioContextCtor) return
+  try {
+    const ctx = new AudioContextCtor()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = 880
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.2)
+    osc.onended = () => {
+      ctx.close().catch(() => {})
+    }
+  } catch {
+    // WebAudio can be blocked until a user interaction.
+  }
+}
+
+function notificationBodyForMessageType(type, fallbackText = '') {
+  if (type === 'image') return 'Nova foto recebida'
+  if (type === 'video') return 'Novo vídeo recebido'
+  if (type === 'audio') return 'Novo áudio recebido'
+  return fallbackText || 'Nova mensagem recebida'
+}
 
 function getTutorialStorageKey(userId) {
   return `${FIRST_RUN_TUTORIAL_KEY}:${userId || 'guest'}`
@@ -372,6 +409,9 @@ export default function App() {
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
   const notificationPrefsRef = useRef(notificationPrefs)
+  const modeRef = useRef('loading')
+  const chatTargetRef = useRef(null)
+  const groupTargetRef = useRef(null)
 
   function finishFirstRunTutorial() {
     if (profile?.id) {
@@ -430,6 +470,9 @@ export default function App() {
   useEffect(() => { profileRef.current = profile }, [profile])
   useEffect(() => { tabRef.current = tab }, [tab])
   useEffect(() => { notificationPrefsRef.current = notificationPrefs }, [notificationPrefs])
+  useEffect(() => { modeRef.current = mode }, [mode])
+  useEffect(() => { chatTargetRef.current = chatTarget }, [chatTarget])
+  useEffect(() => { groupTargetRef.current = groupTarget }, [groupTarget])
 
   useEffect(() => {
     let cancelled = false
@@ -487,7 +530,13 @@ export default function App() {
         setAuthRecoveryMode(false)
         loadProfile(session.user.id)
       }
-      else { setProfile(null); setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login') }
+      else {
+        if (profileRef.current && isPushSupported()) {
+          removePushSubscription(profileRef.current).catch(() => {})
+        }
+        setProfile(null)
+        setMode(staffRoute ? 'login' : landingPage ? 'landing' : 'login')
+      }
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -499,6 +548,70 @@ export default function App() {
     const u = setInterval(fetchUnread, UNREAD_POLL_MS)
     return () => { clearInterval(u) }
   }, [profile])
+
+  useEffect(() => {
+    if (!profile || !isPushSupported()) return
+
+    let cancelled = false
+
+    async function syncPush() {
+      try {
+        await syncPushSubscription(profile, notificationPrefs.browserEnabled)
+      } catch (err) {
+        if (cancelled || !notificationPrefs.browserEnabled) return
+        const message = String(err?.message || '')
+        if (message === 'push_missing_public_key') {
+          toast.error('Configure VITE_WEB_PUSH_PUBLIC_KEY para ativar push real.')
+        } else if (message === 'push_permission_denied') {
+          toast.error('As notificações do navegador foram bloqueadas.')
+        }
+      }
+    }
+
+    syncPush()
+    return () => { cancelled = true }
+  }, [profile?.id, notificationPrefs.browserEnabled])
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+
+    function handlePushMessage(event) {
+      if (event.data?.type !== 'zonechat-push') return
+
+      const payload = event.data.payload || {}
+      const currentProfile = profileRef.current
+      const prefs = notificationPrefsRef.current
+      if (!currentProfile || !prefs?.inAppEnabled) return
+
+      const senderId = payload.senderId || null
+      const groupId = payload.groupId || null
+
+      if (payload.kind === 'direct_message' && senderId) {
+        if (isConversationMuted(currentProfile.id, senderId)) return
+        if (prefs.mode === 'focused') {
+          const favorite = isConversationFavorited(currentProfile.id, senderId)
+          const engaged = isConversationEngaged(currentProfile.id, senderId)
+          if (!favorite && !engaged) return
+        }
+        if (modeRef.current === 'chat' && chatTargetRef.current?.id === senderId) return
+      }
+
+      if (payload.kind === 'group_message' && modeRef.current === 'group' && groupTargetRef.current?.id === groupId) {
+        return
+      }
+
+      toast.info(payload.body || 'Nova mensagem recebida')
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([120, 70, 140])
+      }
+      playNotificationBeep()
+    }
+
+    navigator.serviceWorker.addEventListener('message', handlePushMessage)
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handlePushMessage)
+    }
+  }, [])
 
   useEffect(() => {
     if (!profile || mode !== 'app') return
@@ -600,10 +713,10 @@ export default function App() {
           : newest?.type === 'audio' ? 'Novo áudio recebido'
           : 'Nova mensagem recebida'
 
-        if (!muted && allowByMode && prefs.inAppEnabled) {
+        if (!muted && allowByMode && prefs.inAppEnabled && (!prefs.browserEnabled || !isPushSupported())) {
           toast.info(body)
         }
-        if (!muted && allowByMode && prefs.browserEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+        if (!muted && allowByMode && prefs.browserEnabled && !isPushSupported() && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
           new Notification('ZoneChat', { body, tag: `zonechat-${targetId || 'message'}` })
         }
       }

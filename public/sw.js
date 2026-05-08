@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zonechat-app-shell-v2'
+const CACHE_NAME = 'zonechat-app-shell-v3'
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -73,4 +73,48 @@ self.addEventListener('fetch', event => {
       return cached || network
     }),
   )
+})
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    const payload = event.data?.json?.() || {}
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const visibleClients = clients.filter((client) => client.visibilityState === 'visible')
+
+    if (visibleClients.length) {
+      visibleClients.forEach((client) => {
+        client.postMessage({ type: 'zonechat-push', payload })
+      })
+      return
+    }
+
+    await self.registration.showNotification(payload.title || 'ZoneChat', {
+      body: payload.body || 'Nova mensagem recebida',
+      tag: payload.tag || 'zonechat-message',
+      icon: '/pwa-icon.svg',
+      badge: '/pwa-maskable.svg',
+      vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [200, 100, 220],
+      renotify: true,
+      data: {
+        url: payload.url || '/',
+      },
+    })
+  })())
+})
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  event.waitUntil((async () => {
+    const targetUrl = event.notification?.data?.url || '/'
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of allClients) {
+      if ('focus' in client) {
+        client.postMessage({ type: 'zonechat-notification-click', url: targetUrl })
+        await client.focus()
+        if ('navigate' in client) await client.navigate(targetUrl)
+        return
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(targetUrl)
+  })())
 })

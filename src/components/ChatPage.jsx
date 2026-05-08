@@ -22,12 +22,21 @@ import {
   resolveAvatarUrl,
   toggleStoryLike,
 } from '../lib/stories'
+import { sendPushNotification } from '../lib/pushNotifications'
 
 const MAX_FILE_MB = 50
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
 const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
+
+function buildPushPreview(type, content = '') {
+  if (type === 'image') return 'Nova foto recebida'
+  if (type === 'video') return 'Novo vídeo recebido'
+  if (type === 'audio') return 'Novo áudio recebido'
+  const normalized = String(content || '').trim().replace(/\s+/g, ' ')
+  return normalized ? normalized.slice(0, 140) : 'Nova mensagem recebida'
+}
 
 function isCooldownActive(profile, scopes = []) {
   if (!profile?.cooldown_until) return false
@@ -910,6 +919,17 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     if (error) {
       setMessages(prev => prev.filter(m => m.id !== opt.id))
       toast.error('Erro ao enviar')
+    } else {
+      sendPushNotification({
+        recipientIds: [target.id],
+        title: profile.username || 'ZoneChat',
+        body: buildPushPreview('text', content),
+        tag: `zonechat-conversation-${conversationId}`,
+        url: '/?tab=messages',
+        kind: 'direct_message',
+        senderId: profile.id,
+        conversationId,
+      }).catch(() => {})
     }
     inputRef.current?.focus()
   }
@@ -946,13 +966,25 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       const type = isImage ? 'image' : isVideo ? 'video' : 'audio'
 
       
-      await supabase.from('messages').insert({
+      const { error: insertError } = await supabase.from('messages').insert({
         conversation_id: conversationId,
         sender_id: profile.id,
         content: '',
         type,
         media_url: storagePath, // path relativo, ex: "chats/uuid/123.jpg"
       })
+      if (insertError) throw insertError
+
+      sendPushNotification({
+        recipientIds: [target.id],
+        title: profile.username || 'ZoneChat',
+        body: buildPushPreview(type),
+        tag: `zonechat-conversation-${conversationId}`,
+        url: '/?tab=messages',
+        kind: 'direct_message',
+        senderId: profile.id,
+        conversationId,
+      }).catch(() => {})
     } catch (err) {
       console.error('sendMedia error:', err)
       toast.error('Erro ao enviar arquivo: ' + (err.message || ''))

@@ -21,6 +21,7 @@ import { supabase } from '../lib/supabaseClient'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
 import StoryViewer from './StoryViewer.jsx'
+import { isPushSupported } from '../lib/pushNotifications'
 import {
   loadOwnActiveStories,
   loadStoryAudienceMap,
@@ -678,6 +679,21 @@ export default function ProfilePage({
     }
   }
 
+  async function togglePushNotifications() {
+    if (notificationPrefs.browserEnabled) {
+      onUpdateNotificationPrefs({ ...notificationPrefs, browserEnabled: false })
+      toast.success('Push desativado neste aparelho')
+      return
+    }
+
+    if (!isPushSupported()) {
+      toast.error('Esse navegador não suporta push completo')
+      return
+    }
+
+    await enableBrowserNotifications()
+  }
+
   function setInAppEnabled(value) {
     onUpdateNotificationPrefs({ ...notificationPrefs, inAppEnabled: value })
   }
@@ -1118,15 +1134,15 @@ export default function ProfilePage({
                 Notificações
               </p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Toques in-app e alerta do navegador quando houver mensagem nova.
+                Push com vibração, alerta do sistema e som em primeiro plano quando houver mensagem nova.
               </p>
             </div>
             <button
-              onClick={enableBrowserNotifications}
+              onClick={togglePushNotifications}
               disabled={askingPermission || browserPermission === 'denied'}
               className="btn-ghost text-xs disabled:opacity-50"
             >
-              {notificationPrefs.browserEnabled ? 'Ativas' : browserPermission === 'denied' ? 'Bloqueadas' : 'Ativar'}
+              {notificationPrefs.browserEnabled ? 'Desativar' : browserPermission === 'denied' ? 'Bloqueadas' : 'Ativar'}
             </button>
           </div>
 

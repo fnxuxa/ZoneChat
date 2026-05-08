@@ -7,8 +7,10 @@ import {
   getFavoriteConversationIds,
   getMutedConversationIds,
   getNotificationPrefs,
+  saveNotificationPrefs,
   setConversationFavorited,
 } from '../lib/chatPrefs'
+import { isPushSupported, syncPushSubscription } from '../lib/pushNotifications'
 import StoryViewer from './StoryViewer.jsx'
 import {
   applyLikeToStoryGroup,
@@ -555,9 +557,17 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   }
 
   async function requestPush() {
-    if (!('Notification' in window)) return
+    if (!isPushSupported()) {
+      toast.error('Esse navegador não suporta push completo')
+      return
+    }
     const permission = await Notification.requestPermission()
     setPushEnabled(permission === 'granted')
+    const nextPrefs = { ...getNotificationPrefs(profile), browserEnabled: permission === 'granted' }
+    saveNotificationPrefs(profile.id, nextPrefs)
+    if (permission === 'granted') {
+      await syncPushSubscription(profile, true).catch(() => {})
+    }
   }
 
   function toggleFavorite(targetId) {

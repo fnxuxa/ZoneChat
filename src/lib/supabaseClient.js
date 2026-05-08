@@ -67,6 +67,14 @@ export const supabase = createClient(
   - Quem curte aparece so com coracao na lista do dono; quem apenas viu aparece com olho
   - O cron apaga tanto a linha do banco quanto o arquivo do Storage ao expirar
 
+  Para push notification real via Service Worker:
+  - Rode supabase/push-notifications.sql
+  - Configure VITE_WEB_PUSH_PUBLIC_KEY no frontend
+  - Configure WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY e WEB_PUSH_SUBJECT
+    nas envs das Edge Functions
+  - A function `send-push-notification` dispara push para mensagens 1:1 e de grupo
+  - Android/Chrome suporta aviso fora do site; no iPhone, o ideal e instalar o PWA
+
   Para lugares salvos e curadoria da busca do mapa:
   - Rode supabase/saved-places.sql
   - `saved_places` guarda os locais curados manualmente no /staff
@@ -202,6 +210,18 @@ export const supabase = createClient(
     updated_at timestamptz default now()
   );
 
+  create table push_subscriptions (
+    id uuid default uuid_generate_v4() primary key,
+    user_id uuid references profiles(id) on delete cascade,
+    endpoint text unique not null,
+    subscription jsonb not null,
+    user_agent text,
+    is_active boolean default true,
+    last_used_at timestamptz default now(),
+    created_at timestamptz default now(),
+    updated_at timestamptz default now()
+  );
+
   -- ── Índices ───────────────────────────────────────────────
 
   create index group_messages_group_idx on group_messages(group_id, created_at desc);
@@ -212,6 +232,7 @@ export const supabase = createClient(
   create index reports_status_idx on reports(status, created_at desc);
   create index premium_orders_user_idx on premium_orders(user_id, created_at desc);
   create index premium_orders_payment_idx on premium_orders(provider_payment_id);
+  create index push_subscriptions_user_idx on push_subscriptions(user_id);
 
   -- ── RLS ──────────────────────────────────────────────────
 
@@ -222,6 +243,7 @@ export const supabase = createClient(
   alter table blocks enable row level security;
   alter table reports enable row level security;
   alter table premium_orders enable row level security;
+  alter table push_subscriptions enable row level security;
 
   -- Grupos: leitura pública, escrita autenticada
   create policy "groups_read" on region_groups for select using (is_active = true and (expires_at is null or expires_at > now()));
@@ -276,6 +298,16 @@ export const supabase = createClient(
     using (auth.uid() = reporter_id);
 
   create policy "premium_orders_read_own" on premium_orders for select
+    using (auth.uid() = user_id);
+
+  create policy "push_subscriptions_read_own" on push_subscriptions for select
+    using (auth.uid() = user_id);
+  create policy "push_subscriptions_insert_own" on push_subscriptions for insert
+    with check (auth.uid() = user_id);
+  create policy "push_subscriptions_update_own" on push_subscriptions for update
+    using (auth.uid() = user_id)
+    with check (auth.uid() = user_id);
+  create policy "push_subscriptions_delete_own" on push_subscriptions for delete
     using (auth.uid() = user_id);
 
   -- ── Realtime ─────────────────────────────────────────────

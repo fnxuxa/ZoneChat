@@ -4,6 +4,7 @@ import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Sear
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
+import { sendPushNotification } from '../lib/pushNotifications'
 
 const GROUP_SCALE_COLORS = {
   bairro: '#00d4aa', cidade: '#6c63ff', estado: '#ffa94d',
@@ -22,6 +23,14 @@ const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600
 const signedUrlCache = new Map()
+
+function buildGroupPushPreview(type, content = '') {
+  if (type === 'image') return 'Nova foto no grupo'
+  if (type === 'video') return 'Novo vídeo no grupo'
+  if (type === 'audio') return 'Novo áudio no grupo'
+  const normalized = String(content || '').trim().replace(/\s+/g, ' ')
+  return normalized ? normalized.slice(0, 140) : 'Nova mensagem no grupo'
+}
 
 async function touchGroupActivity(groupId) {
   try {
@@ -413,6 +422,16 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       toast.error('Erro ao enviar')
     } else {
       touchGroupActivity(group.id)
+      sendPushNotification({
+        recipientIds: members.map((member) => member.user_id).filter((id) => id && id !== profile.id),
+        title: `${group.name || 'Grupo'} • ${profile.username || 'ZoneChat'}`,
+        body: buildGroupPushPreview('text', content),
+        tag: `zonechat-group-${group.id}`,
+        url: '/?tab=messages',
+        kind: 'group_message',
+        senderId: profile.id,
+        groupId: group.id,
+      }).catch(() => {})
     }
     inputRef.current?.focus()
   }
@@ -436,14 +455,25 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       if (upErr) throw upErr
 
       const type = isImage ? 'image' : isVideo ? 'video' : 'audio'
-      await supabase.from('group_messages').insert({
+      const { error: insertError } = await supabase.from('group_messages').insert({
         group_id: group.id,
         sender_id: profile.id,
         content: '',
         type,
         media_url: storagePath,
       })
+      if (insertError) throw insertError
       touchGroupActivity(group.id)
+      sendPushNotification({
+        recipientIds: members.map((member) => member.user_id).filter((id) => id && id !== profile.id),
+        title: `${group.name || 'Grupo'} • ${profile.username || 'ZoneChat'}`,
+        body: buildGroupPushPreview(type),
+        tag: `zonechat-group-${group.id}`,
+        url: '/?tab=messages',
+        kind: 'group_message',
+        senderId: profile.id,
+        groupId: group.id,
+      }).catch(() => {})
     } catch (err) {
       console.error('sendGroupMedia error:', err)
       toast.error('Erro ao enviar arquivo: ' + (err.message || ''))
