@@ -10,7 +10,15 @@ import {
   setConversationFavorited,
 } from '../lib/chatPrefs'
 import StoryViewer from './StoryViewer.jsx'
-import { hideStoryOwner, loadVisibleStoriesForOwners, markStoryViewed, toggleStoryLike } from '../lib/stories'
+import {
+  applyLikeToStoryGroup,
+  applyViewedToStoryGroup,
+  getFirstUnseenStoryIndex,
+  hideStoryOwner,
+  loadVisibleStoriesForOwners,
+  markStoryViewed,
+  toggleStoryLike,
+} from '../lib/stories'
 
 const POLL_INTERVAL = 10000
 const inboxCache = new Map()
@@ -121,10 +129,10 @@ function ConvItem({
     ? {
         padding: 3,
         borderRadius: 999,
-        background: story.has_viewed
-          ? 'linear-gradient(135deg, rgba(0,184,255,0.45), rgba(108,99,255,0.38))'
-          : 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)',
-        boxShadow: story.has_viewed ? '0 0 0 1px rgba(0,184,255,0.18)' : '0 0 0 1px rgba(0,184,255,0.4), 0 0 18px rgba(0,184,255,0.36)',
+        background: story.has_unseen
+          ? 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)'
+          : 'linear-gradient(135deg, rgba(0,184,255,0.45), rgba(108,99,255,0.38))',
+        boxShadow: story.has_unseen ? '0 0 0 1px rgba(0,184,255,0.4), 0 0 18px rgba(0,184,255,0.36)' : '0 0 0 1px rgba(0,184,255,0.18)',
       }
     : null
 
@@ -625,17 +633,21 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
     })
   }, [items, normalizedQuery])
   const allSelected = filteredItems.length > 0 && selectedIds.length === filteredItems.length
-  const activeStory = activeStoryOwnerId ? storiesByOwnerId[activeStoryOwnerId] : null
+  const activeStoryGroup = activeStoryOwnerId ? storiesByOwnerId[activeStoryOwnerId] : null
+  const [activeStoryIndex, setActiveStoryIndex] = useState(0)
 
-  async function openStory(story) {
-    if (!story) return
-    setActiveStoryOwnerId(story.user_id)
-    if (!story.has_viewed) {
+  async function openStory(storyGroup) {
+    if (!storyGroup?.items?.length) return
+    const nextIndex = getFirstUnseenStoryIndex(storyGroup)
+    const story = storyGroup.items[nextIndex]
+    setActiveStoryOwnerId(storyGroup.owner_id)
+    setActiveStoryIndex(nextIndex)
+    if (!story?.has_viewed) {
       try {
         await markStoryViewed(story.id, profile.id)
         setStoriesByOwnerId((prev) => ({
           ...prev,
-          [story.user_id]: { ...prev[story.user_id], has_viewed: true, viewed_at: new Date().toISOString() },
+          [storyGroup.owner_id]: applyViewedToStoryGroup(prev[storyGroup.owner_id], story.id),
         }))
       } catch (err) {
         console.error('openStory:', err)
@@ -806,38 +818,53 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         </p>
       </div>
 
-      {activeStory && (
+      {activeStoryGroup && (
         <StoryViewer
-          story={activeStory}
+          stories={activeStoryGroup.items}
+          initialIndex={activeStoryIndex}
           onClose={() => setActiveStoryOwnerId(null)}
-          onToggleLike={async () => {
-            const nextLiked = await toggleStoryLike(activeStory.id, profile.id, activeStory.liked)
+          onStoryChange={async (story, index) => {
+            setActiveStoryIndex(index)
+            if (!story?.has_viewed) {
+              try {
+                await markStoryViewed(story.id, profile.id)
+                setStoriesByOwnerId((prev) => ({
+                  ...prev,
+                  [activeStoryGroup.owner_id]: applyViewedToStoryGroup(prev[activeStoryGroup.owner_id], story.id),
+                }))
+              } catch (err) {
+                console.error('markStoryViewed:', err)
+              }
+            }
+          }}
+          onToggleLike={async (story) => {
+            const nextLiked = await toggleStoryLike(story.id, profile.id, story.liked)
             setStoriesByOwnerId((prev) => ({
               ...prev,
-              [activeStory.user_id]: { ...prev[activeStory.user_id], liked: nextLiked, has_viewed: true, viewed_at: new Date().toISOString() },
+              [activeStoryGroup.owner_id]: applyLikeToStoryGroup(prev[activeStoryGroup.owner_id], story.id, nextLiked),
             }))
           }}
-          onHideOwner={async () => {
-            await hideStoryOwner(profile.id, activeStory.user_id)
+          onHideOwner={async (story) => {
+            await hideStoryOwner(profile.id, story.user_id)
             setStoriesByOwnerId((prev) => {
               const next = { ...prev }
-              delete next[activeStory.user_id]
+              delete next[story.user_id]
               return next
             })
             setActiveStoryOwnerId(null)
           }}
-          onReport={async (reason) => {
+          onReport={async (story, reason) => {
             let { error } = await supabase.from('reports').insert({
               reporter_id: profile.id,
-              reported_user_id: activeStory.user_id,
+              reported_user_id: story.user_id,
               reason,
               target_type: 'story',
-              staff_note: `story:${activeStory.id}`,
+              staff_note: `story:${story.id}`,
             })
             if (error && String(error.message || '').includes('target_type')) {
               ;({ error } = await supabase.from('reports').insert({
                 reporter_id: profile.id,
-                reported_user_id: activeStory.user_id,
+                reported_user_id: story.user_id,
                 reason,
               }))
             }

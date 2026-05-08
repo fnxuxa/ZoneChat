@@ -30,6 +30,21 @@ export async function resolveAvatarUrl(value) {
   return getSignedStoryUrl(normalized)
 }
 
+function groupAudienceRows(rows, profileMap) {
+  return rows.map((row) => ({
+    ...row,
+    profile: profileMap[row.viewer_id] || null,
+  }))
+}
+
+async function enrichProfiles(profileRows) {
+  const resolvedProfiles = await Promise.all((profileRows || []).map(async (item) => ({
+    ...item,
+    avatar_signed_url: await resolveAvatarUrl(item.avatar_url),
+  })))
+  return Object.fromEntries(resolvedProfiles.map((item) => [item.id, item]))
+}
+
 export async function loadVisibleStoriesForOwners(viewerId, ownerIds) {
   const uniqueOwnerIds = [...new Set((ownerIds || []).filter(Boolean).filter((id) => id !== viewerId))]
   if (!viewerId || uniqueOwnerIds.length === 0) return {}
@@ -97,12 +112,7 @@ export async function loadVisibleStoriesForOwners(viewerId, ownerIds) {
 
   if (storiesResult.error || !(storiesResult.data || []).length) return {}
 
-  const newestByOwner = new Map()
-  ;(storiesResult.data || []).forEach((story) => {
-    if (!newestByOwner.has(story.user_id)) newestByOwner.set(story.user_id, story)
-  })
-
-  const storyIds = [...newestByOwner.values()].map((story) => story.id)
+  const storyIds = (storiesResult.data || []).map((story) => story.id)
   const { data: viewsData } = await supabase
     .from('story_views')
     .select('story_id, liked, viewed_at')
@@ -110,25 +120,38 @@ export async function loadVisibleStoriesForOwners(viewerId, ownerIds) {
     .in('story_id', storyIds)
 
   const viewMap = Object.fromEntries((viewsData || []).map((row) => [row.story_id, row]))
-  const resolvedProfiles = await Promise.all((profilesResult.data || []).map(async (item) => ({
-    ...item,
-    avatar_signed_url: await resolveAvatarUrl(item.avatar_url),
-  })))
-  const profileMap = Object.fromEntries(resolvedProfiles.map((item) => [item.id, item]))
+  const profileMap = await enrichProfiles(profilesResult.data || [])
+  const grouped = {}
 
-  const entries = await Promise.all([...newestByOwner.entries()].map(async ([ownerId, story]) => [
-    ownerId,
-    {
+  for (const story of storiesResult.data || []) {
+    const signedUrl = await getSignedStoryUrl(story.media_path)
+    if (!signedUrl) continue
+    const viewRow = viewMap[story.id]
+    const item = {
       ...story,
-      signed_url: await getSignedStoryUrl(story.media_path),
-      profile: profileMap[ownerId] || null,
-      has_viewed: Boolean(viewMap[story.id]),
-      liked: Boolean(viewMap[story.id]?.liked),
-      viewed_at: viewMap[story.id]?.viewed_at || null,
-    },
-  ]))
+      signed_url: signedUrl,
+      profile: profileMap[story.user_id] || null,
+      has_viewed: Boolean(viewRow),
+      liked: Boolean(viewRow?.liked),
+      viewed_at: viewRow?.viewed_at || null,
+    }
+    if (!grouped[story.user_id]) {
+      grouped[story.user_id] = {
+        owner_id: story.user_id,
+        profile: profileMap[story.user_id] || null,
+        has_unseen: false,
+        items: [],
+      }
+    }
+    grouped[story.user_id].items.push(item)
+    if (!item.has_viewed) grouped[story.user_id].has_unseen = true
+  }
 
-  return Object.fromEntries(entries.filter(([, story]) => story.signed_url))
+  Object.values(grouped).forEach((group) => {
+    group.items.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+  })
+
+  return grouped
 }
 
 export async function markStoryViewed(storyId, viewerId) {
@@ -161,36 +184,64 @@ export async function hideStoryOwner(viewerId, ownerId) {
   if (error) throw error
 }
 
-export async function loadOwnActiveStory(ownerId) {
-  if (!ownerId) return null
+export async function loadOwnActiveStories(ownerId) {
+  if (!ownerId) return { owner_id: ownerId, items: [], profile: null, has_unseen: false }
   const nowIso = new Date().toISOString()
-  const { data, error } = await supabase
-    .from('stories')
-    .select('id, user_id, caption, media_path, adult_blur, created_at, expires_at, is_visible')
-    .eq('user_id', ownerId)
-    .eq('is_visible', true)
-    .gt('expires_at', nowIso)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  const [{ data: stories, error }, { data: profileRows }] = await Promise.all([
+    supabase
+      .from('stories')
+      .select('id, user_id, caption, media_path, adult_blur, created_at, expires_at, is_visible')
+      .eq('user_id', ownerId)
+      .eq('is_visible', true)
+      .gt('expires_at', nowIso)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('profiles')
+      .select('id, username, avatar_color, avatar_url')
+      .eq('id', ownerId)
+      .limit(1),
+  ])
 
-  if (error || !data) return null
+  if (error || !(stories || []).length) {
+    const profileMap = await enrichProfiles(profileRows || [])
+    return {
+      owner_id: ownerId,
+      profile: profileMap[ownerId] || null,
+      has_unseen: false,
+      items: [],
+    }
+  }
+
+  const profileMap = await enrichProfiles(profileRows || [])
+  const items = await Promise.all((stories || []).map(async (story) => ({
+    ...story,
+    signed_url: await getSignedStoryUrl(story.media_path),
+    profile: profileMap[ownerId] || null,
+    has_viewed: false,
+    liked: false,
+    viewed_at: null,
+  })))
+
   return {
-    ...data,
-    signed_url: await getSignedStoryUrl(data.media_path),
+    owner_id: ownerId,
+    profile: profileMap[ownerId] || null,
+    has_unseen: false,
+    items: items.filter((item) => item.signed_url),
   }
 }
 
-export async function loadStoryAudience(storyId) {
-  if (!storyId) return []
+export async function loadStoryAudienceMap(storyIds) {
+  const ids = [...new Set((storyIds || []).filter(Boolean))]
+  if (!ids.length) return {}
+
   const { data, error } = await supabase
     .from('story_views')
-    .select('viewer_id, liked, viewed_at')
-    .eq('story_id', storyId)
+    .select('story_id, viewer_id, liked, viewed_at')
+    .in('story_id', ids)
     .order('liked', { ascending: false })
     .order('viewed_at', { ascending: false })
 
-  if (error || !(data || []).length) return []
+  if (error || !(data || []).length) return {}
 
   const viewerIds = [...new Set(data.map((row) => row.viewer_id).filter(Boolean))]
   const { data: profileRows } = await supabase
@@ -198,14 +249,59 @@ export async function loadStoryAudience(storyId) {
     .select('id, username, avatar_color, avatar_url')
     .in('id', viewerIds)
 
-  const resolvedProfiles = await Promise.all((profileRows || []).map(async (item) => ({
-    ...item,
-    avatar_signed_url: await resolveAvatarUrl(item.avatar_url),
-  })))
-  const profileMap = Object.fromEntries(resolvedProfiles.map((item) => [item.id, item]))
+  const profileMap = await enrichProfiles(profileRows || [])
+  const grouped = {}
 
-  return data.map((row) => ({
+  for (const row of data) {
+    if (!grouped[row.story_id]) grouped[row.story_id] = []
+    grouped[row.story_id].push({
+      ...row,
+      profile: profileMap[row.viewer_id] || null,
+    })
+  }
+
+  return grouped
+}
+
+export async function loadStoryAudience(storyId) {
+  const map = await loadStoryAudienceMap([storyId])
+  return map[storyId] || []
+}
+
+export function getFirstUnseenStoryIndex(storyGroup) {
+  if (!storyGroup?.items?.length) return 0
+  const unseenIndex = storyGroup.items.findIndex((item) => !item.has_viewed)
+  return unseenIndex >= 0 ? unseenIndex : 0
+}
+
+export function applyViewedToStoryGroup(storyGroup, storyId, patch = {}) {
+  if (!storyGroup?.items?.length) return storyGroup
+  return {
+    ...storyGroup,
+    has_unseen: storyGroup.items.some((item) => item.id !== storyId && !item.has_viewed),
+    items: storyGroup.items.map((item) => (
+      item.id === storyId
+        ? { ...item, has_viewed: true, viewed_at: new Date().toISOString(), ...patch }
+        : item
+    )),
+  }
+}
+
+export function applyLikeToStoryGroup(storyGroup, storyId, liked) {
+  if (!storyGroup?.items?.length) return storyGroup
+  return {
+    ...storyGroup,
+    items: storyGroup.items.map((item) => (
+      item.id === storyId
+        ? { ...item, liked, has_viewed: true, viewed_at: new Date().toISOString() }
+        : item
+    )),
+  }
+}
+
+export function groupAudienceRowsForStory(rows) {
+  return rows.map((row) => ({
     ...row,
-    profile: profileMap[row.viewer_id] || null,
+    profile: row.profile || null,
   }))
 }

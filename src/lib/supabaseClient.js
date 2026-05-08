@@ -61,9 +61,11 @@ export const supabase = createClient(
   - Rode supabase/private-stories.sql
   - Cria `stories`, `story_views` e `story_hides`
   - Story nasce no perfil, dura 24h e usa `media/stories/<user_id>/...`
+  - Agora aceita mais de 1 story ativo por usuario ao mesmo tempo
   - So aparece para quem ja trocou ao menos 1 mensagem de cada lado
   - Block e ocultacao de stories removem a visibilidade
   - Quem curte aparece so com coracao na lista do dono; quem apenas viu aparece com olho
+  - O cron apaga tanto a linha do banco quanto o arquivo do Storage ao expirar
 
   Para lugares salvos e curadoria da busca do mapa:
   - Rode supabase/saved-places.sql

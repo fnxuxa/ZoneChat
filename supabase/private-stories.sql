@@ -42,9 +42,7 @@ create table if not exists public.story_hides (
 create index if not exists stories_owner_created_idx
 on public.stories(user_id, created_at desc);
 
-create unique index if not exists stories_one_visible_per_user_idx
-on public.stories(user_id)
-where is_visible = true;
+drop index if exists public.stories_one_visible_per_user_idx;
 
 create index if not exists story_views_story_idx
 on public.story_views(story_id, viewed_at desc);
@@ -313,10 +311,35 @@ select cron.unschedule(jobid)
 from cron.job
 where jobname = 'delete-expired-stories';
 
+create or replace function public.cleanup_expired_stories()
+returns void
+language plpgsql
+security definer
+set search_path = public, storage
+as $$
+declare
+  expired_paths text[];
+begin
+  select coalesce(array_agg(media_path), '{}'::text[])
+    into expired_paths
+  from public.stories
+  where expires_at <= now()
+     or is_visible = false;
+
+  if array_length(expired_paths, 1) is not null then
+    delete from storage.objects
+    where bucket_id = 'media'
+      and name = any(expired_paths);
+  end if;
+
+  delete from public.stories
+  where expires_at <= now()
+     or is_visible = false;
+end;
+$$;
+
 select cron.schedule(
   'delete-expired-stories',
   '5 * * * *',
-  $$ delete from public.stories
-     where expires_at <= now()
-        or is_visible = false $$
+  $$ select public.cleanup_expired_stories() $$
 );

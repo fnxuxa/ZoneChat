@@ -12,7 +12,15 @@ import {
   setConversationMuted,
 } from '../lib/chatPrefs'
 import StoryViewer from './StoryViewer.jsx'
-import { hideStoryOwner, loadVisibleStoriesForOwners, markStoryViewed, toggleStoryLike } from '../lib/stories'
+import {
+  applyLikeToStoryGroup,
+  applyViewedToStoryGroup,
+  getFirstUnseenStoryIndex,
+  hideStoryOwner,
+  loadVisibleStoriesForOwners,
+  markStoryViewed,
+  toggleStoryLike,
+} from '../lib/stories'
 
 const MAX_FILE_MB = 50
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -418,6 +426,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [targetLastSeenAt, setTargetLastSeenAt] = useState(target.last_seen_at || null)
   const [typingUsers, setTypingUsers] = useState({})
   const [targetStory, setTargetStory] = useState(null)
+  const [targetStoryIndex, setTargetStoryIndex] = useState(0)
   const [showStoryViewer, setShowStoryViewer] = useState(false)
   const messagesContainerRef = useRef(null)
   const bottomRef = useRef(null)
@@ -958,10 +967,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     ? {
         padding: 3,
         borderRadius: 999,
-        background: targetStory.has_viewed
-          ? 'linear-gradient(135deg, rgba(0,184,255,0.45), rgba(108,99,255,0.38))'
-          : 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)',
-        boxShadow: targetStory.has_viewed ? '0 0 0 1px rgba(0,184,255,0.18)' : '0 0 0 1px rgba(0,184,255,0.4), 0 0 18px rgba(0,184,255,0.36)',
+        background: targetStory.has_unseen
+          ? 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)'
+          : 'linear-gradient(135deg, rgba(0,184,255,0.45), rgba(108,99,255,0.38))',
+        boxShadow: targetStory.has_unseen ? '0 0 0 1px rgba(0,184,255,0.4), 0 0 18px rgba(0,184,255,0.36)' : '0 0 0 1px rgba(0,184,255,0.18)',
       }
     : null
 
@@ -976,11 +985,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
           <div
             onClick={async () => {
               if (!targetStory) return
+              const nextIndex = getFirstUnseenStoryIndex(targetStory)
+              const story = targetStory.items[nextIndex]
+              setTargetStoryIndex(nextIndex)
               setShowStoryViewer(true)
-              if (!targetStory.has_viewed) {
+              if (!story?.has_viewed) {
                 try {
-                  await markStoryViewed(targetStory.id, profile.id)
-                  setTargetStory((prev) => prev ? { ...prev, has_viewed: true, viewed_at: new Date().toISOString() } : prev)
+                  await markStoryViewed(story.id, profile.id)
+                  setTargetStory((prev) => (prev ? applyViewedToStoryGroup(prev, story.id) : prev))
                 } catch (err) {
                   console.error('openTargetStory:', err)
                 }
@@ -1271,25 +1283,37 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
 
       {showStoryViewer && targetStory && (
         <StoryViewer
-          story={targetStory}
+          stories={targetStory.items}
+          initialIndex={targetStoryIndex}
           canHide
           onClose={() => setShowStoryViewer(false)}
-          onToggleLike={async () => {
-            const nextLiked = await toggleStoryLike(targetStory.id, profile.id, targetStory.liked)
-            setTargetStory((prev) => prev ? { ...prev, liked: nextLiked, has_viewed: true, viewed_at: new Date().toISOString() } : prev)
+          onStoryChange={async (story, index) => {
+            setTargetStoryIndex(index)
+            if (!story?.has_viewed) {
+              try {
+                await markStoryViewed(story.id, profile.id)
+                setTargetStory((prev) => (prev ? applyViewedToStoryGroup(prev, story.id) : prev))
+              } catch (err) {
+                console.error('markStoryViewed:', err)
+              }
+            }
+          }}
+          onToggleLike={async (story) => {
+            const nextLiked = await toggleStoryLike(story.id, profile.id, story.liked)
+            setTargetStory((prev) => (prev ? applyLikeToStoryGroup(prev, story.id, nextLiked) : prev))
           }}
           onHideOwner={async () => {
             await hideStoryOwner(profile.id, target.id)
             setTargetStory(null)
             setShowStoryViewer(false)
           }}
-          onReport={async (reason) => {
+          onReport={async (story, reason) => {
             let { error } = await supabase.from('reports').insert({
               reporter_id: profile.id,
               reported_user_id: target.id,
               reason,
               target_type: 'story',
-              staff_note: `story:${targetStory.id}`,
+              staff_note: `story:${story.id}`,
             })
             if (error && String(error.message || '').includes('target_type')) {
               ;({ error } = await supabase.from('reports').insert({

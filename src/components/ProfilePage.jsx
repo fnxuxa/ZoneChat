@@ -22,9 +22,8 @@ import PremiumPassModal from './PremiumPassModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
 import StoryViewer from './StoryViewer.jsx'
 import {
-  getSignedStoryUrl,
-  loadOwnActiveStory,
-  loadStoryAudience,
+  loadOwnActiveStories,
+  loadStoryAudienceMap,
   resolveAvatarUrl as resolveStoryAvatarUrl,
 } from '../lib/stories'
 
@@ -139,8 +138,8 @@ export default function ProfilePage({
   const [profilePhotos, setProfilePhotos] = useState([])
   const [loadingPhotos, setLoadingPhotos] = useState(false)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
-  const [activeStory, setActiveStory] = useState(null)
-  const [storyAudience, setStoryAudience] = useState([])
+  const [activeStoryGroup, setActiveStoryGroup] = useState(null)
+  const [storyAudienceById, setStoryAudienceById] = useState({})
   const [loadingStory, setLoadingStory] = useState(false)
   const [storyComposerOpen, setStoryComposerOpen] = useState(false)
   const [storyCaption, setStoryCaption] = useState('')
@@ -149,6 +148,7 @@ export default function ProfilePage({
   const [storyPreview, setStoryPreview] = useState('')
   const [submittingStory, setSubmittingStory] = useState(false)
   const [showStoryViewer, setShowStoryViewer] = useState(false)
+  const [storyViewerIndex, setStoryViewerIndex] = useState(0)
   const avatarInputRef = useRef(null)
   const galleryInputRefs = useRef({})
   const storyInputRef = useRef(null)
@@ -160,6 +160,10 @@ export default function ProfilePage({
   const premiumUntilLabel = profile?.premium_until
     ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : null
+  const activeStory = activeStoryGroup?.items?.[0] || null
+  const storyAudience = activeStory ? (storyAudienceById[activeStory.id] || []) : []
+  const activeStoryCount = activeStoryGroup?.items?.length || 0
+  const currentAudienceCount = Object.values(storyAudienceById).reduce((sum, rows) => sum + (rows?.length || 0), 0)
 
   const photoSlots = useMemo(() => {
     const byPosition = new Map(profilePhotos.map((photo) => [photo.position, photo]))
@@ -295,33 +299,35 @@ export default function ProfilePage({
     async function loadStory() {
       setLoadingStory(true)
       try {
-        const story = await loadOwnActiveStory(profile.id)
-        if (!story) {
+        const storyGroup = await loadOwnActiveStories(profile.id)
+        if (!storyGroup?.items?.length) {
           if (!cancelled) {
-            setActiveStory(null)
-            setStoryAudience([])
+            setActiveStoryGroup(null)
+            setStoryAudienceById({})
           }
           return
         }
 
-        const audience = await loadStoryAudience(story.id)
+        const audienceById = await loadStoryAudienceMap(storyGroup.items.map((item) => item.id))
         if (!cancelled) {
-          setActiveStory({
-            ...story,
-            profile: {
-              id: profile.id,
-              username: profile.username,
-              avatar_color: profile.avatar_color,
-              avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
-            },
+          const ownerProfile = {
+            id: profile.id,
+            username: profile.username,
+            avatar_color: profile.avatar_color,
+            avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
+          }
+          setActiveStoryGroup({
+            ...storyGroup,
+            profile: ownerProfile,
+            items: storyGroup.items.map((item) => ({ ...item, profile: ownerProfile })),
           })
-          setStoryAudience(audience)
+          setStoryAudienceById(audienceById)
         }
       } catch (err) {
         console.error('loadOwnStory:', err)
         if (!cancelled) {
-          setActiveStory(null)
-          setStoryAudience([])
+          setActiveStoryGroup(null)
+          setStoryAudienceById({})
         }
       } finally {
         if (!cancelled) setLoadingStory(false)
@@ -502,41 +508,31 @@ export default function ProfilePage({
   }
 
   async function refreshOwnStory() {
-    const story = await loadOwnActiveStory(profile.id)
-    if (!story) {
-      setActiveStory(null)
-      setStoryAudience([])
+    const storyGroup = await loadOwnActiveStories(profile.id)
+    if (!storyGroup?.items?.length) {
+      setActiveStoryGroup(null)
+      setStoryAudienceById({})
       return
     }
-    const audience = await loadStoryAudience(story.id)
-    setActiveStory({
-      ...story,
-      profile: {
-        id: profile.id,
-        username: profile.username,
-        avatar_color: profile.avatar_color,
-        avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
-      },
+    const ownerProfile = {
+      id: profile.id,
+      username: profile.username,
+      avatar_color: profile.avatar_color,
+      avatar_signed_url: await resolveStoryAvatarUrl(profile.avatar_url || avatarStoragePath),
+    }
+    const audienceById = await loadStoryAudienceMap(storyGroup.items.map((item) => item.id))
+    setActiveStoryGroup({
+      ...storyGroup,
+      profile: ownerProfile,
+      items: storyGroup.items.map((item) => ({ ...item, profile: ownerProfile })),
     })
-    setStoryAudience(audience)
+    setStoryAudienceById(audienceById)
   }
 
   async function publishStory() {
     if (!storyFile || submittingStory) return
     setSubmittingStory(true)
     try {
-      const { data: oldStories } = await supabase
-        .from('stories')
-        .select('id, media_path')
-        .eq('user_id', profile.id)
-        .eq('is_visible', true)
-
-      if (oldStories?.length) {
-        await supabase.from('stories').delete().eq('user_id', profile.id).eq('is_visible', true)
-        const oldPaths = oldStories.map((item) => item.media_path).filter(Boolean)
-        if (oldPaths.length) await supabase.storage.from('media').remove(oldPaths)
-      }
-
       const ext = storyFile.name.split('.').pop() || 'jpg'
       const path = `stories/${profile.id}/${Date.now()}_${sanitizeStoryFileName(storyFile.name)}.${ext}`
       const { error: uploadError } = await supabase.storage.from('media').upload(path, storyFile, {
@@ -568,14 +564,15 @@ export default function ProfilePage({
   }
 
   async function deleteOwnStory() {
-    if (!activeStory) return
+    const currentStory = activeStoryGroup?.items?.[storyViewerIndex] || activeStoryGroup?.items?.[0] || null
+    if (!currentStory) return
     try {
-      const { error } = await supabase.from('stories').delete().eq('id', activeStory.id).eq('user_id', profile.id)
+      const { error } = await supabase.from('stories').delete().eq('id', currentStory.id).eq('user_id', profile.id)
       if (error) throw error
-      if (activeStory.media_path) await supabase.storage.from('media').remove([activeStory.media_path])
-      setActiveStory(null)
-      setStoryAudience([])
-      setShowStoryViewer(false)
+      if (currentStory.media_path) await supabase.storage.from('media').remove([currentStory.media_path])
+      await refreshOwnStory()
+      setStoryViewerIndex(0)
+      if ((activeStoryGroup?.items?.length || 0) <= 1) setShowStoryViewer(false)
       toast.success('Story removido')
     } catch (err) {
       console.error('deleteOwnStory:', err)
@@ -690,14 +687,18 @@ export default function ProfilePage({
           <div className="relative">
             <button
               type="button"
-              onClick={() => activeStory && setShowStoryViewer(true)}
+              onClick={() => {
+                if (!activeStoryGroup?.items?.length) return
+                setStoryViewerIndex(0)
+                setShowStoryViewer(true)
+              }}
               className="block"
               style={{
-                padding: activeStory ? 4 : 0,
+                padding: activeStoryCount ? 4 : 0,
                 borderRadius: 999,
-                background: activeStory ? 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)' : 'transparent',
-                boxShadow: activeStory ? '0 0 0 1px rgba(0,184,255,0.4), 0 0 22px rgba(0,184,255,0.4)' : 'none',
-                cursor: activeStory ? 'pointer' : 'default',
+                background: activeStoryCount ? 'linear-gradient(135deg, #00b8ff, #6c63ff, #00d4aa)' : 'transparent',
+                boxShadow: activeStoryCount ? '0 0 0 1px rgba(0,184,255,0.4), 0 0 22px rgba(0,184,255,0.4)' : 'none',
+                cursor: activeStoryCount ? 'pointer' : 'default',
               }}
             >
               <div
@@ -828,9 +829,9 @@ export default function ProfilePage({
                 Só vê seu story quem já trocou mensagem dos dois lados com você e não estiver bloqueado.
               </p>
             </div>
-            {activeStory ? (
+            {activeStoryCount ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-[#00b8ff]/30 bg-[#00b8ff]/10 px-2 py-1 text-[10px] font-body font-semibold text-[#74c0fc]">
-                ativo
+                {activeStoryCount} no ar
               </span>
             ) : null}
           </div>
@@ -839,7 +840,7 @@ export default function ProfilePage({
             <div className="py-4 flex items-center justify-center">
               <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : activeStory ? (
+          ) : activeStoryCount ? (
             <div className="space-y-3">
               <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -1352,14 +1353,16 @@ export default function ProfilePage({
       </div>
 
       {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
-      {showStoryViewer && activeStory && (
+      {showStoryViewer && activeStoryGroup?.items?.length ? (
         <StoryViewer
-          story={activeStory}
+          stories={activeStoryGroup.items}
+          initialIndex={storyViewerIndex}
           isOwner
-          audience={storyAudience}
+          audienceByStoryId={storyAudienceById}
+          onStoryChange={(_, index) => setStoryViewerIndex(index)}
           onClose={() => setShowStoryViewer(false)}
         />
-      )}
+      ) : null}
     </div>
   )
 }
