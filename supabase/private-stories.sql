@@ -42,6 +42,36 @@ create table if not exists public.story_hides (
 create index if not exists stories_owner_created_idx
 on public.stories(user_id, created_at desc);
 
+do $$
+declare
+  story_constraint record;
+  story_index record;
+begin
+  for story_constraint in
+    select c.conname
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'stories'
+      and c.contype = 'u'
+  loop
+    execute format('alter table public.stories drop constraint if exists %I', story_constraint.conname);
+  end loop;
+
+  for story_index in
+    select i.indexname
+    from pg_indexes i
+    where i.schemaname = 'public'
+      and i.tablename = 'stories'
+      and i.indexdef like 'CREATE UNIQUE INDEX%'
+      and i.indexname <> 'stories_pkey'
+  loop
+    execute format('drop index if exists public.%I', story_index.indexname);
+  end loop;
+end;
+$$;
+
 drop index if exists public.stories_one_visible_per_user_idx;
 
 create index if not exists story_views_story_idx

@@ -554,7 +554,11 @@ export default function ProfilePage({
       toast.success('Story publicado por 24h')
     } catch (err) {
       console.error('publishStory:', err)
-      toast.error(err?.message || 'Não foi possível publicar o story')
+      if (err?.code === '23505' || String(err?.message || '').toLowerCase().includes('duplicate key')) {
+        toast.error('Seu banco ainda está com a trava antiga de 1 story por usuário. Rode de novo o SQL private-stories.sql.')
+      } else {
+        toast.error(err?.message || 'Não foi possível publicar o story')
+      }
     } finally {
       setSubmittingStory(false)
     }
