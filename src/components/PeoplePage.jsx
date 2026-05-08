@@ -93,9 +93,11 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
       <div className="relative flex-shrink-0">
         <div
           className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
-          style={{ background: person.avatar_color || '#6c63ff' }}
+          style={{ background: person.avatar_signed_url ? '#0a0a0f' : (person.avatar_color || '#6c63ff') }}
         >
-          {initials}
+          {person.avatar_signed_url ? (
+            <img src={person.avatar_signed_url} alt={person.username} className="w-full h-full object-cover rounded-full" />
+          ) : initials}
         </div>
         <div
           className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-zone-muted rounded-full border-2 border-zone-card"

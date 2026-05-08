@@ -17,6 +17,7 @@ import {
   hideStoryOwner,
   loadVisibleStoriesForOwners,
   markStoryViewed,
+  resolveAvatarUrl,
   toggleStoryLike,
 } from '../lib/stories'
 
@@ -171,9 +172,11 @@ function ConvItem({
         >
           <div
             className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-display font-bold text-white"
-            style={{ background: other?.avatar_color || '#6c63ff' }}
+            style={{ background: other?.avatar_signed_url ? '#0a0a0f' : (other?.avatar_color || '#6c63ff') }}
           >
-            {initials}
+            {other?.avatar_signed_url ? (
+              <img src={other.avatar_signed_url} alt={other?.username || 'avatar'} className="w-full h-full object-cover rounded-full" />
+            ) : initials}
           </div>
         </div>
         <div
@@ -413,7 +416,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
           const otherId = conv.user_a === profile.id ? conv.user_b : conv.user_a
           const { data: otherProfile } = await supabase
             .from('profiles')
-            .select('id, username, avatar_color, gender, last_seen_at')
+            .select('id, username, avatar_color, avatar_url, gender, last_seen_at')
             .eq('id', otherId)
             .single()
 
@@ -434,7 +437,11 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
           return {
             ...conv,
             type: 'conversation',
-            other_profile: otherProfile ? { ...otherProfile, intent: conv.intent || 'normal' } : otherProfile,
+            other_profile: otherProfile ? {
+              ...otherProfile,
+              avatar_signed_url: await resolveAvatarUrl(otherProfile.avatar_url),
+              intent: conv.intent || 'normal',
+            } : otherProfile,
             last_message: lastMsgs?.[0] || null,
             unread_count: count || 0,
             sort_time: lastMsgs?.[0]?.created_at || conv.created_at,

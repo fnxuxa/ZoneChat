@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, Eye, EyeOff, Flag, Heart, X } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, EyeOff, Flag, Heart, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 const REPORT_OPTIONS = [
@@ -31,6 +31,7 @@ export default function StoryViewer({
   onHideOwner,
   audienceByStoryId = {},
   onStoryChange,
+  onDeleteStory,
 }) {
   const safeStories = stories.filter(Boolean)
   const [currentIndex, setCurrentIndex] = useState(Math.min(Math.max(initialIndex, 0), Math.max(safeStories.length - 1, 0)))
@@ -106,6 +107,19 @@ export default function StoryViewer({
     }
   }
 
+  async function handleDelete() {
+    if (!onDeleteStory || busy) return
+    setBusy(true)
+    try {
+      await onDeleteStory(currentStory)
+    } catch (err) {
+      console.error('handleDelete:', err)
+      toast.error('Nao foi possivel apagar esse story agora.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 15020, background: 'rgba(6,7,10,0.92)', backdropFilter: 'blur(12px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ width: 'min(480px, 100%)', maxHeight: '94vh', overflow: 'hidden', borderRadius: 24, border: '1px solid rgba(108,99,255,0.28)', background: '#0f1018', boxShadow: '0 24px 80px rgba(0,0,0,0.45)' }}>
@@ -132,9 +146,22 @@ export default function StoryViewer({
                 {currentIndex + 1}/{safeStories.length} · {timeAgo(currentStory.created_at)}
               </p>
             </div>
-            <button type="button" onClick={onClose} style={{ width: 34, height: 34, borderRadius: 999, border: '1px solid #2a2a3d', background: '#141522', color: '#e8e8f0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <X size={16} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={busy}
+                  style={{ width: 34, height: 34, borderRadius: 999, border: '1px solid rgba(255,107,107,0.24)', background: '#1a1318', color: '#ff9aa4', cursor: busy ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}
+                  title="Apagar este story"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+              <button type="button" onClick={onClose} style={{ width: 34, height: 34, borderRadius: 999, border: '1px solid #2a2a3d', background: '#141522', color: '#e8e8f0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                <X size={16} />
+              </button>
+            </div>
           </div>
         </div>
 

@@ -696,9 +696,9 @@ export default function App() {
           .eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return
-      const matched = zones
+      const matched = await Promise.all(zones
         .filter(z => isActiveRecord(z) && z.profiles && z.bounds)
-        .map(z => {
+        .map(async (z) => {
           const myB = myZone, oB = z.bounds
           const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
           const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
@@ -709,6 +709,7 @@ export default function App() {
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
           return overlap >= OVERLAP_THRESHOLD ? {
             ...z.profiles,
+            avatar_signed_url: await resolveAvatarUrl(z.profiles.avatar_url),
             overlap,
             intent: z.zone_mode || myZoneMode,
             zone_mode: z.zone_mode || myZoneMode,
@@ -717,7 +718,7 @@ export default function App() {
             passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
             isPremiumHighlight: hasPremiumUser(z.profiles),
           } : null
-        })
+        }))
         .filter(Boolean)
       setNearbyPeople(sortNearbyPeopleList(matched))
     } finally { setLoadingPeople(false) }

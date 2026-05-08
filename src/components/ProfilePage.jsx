@@ -160,10 +160,7 @@ export default function ProfilePage({
   const premiumUntilLabel = profile?.premium_until
     ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : null
-  const activeStory = activeStoryGroup?.items?.[0] || null
-  const storyAudience = activeStory ? (storyAudienceById[activeStory.id] || []) : []
   const activeStoryCount = activeStoryGroup?.items?.length || 0
-  const currentAudienceCount = Object.values(storyAudienceById).reduce((sum, rows) => sum + (rows?.length || 0), 0)
 
   const photoSlots = useMemo(() => {
     const byPosition = new Map(profilePhotos.map((photo) => [photo.position, photo]))
@@ -563,16 +560,21 @@ export default function ProfilePage({
     }
   }
 
-  async function deleteOwnStory() {
-    const currentStory = activeStoryGroup?.items?.[storyViewerIndex] || activeStoryGroup?.items?.[0] || null
+  async function deleteOwnStory(storyArg = null) {
+    const currentStory = storyArg || activeStoryGroup?.items?.[storyViewerIndex] || activeStoryGroup?.items?.[0] || null
     if (!currentStory) return
     try {
       const { error } = await supabase.from('stories').delete().eq('id', currentStory.id).eq('user_id', profile.id)
       if (error) throw error
       if (currentStory.media_path) await supabase.storage.from('media').remove([currentStory.media_path])
       await refreshOwnStory()
-      setStoryViewerIndex(0)
-      if ((activeStoryGroup?.items?.length || 0) <= 1) setShowStoryViewer(false)
+      const previousCount = activeStoryGroup?.items?.length || 0
+      if (previousCount <= 1) {
+        setShowStoryViewer(false)
+        setStoryViewerIndex(0)
+      } else {
+        setStoryViewerIndex((prev) => Math.max(0, Math.min(prev, previousCount - 2)))
+      }
       toast.success('Story removido')
     } catch (err) {
       console.error('deleteOwnStory:', err)
@@ -844,21 +846,37 @@ export default function ProfilePage({
             <div className="space-y-3">
               <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
               <div className="flex gap-2 flex-wrap">
-                <button onClick={() => setStoryComposerOpen((prev) => !prev)} className="btn-ghost text-xs">
-                  {storyComposerOpen ? 'Fechar' : 'Adicionar story'}
+                <button
+                  onClick={() => {
+                    setStoryComposerOpen(true)
+                    storyInputRef.current?.click()
+                  }}
+                  className="btn-ghost text-xs"
+                >
+                  Adicionar story
                 </button>
-                <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
-                  Escolher imagem
-                </button>
+                {storyComposerOpen && (
+                  <>
+                    <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
+                      Escolher imagem
+                    </button>
+                    <button
+                      onClick={() => {
+                        clearStoryDraft()
+                        setStoryComposerOpen(false)
+                      }}
+                      className="btn-ghost text-xs"
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                )}
                 <button onClick={() => { setStoryViewerIndex(0); setShowStoryViewer(true) }} className="btn-ghost text-xs">
-                  Abrir
-                </button>
-                <button onClick={deleteOwnStory} className="btn-ghost text-xs">
-                  Apagar atual
+                  Ver stories
                 </button>
               </div>
               <p className="text-zone-muted text-xs font-body">
-                {activeStoryCount} story(s) ativo(s). O resumo de quem viu e curtiu aparece só ao abrir seu próprio story.
+                {activeStoryCount} story(s) ativo(s). Para apagar um, abra seus stories e use a lixeira no preview.
               </p>
               {false && <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -917,12 +935,31 @@ export default function ProfilePage({
             <div className="space-y-3">
               <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
               <div className="flex gap-2 flex-wrap">
-                <button onClick={() => setStoryComposerOpen((prev) => !prev)} className="btn-ghost text-xs">
-                  {storyComposerOpen ? 'Fechar' : 'Criar story'}
+                <button
+                  onClick={() => {
+                    setStoryComposerOpen(true)
+                    storyInputRef.current?.click()
+                  }}
+                  className="btn-ghost text-xs"
+                >
+                  Adicionar story
                 </button>
-                <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
-                  Escolher imagem
-                </button>
+                {storyComposerOpen && (
+                  <>
+                    <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
+                      Escolher imagem
+                    </button>
+                    <button
+                      onClick={() => {
+                        clearStoryDraft()
+                        setStoryComposerOpen(false)
+                      }}
+                      className="btn-ghost text-xs"
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                )}
               </div>
               {storyComposerOpen && (
                 <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
@@ -1378,6 +1415,7 @@ export default function ProfilePage({
           isOwner
           audienceByStoryId={storyAudienceById}
           onStoryChange={(_, index) => setStoryViewerIndex(index)}
+          onDeleteStory={deleteOwnStory}
           onClose={() => setShowStoryViewer(false)}
         />
       ) : null}

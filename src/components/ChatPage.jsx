@@ -19,6 +19,7 @@ import {
   hideStoryOwner,
   loadVisibleStoriesForOwners,
   markStoryViewed,
+  resolveAvatarUrl,
   toggleStoryLike,
 } from '../lib/stories'
 
@@ -424,6 +425,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [muted, setMuted] = useState(() => isConversationMuted(profile.id, target.id))
   const [revealedMediaIds, setRevealedMediaIds] = useState([])
   const [targetLastSeenAt, setTargetLastSeenAt] = useState(target.last_seen_at || null)
+  const [targetAvatarSignedUrl, setTargetAvatarSignedUrl] = useState(target.avatar_signed_url || null)
   const [typingUsers, setTypingUsers] = useState({})
   const [targetStory, setTargetStory] = useState(null)
   const [targetStoryIndex, setTargetStoryIndex] = useState(0)
@@ -471,7 +473,20 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     setMuted(isConversationMuted(profile.id, target.id))
     setRevealedMediaIds([])
     setTargetLastSeenAt(target.last_seen_at || null)
+    setTargetAvatarSignedUrl(target.avatar_signed_url || null)
   }, [profile.id, target.id, target.last_seen_at])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadTargetAvatar() {
+      const nextUrl = await resolveAvatarUrl(target.avatar_signed_url || target.avatar_url || null)
+      if (!cancelled) setTargetAvatarSignedUrl(nextUrl)
+    }
+
+    loadTargetAvatar()
+    return () => { cancelled = true }
+  }, [target.avatar_signed_url, target.avatar_url, target.id])
 
   useEffect(() => {
     if (!bottomRef.current) return
@@ -1003,9 +1018,11 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
           >
             <div
               className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-display font-bold text-white"
-              style={{ background: target.avatar_color || '#6c63ff' }}
+              style={{ background: targetAvatarSignedUrl ? '#0a0a0f' : (target.avatar_color || '#6c63ff') }}
             >
-              {initials}
+              {targetAvatarSignedUrl ? (
+                <img src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
+              ) : initials}
             </div>
           </div>
           <div
@@ -1173,9 +1190,11 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
           <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
             <div
               className="w-16 h-16 rounded-full flex items-center justify-center text-xl font-display font-bold text-white"
-              style={{ background: target.avatar_color || '#6c63ff' }}
+              style={{ background: targetAvatarSignedUrl ? '#0a0a0f' : (target.avatar_color || '#6c63ff') }}
             >
-              {initials}
+              {targetAvatarSignedUrl ? (
+                <img src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
+              ) : initials}
             </div>
             <p className="text-zone-text text-sm font-body font-medium">{target.username}</p>
             <p className="text-zone-muted text-xs font-body">Mande uma mensagem, foto ou áudio!</p>
