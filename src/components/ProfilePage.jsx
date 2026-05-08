@@ -846,95 +846,6 @@ export default function ProfilePage({
             <div className="py-4 flex items-center justify-center">
               <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : activeStoryCount ? (
-            <div className="space-y-3">
-              <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
-              <div className="flex gap-2 flex-wrap">
-                <button
-                  onClick={() => {
-                    setStoryComposerOpen(true)
-                    storyInputRef.current?.click()
-                  }}
-                  className="btn-ghost text-xs"
-                >
-                  Adicionar story
-                </button>
-                {storyComposerOpen && (
-                  <>
-                    <button onClick={() => storyInputRef.current?.click()} className="btn-ghost text-xs">
-                      Escolher imagem
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearStoryDraft()
-                        setStoryComposerOpen(false)
-                      }}
-                      className="btn-ghost text-xs"
-                    >
-                      Cancelar
-                    </button>
-                  </>
-                )}
-                <button onClick={() => { setStoryViewerIndex(0); setShowStoryViewer(true) }} className="btn-ghost text-xs">
-                  Ver stories
-                </button>
-              </div>
-              <p className="text-zone-muted text-xs font-body">
-                {activeStoryCount} story(s) ativo(s). Para apagar um, abra seus stories e use a lixeira no preview.
-              </p>
-              {false && <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-zone-text text-sm font-body font-semibold">Seu story está no ar</p>
-                    <p className="text-zone-muted text-[11px] font-body mt-1">
-                      {activeStory.adult_blur ? '+18 com blur · ' : ''}{storyAudience.length} pessoa(s) viram ou curtiram
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => setShowStoryViewer(true)} className="btn-ghost text-xs">Abrir</button>
-                    <button onClick={deleteOwnStory} className="btn-ghost text-xs">Apagar</button>
-                  </div>
-                </div>
-                {activeStory.signed_url ? (
-                  <div className="rounded-xl overflow-hidden border border-zone-border bg-zone-card">
-                    <img src={activeStory.signed_url} alt="story ativo" className="w-full max-h-[320px] object-contain bg-zone-card" style={{ filter: activeStory.adult_blur ? 'blur(18px)' : 'none' }} />
-                  </div>
-                ) : null}
-                {activeStory.caption && (
-                  <p className="text-zone-text text-xs font-body whitespace-pre-wrap">{activeStory.caption}</p>
-                )}
-              </div>}
-              {false && <div className="rounded-2xl border border-zone-border bg-zone-surface p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-zone-text text-sm font-body font-semibold">Quem viu / curtiu</p>
-                    <p className="text-zone-muted text-[10px] font-body mt-1">Quem curtiu aparece só com coração. Quem só viu aparece com olhinho.</p>
-                  </div>
-                </div>
-                <div className="mt-3 space-y-2">
-                  {storyAudience.length === 0 ? (
-                    <p className="text-zone-muted text-xs font-body">Ninguém viu ainda.</p>
-                  ) : storyAudience.map((item) => (
-                    <div key={item.viewer_id} className="flex items-center gap-3 rounded-xl border border-zone-border bg-zone-card px-3 py-2">
-                      <div
-                        className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
-                        style={{ background: item.profile?.avatar_color || '#6c63ff' }}
-                      >
-                        {item.profile?.avatar_signed_url ? <img src={item.profile.avatar_signed_url} alt={item.profile?.username} className="w-full h-full object-cover" /> : String(item.profile?.username || '?').slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-zone-text text-sm font-body font-medium truncate">{item.profile?.username || item.viewer_id}</p>
-                      </div>
-                      {item.liked ? (
-                        <Heart className="w-4 h-4 text-[#ff6b6b] fill-[#ff6b6b]" />
-                      ) : (
-                        <Eye className="w-4 h-4 text-[#74c0fc]" />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>}
-            </div>
           ) : (
             <div className="space-y-3">
               <input ref={storyInputRef} type="file" accept="image/*" hidden onChange={handleStoryFileChange} />
@@ -942,7 +853,7 @@ export default function ProfilePage({
                 <button
                   onClick={() => {
                     setStoryComposerOpen(true)
-                    storyInputRef.current?.click()
+                    if (!storyFile) storyInputRef.current?.click()
                   }}
                   className="btn-ghost text-xs"
                 >
@@ -964,7 +875,17 @@ export default function ProfilePage({
                     </button>
                   </>
                 )}
+                {activeStoryCount ? (
+                  <button onClick={() => { setStoryViewerIndex(0); setShowStoryViewer(true) }} className="btn-ghost text-xs">
+                    Ver stories
+                  </button>
+                ) : null}
               </div>
+              <p className="text-zone-muted text-xs font-body">
+                {activeStoryCount
+                  ? `${activeStoryCount} story(s) ativo(s). Para apagar um, abra seus stories e use a lixeira no preview.`
+                  : 'Publique um story que some em 24h. Quem curtiu aparece com coração e quem só viu aparece com olhinho.'}
+              </p>
               {storyComposerOpen && (
                 <div className="rounded-2xl border border-zone-border bg-zone-surface p-3 space-y-3">
                   <textarea
