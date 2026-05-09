@@ -24,10 +24,10 @@ const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600
 const signedUrlCache = new Map()
 
-function buildGroupPushPreview(type, content = '') {
-  if (type === 'image') return 'Nova foto no grupo'
-  if (type === 'video') return 'Novo vídeo no grupo'
-  if (type === 'audio') return 'Novo áudio no grupo'
+function buildGroupPushPreview(senderName, type, content = '') {
+  if (type === 'image') return 'enviou uma foto no grupo'
+  if (type === 'video') return 'enviou um vídeo no grupo'
+  if (type === 'audio') return 'enviou um áudio no grupo'
   const normalized = String(content || '').trim().replace(/\s+/g, ' ')
   return normalized ? normalized.slice(0, 140) : 'Nova mensagem no grupo'
 }
@@ -424,8 +424,8 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       touchGroupActivity(group.id)
       sendPushNotification({
         recipientIds: members.map((member) => member.user_id).filter((id) => id && id !== profile.id),
-        title: `${group.name || 'Grupo'} • ${profile.username || 'ZoneChat'}`,
-        body: buildGroupPushPreview('text', content),
+        title: profile.username || 'Alguém',
+        body: buildGroupPushPreview(profile.username || 'Alguém', 'text', content),
         tag: `zonechat-group-${group.id}`,
         url: '/?tab=messages',
         kind: 'group_message',
@@ -466,8 +466,8 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       touchGroupActivity(group.id)
       sendPushNotification({
         recipientIds: members.map((member) => member.user_id).filter((id) => id && id !== profile.id),
-        title: `${group.name || 'Grupo'} • ${profile.username || 'ZoneChat'}`,
-        body: buildGroupPushPreview(type),
+        title: profile.username || 'Alguém',
+        body: buildGroupPushPreview(profile.username || 'Alguém', type),
         tag: `zonechat-group-${group.id}`,
         url: '/?tab=messages',
         kind: 'group_message',

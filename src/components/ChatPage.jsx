@@ -30,12 +30,12 @@ const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
 const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
 
-function buildPushPreview(type, content = '') {
-  if (type === 'image') return 'Nova foto recebida'
-  if (type === 'video') return 'Novo vídeo recebido'
-  if (type === 'audio') return 'Novo áudio recebido'
+function buildPushPreview(senderName, type, content = '') {
+  if (type === 'image') return 'enviou uma foto'
+  if (type === 'video') return 'enviou um vídeo'
+  if (type === 'audio') return 'enviou um áudio'
   const normalized = String(content || '').trim().replace(/\s+/g, ' ')
-  return normalized ? normalized.slice(0, 140) : 'Nova mensagem recebida'
+  return normalized ? normalized.slice(0, 140) : 'Nova mensagem'
 }
 
 function isCooldownActive(profile, scopes = []) {
@@ -922,8 +922,8 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     } else {
       sendPushNotification({
         recipientIds: [target.id],
-        title: profile.username || 'ZoneChat',
-        body: buildPushPreview('text', content),
+        title: profile.username || 'Alguém',
+        body: buildPushPreview(profile.username || 'Alguém', 'text', content),
         tag: `zonechat-conversation-${conversationId}`,
         url: '/?tab=messages',
         kind: 'direct_message',
@@ -977,8 +977,8 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
 
       sendPushNotification({
         recipientIds: [target.id],
-        title: profile.username || 'ZoneChat',
-        body: buildPushPreview(type),
+        title: profile.username || 'Alguém',
+        body: buildPushPreview(profile.username || 'Alguém', type),
         tag: `zonechat-conversation-${conversationId}`,
         url: '/?tab=messages',
         kind: 'direct_message',

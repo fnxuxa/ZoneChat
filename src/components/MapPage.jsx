@@ -1158,6 +1158,27 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
   useEffect(() => {
+    let cancelled = false
+
+    async function validateNoMatchBonus() {
+      if (!(myZone && !hasZoneMatches && freeChangesLeft > 0 && canEarnNoMatchChange)) return
+      const latestMatches = await fetchNearby(myZone)
+      if (cancelled) return
+      if ((latestMatches?.length || 0) <= 0) return
+      setHasZoneMatches(true)
+      setFreeChangesLeft(0)
+      await supabase
+        .from('zones')
+        .update({ has_matches: true, free_changes_left: 0 })
+        .eq('user_id', profile.id)
+        .eq('zone_mode', zoneMode)
+    }
+
+    validateNoMatchBonus()
+    return () => { cancelled = true }
+  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
+
+  useEffect(() => {
     if (!myZone) {
       setTodayAreaCount(0)
       return

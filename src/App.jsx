@@ -65,6 +65,13 @@ function notificationBodyForMessageType(type, fallbackText = '') {
   return fallbackText || 'Nova mensagem recebida'
 }
 
+function formatPushToastMessage(payload) {
+  const title = String(payload?.title || '').trim()
+  const body = String(payload?.body || '').trim()
+  if (title && body && title !== 'ZoneChat') return `${title}: ${body}`
+  return body || title || 'Nova mensagem recebida'
+}
+
 function getTutorialStorageKey(userId) {
   return `${FIRST_RUN_TUTORIAL_KEY}:${userId || 'guest'}`
 }
@@ -412,6 +419,7 @@ export default function App() {
   const modeRef = useRef('loading')
   const chatTargetRef = useRef(null)
   const groupTargetRef = useRef(null)
+  const pushSenderNamesRef = useRef({})
 
   function finishFirstRunTutorial() {
     if (profile?.id) {
@@ -473,6 +481,27 @@ export default function App() {
   useEffect(() => { modeRef.current = mode }, [mode])
   useEffect(() => { chatTargetRef.current = chatTarget }, [chatTarget])
   useEffect(() => { groupTargetRef.current = groupTarget }, [groupTarget])
+
+  async function resolvePushSenderName(senderId) {
+    if (!senderId) return ''
+    if (pushSenderNamesRef.current[senderId]) return pushSenderNamesRef.current[senderId]
+    if (chatTargetRef.current?.id === senderId && chatTargetRef.current?.username) {
+      pushSenderNamesRef.current[senderId] = chatTargetRef.current.username
+      return chatTargetRef.current.username
+    }
+    if (presenceMap?.[senderId]?.username) {
+      pushSenderNamesRef.current[senderId] = presenceMap[senderId].username
+      return presenceMap[senderId].username
+    }
+    try {
+      const { data } = await supabase.from('profiles').select('username').eq('id', senderId).single()
+      const username = data?.username || ''
+      if (username) pushSenderNamesRef.current[senderId] = username
+      return username
+    } catch {
+      return ''
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -575,7 +604,7 @@ export default function App() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
 
-    function handlePushMessage(event) {
+    async function handlePushMessage(event) {
       if (event.data?.type !== 'zonechat-push') return
 
       const payload = event.data.payload || {}
@@ -600,7 +629,14 @@ export default function App() {
         return
       }
 
-      toast.info(payload.body || 'Nova mensagem recebida')
+      const senderName = await resolvePushSenderName(senderId)
+      const body = String(payload.body || '').trim()
+      const formatted =
+        senderName && body && !body.startsWith(`${senderName}:`) && !body.startsWith(`${senderName} enviou`)
+          ? `${senderName}: ${body}`
+          : formatPushToastMessage(payload)
+
+      toast.info(formatted)
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate([120, 70, 140])
       }
