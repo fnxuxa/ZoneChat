@@ -846,7 +846,13 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
 
   async function updateCommunityPostVisibility(postId, isVisible) {
     try {
-      const { error } = await supabase.from('community_posts').update({ is_visible: isVisible }).eq('id', postId)
+      const { error } = await supabase.functions.invoke('admin-moderate-community-post', {
+        body: {
+          postId,
+          action: isVisible ? 'restore' : 'hide',
+          reason: isVisible ? 'Post restaurado no staff' : 'Post ocultado no staff',
+        },
+      })
       if (error) throw error
       setCommunityPosts((prev) => prev.map((item) => (item.id === postId ? { ...item, is_visible: isVisible } : item)))
       toast.success(isVisible ? 'Post restaurado.' : 'Post ocultado.')
@@ -859,13 +865,70 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   async function deleteCommunityPost(postId) {
     if (!window.confirm('Excluir este post da comunidade?')) return
     try {
-      const { error } = await supabase.from('community_posts').delete().eq('id', postId)
+      const { error } = await supabase.functions.invoke('admin-moderate-community-post', {
+        body: {
+          postId,
+          action: 'delete',
+          reason: 'Post excluido no staff',
+        },
+      })
       if (error) throw error
       setCommunityPosts((prev) => prev.filter((item) => item.id !== postId))
       toast.success('Post excluído.')
     } catch (err) {
       console.error('deleteCommunityPost:', err)
       toast.error('Não foi possível excluir o post.')
+    }
+  }
+
+  async function banCommunityPostAuthor(post) {
+    if (!post?.id || !post?.user_id) {
+      toast.error('Post sem autor valido para banimento.')
+      return
+    }
+
+    if (!window.confirm(`Banir ${post.author?.username || post.user_id} por este post da comunidade?`)) return
+
+    try {
+      const hours = Number(banHours)
+      const bannedUntil = Number.isFinite(hours) && hours > 0
+        ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+        : null
+      const reason = banReason || 'Post inadequado na comunidade'
+
+      const { data, error } = await supabase.functions.invoke('admin-moderate-community-post', {
+        body: {
+          postId: post.id,
+          action: 'ban_author',
+          reason,
+          bannedUntil,
+        },
+      })
+      if (error) throw error
+
+      setCommunityPosts((prev) => prev.map((item) => (
+        item.id === post.id ? { ...item, is_visible: false } : item
+      )))
+      setProfiles((prev) => prev.map((item) => (
+        item.id === post.user_id
+          ? { ...item, is_banned: true, ban_reason: reason, banned_until: bannedUntil }
+          : item
+      )))
+      setProfileMap((prev) => ({
+        ...prev,
+        [post.user_id]: {
+          ...(prev[post.user_id] || {}),
+          is_banned: true,
+          ban_reason: reason,
+          banned_until: bannedUntil,
+        },
+      }))
+      setZones((prev) => prev.filter((zone) => zone.user_id !== post.user_id))
+      toast.success('Autor banido e post ocultado.')
+      if (data?.authBanWarning) toast.info('Perfil banido. O Auth retornou aviso, mas o app ja bloqueia o perfil.')
+    } catch (err) {
+      console.error('banCommunityPostAuthor:', err)
+      toast.error(err?.context?.error || err?.message || 'Nao foi possivel banir o autor.')
     }
   }
 
@@ -1556,7 +1619,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                 ) : null}
                 <div className="staff-row" style={{ marginTop: 10 }}>
                   {post.user_id && (
-                    <button className="danger" onClick={() => banUser(post.user_id, 'Post inadequado na comunidade')}>
+                    <button className="danger" onClick={() => banCommunityPostAuthor(post)}>
                       Banir autor
                     </button>
                   )}
