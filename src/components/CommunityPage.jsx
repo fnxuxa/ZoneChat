@@ -424,7 +424,9 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
     }
 
     try {
-      const { error } = await supabase.from('community_reports').insert({ post_id: postId, user_id: activeUserId })
+      const { data, error } = await supabase.functions.invoke('submit-community-report', {
+        body: { postId },
+      })
       if (error) throw error
 
       setReportedIds((prev) => {
@@ -432,19 +434,10 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
         next.add(postId)
         return next
       })
-      toast.success('Denuncia enviada')
+      toast[data?.alreadyReported ? 'info' : 'success'](data?.alreadyReported ? 'Voce ja denunciou esse post' : 'Denuncia enviada')
     } catch (err) {
       console.error('submit community report:', err)
-      if (err?.code === '23505') {
-        setReportedIds((prev) => {
-          const next = new Set(prev)
-          next.add(postId)
-          return next
-        })
-        toast.info('Voce ja denunciou esse post')
-        return
-      }
-      toast.error(err?.message || 'Nao foi possivel denunciar agora')
+      toast.error(err?.context?.error || err?.message || 'Nao foi possivel denunciar agora')
     }
   }
 
