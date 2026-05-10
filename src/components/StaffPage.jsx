@@ -642,6 +642,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           ...(photosResult.data || []).map((photo) => photo.user_id).filter(Boolean),
           ...(groupsResult.data || []).map((group) => group.creator_id).filter(Boolean),
           ...(profileVisitsResult.data || []).flatMap((visit) => [visit.viewer_id, visit.viewed_id]).filter(Boolean),
+          ...(communityPostsResult.data || []).map((post) => post.user_id).filter(Boolean),
         ]),
       ]
 
@@ -713,7 +714,10 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       setActiveAnnouncements(activeAnnouncementsResult.data || [])
       setAnnouncementHistory(announcementHistoryResult.data || [])
       setPolls(pollsResult.data || [])
-      setCommunityPosts(communityPostsResult.data || [])
+      setCommunityPosts((communityPostsResult.data || []).map((post) => ({
+        ...post,
+        author: post.user_id ? nextProfileMap[post.user_id] || null : null,
+      })))
     } catch (err) {
       console.error('staff load:', err)
       setLoadError(err?.message || 'Erro desconhecido ao carregar o painel.')
@@ -1540,12 +1544,22 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                   )}
                   <span>{fmtDate(post.created_at)}</span>
                 </div>
+                <p style={{ margin: '0 0 8px', color: '#cfd2ff', fontSize: 12 }}>
+                  Autor: <strong>{post.author?.username || post.user_id || 'nao encontrado'}</strong>
+                  {post.author?.is_guest ? ' · convidado' : ''}
+                  {post.user_id ? ` · ${post.user_id.slice(0, 8)}` : ''}
+                </p>
                 <h3>{post.city || 'Sem cidade'}</h3>
                 <p>{post.content}</p>
                 {post.image_url ? (
                   <img src={post.image_url} alt={post.city || 'post da comunidade'} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 10, marginTop: 8 }} />
                 ) : null}
                 <div className="staff-row" style={{ marginTop: 10 }}>
+                  {post.user_id && (
+                    <button className="danger" onClick={() => banUser(post.user_id, 'Post inadequado na comunidade')}>
+                      Banir autor
+                    </button>
+                  )}
                   {post.is_visible === false ? (
                     <button onClick={() => updateCommunityPostVisibility(post.id, true)}>Restaurar</button>
                   ) : (

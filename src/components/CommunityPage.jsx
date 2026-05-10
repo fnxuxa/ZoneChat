@@ -123,6 +123,7 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
   const [historyPolls, setHistoryPolls] = useState([])
   const [showHistory, setShowHistory] = useState(false)
   const [authUserId, setAuthUserId] = useState(null)
+  const [reportedIds, setReportedIds] = useState(() => new Set())
   const fileInputRef = useRef(null)
 
   useEffect(() => {
@@ -156,8 +157,8 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
 
   useEffect(() => {
     const channel = supabase.channel('community_posts')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_posts' }, (payload) => {
-        setPosts((prev) => [payload.new, ...prev.filter((item) => item.id !== payload.new.id)])
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_posts' }, () => {
+        fetchPosts(1, false, true)
       })
       .subscribe()
 
@@ -201,19 +202,42 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
     fetchPolls()
   }, [profile?.id])
 
+  async function hydratePostsWithAuthors(rows) {
+    if (!rows.length) return rows
+
+    const authorIds = [...new Set(rows.map((row) => row.user_id).filter(Boolean))]
+    if (!authorIds.length) return rows
+
+    const { data: authors, error } = await supabase
+      .from('profiles')
+      .select('id, username, is_guest, role, avatar_color')
+      .in('id', authorIds)
+
+    if (error) {
+      console.error('community authors:', error)
+      return rows
+    }
+
+    const authorMap = Object.fromEntries((authors || []).map((author) => [author.id, author]))
+    return rows.map((row) => ({
+      ...row,
+      author: row.user_id ? authorMap[row.user_id] || null : null,
+    }))
+  }
+
   async function fetchPosts(nextPage = 1, append = false, silent = false) {
     if (!append && !silent) setLoadingPosts(true)
     try {
       const { data, error } = await supabase
         .from('community_posts')
-        .select('id, content, city, likes, created_at, image_url')
+        .select('id, user_id, content, city, likes, created_at, image_url')
         .eq('is_visible', true)
         .order('created_at', { ascending: false })
         .range((nextPage - 1) * 10, nextPage * 10 - 1)
 
       if (error) throw error
 
-      const rows = data || []
+      const rows = await hydratePostsWithAuthors(data || [])
       setHasMore(rows.length >= 10)
       setPosts((prev) => append ? [...prev, ...rows.filter((row) => !prev.some((item) => item.id === row.id))] : rows)
     } catch (err) {
@@ -312,12 +336,13 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
       const { data: insertedPost, error } = await supabase
         .from('community_posts')
         .insert(payload)
-        .select('id, content, city, likes, created_at, image_url')
+        .select('id, user_id, content, city, likes, created_at, image_url')
         .single()
       if (error) throw error
 
       if (insertedPost) {
-        setPosts((prev) => [insertedPost, ...prev.filter((item) => item.id !== insertedPost.id)])
+        const [hydratedPost] = await hydratePostsWithAuthors([insertedPost])
+        setPosts((prev) => [hydratedPost || insertedPost, ...prev.filter((item) => item.id !== insertedPost.id)])
       }
 
       setContent('')
@@ -382,6 +407,44 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
     } catch (err) {
       console.error('community report:', err)
       toast.error('Não foi possível denunciar agora')
+    }
+  }
+
+  async function submitCommunityReport(postId) {
+    const activeUserId = authUserId || profile?.id || null
+    if (!activeUserId) {
+      toast.info('Crie uma conta para denunciar')
+      return
+    }
+
+    const targetPost = posts.find((item) => item.id === postId)
+    if (targetPost?.user_id && targetPost.user_id === activeUserId) {
+      toast.info('Voce nao pode denunciar o proprio post')
+      return
+    }
+
+    try {
+      const { error } = await supabase.from('community_reports').insert({ post_id: postId, user_id: activeUserId })
+      if (error) throw error
+
+      setReportedIds((prev) => {
+        const next = new Set(prev)
+        next.add(postId)
+        return next
+      })
+      toast.success('Denuncia enviada')
+    } catch (err) {
+      console.error('submit community report:', err)
+      if (err?.code === '23505') {
+        setReportedIds((prev) => {
+          const next = new Set(prev)
+          next.add(postId)
+          return next
+        })
+        toast.info('Voce ja denunciou esse post')
+        return
+      }
+      toast.error(err?.message || 'Nao foi possivel denunciar agora')
     }
   }
 
@@ -529,8 +592,40 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
               </article>
             ) : posts.map((post) => (
               <article key={post.id} style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
+                <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 999,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: post.author?.avatar_color || '#6c63ff',
+                        color: '#fff',
+                        fontSize: 11,
+                        fontWeight: 800,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {String(post.author?.username || '?').slice(0, 2).toUpperCase()}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <p style={{ margin: 0, color: '#f4f4fb', fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {post.author?.username || 'Usuario removido'}
+                      </p>
+                      <p style={{ margin: 0, color: '#7a7a9a', fontSize: 11 }}>{timeAgo(post.created_at)}</p>
+                    </div>
+                  </div>
+                  {post.city && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999, padding: '4px 8px', background: 'rgba(108,99,255,0.12)', color: '#9f99ff', fontSize: 11, fontWeight: 700 }}>
+                      Cidade: {post.city}
+                    </div>
+                  )}
+                </div>
                 <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, lineHeight: 1.6, fontFamily: 'DM Sans, sans-serif', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{post.content}</p>
-                {post.city && (
+                {false && post.city && (
                   <div style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 999, padding: '4px 8px', background: 'rgba(108,99,255,0.12)', color: '#9f99ff', fontSize: 11, fontWeight: 700 }}>
                     📍 {post.city}
                   </div>
@@ -545,15 +640,15 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
                   </div>
                 )}
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ color: '#7a7a9a', fontSize: 11 }}>{timeAgo(post.created_at)}</span>
+                  <span style={{ color: '#7a7a9a', fontSize: 11 }}>{post.author?.is_guest ? 'convidado' : 'conta'}</span>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button type="button" onClick={() => handleToggleLike(post)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                       <Heart size={13} fill={likedIds.has(post.id) ? '#ff6b6b' : 'none'} color={likedIds.has(post.id) ? '#ff6b6b' : 'currentColor'} />
                       {post.likes || 0}
                     </button>
-                    <button type="button" onClick={() => handleReport(post.id)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <button type="button" onClick={() => submitCommunityReport(post.id)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                       <Flag size={13} />
-                      Denunciar
+                      {reportedIds.has(post.id) ? 'Denunciado' : 'Denunciar'}
                     </button>
                   </div>
                 </div>
