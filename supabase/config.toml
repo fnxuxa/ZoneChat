@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.submit-community-report]
 verify_jwt = false
+
+[functions.admin-list-community-posts]
+verify_jwt = false

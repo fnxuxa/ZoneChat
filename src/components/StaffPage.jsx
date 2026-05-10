@@ -615,11 +615,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           .select('*, poll_votes(count)')
           .order('created_at', { ascending: false })
           .limit(50),
-        supabase
-          .from('community_posts')
-          .select('*, community_reports(count)')
-          .order('created_at', { ascending: false })
-          .limit(50),
+        supabase.functions.invoke('admin-list-community-posts', { body: {} }),
       ])
 
       if (reportsResult.error) throw reportsResult.error
@@ -642,7 +638,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           ...(photosResult.data || []).map((photo) => photo.user_id).filter(Boolean),
           ...(groupsResult.data || []).map((group) => group.creator_id).filter(Boolean),
           ...(profileVisitsResult.data || []).flatMap((visit) => [visit.viewer_id, visit.viewed_id]).filter(Boolean),
-          ...(communityPostsResult.data || []).map((post) => post.user_id).filter(Boolean),
+          ...((communityPostsResult.data?.posts) || []).map((post) => post.user_id).filter(Boolean),
         ]),
       ]
 
@@ -700,7 +696,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       if (pollsResult.error && !String(pollsResult.error.message || '').includes('polls')) {
         throw pollsResult.error
       }
-      if (communityPostsResult.error && !String(communityPostsResult.error.message || '').includes('community_posts')) {
+      if (communityPostsResult.error) {
         throw communityPostsResult.error
       }
       const nextPhotoRows = await Promise.all((photosResult.data || []).map(async (photo) => ({
@@ -714,7 +710,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       setActiveAnnouncements(activeAnnouncementsResult.data || [])
       setAnnouncementHistory(announcementHistoryResult.data || [])
       setPolls(pollsResult.data || [])
-      setCommunityPosts((communityPostsResult.data || []).map((post) => ({
+      setCommunityPosts((((communityPostsResult.data?.posts) || [])).map((post) => ({
         ...post,
         author: post.user_id ? nextProfileMap[post.user_id] || null : null,
       })))
@@ -1591,9 +1587,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           {communityPosts.length === 0 ? (
             <div className="staff-empty">Nenhum post da comunidade encontrado.</div>
           ) : communityPosts.map((post) => {
-            const reportCount = Array.isArray(post.community_reports)
-              ? Number(post.community_reports[0]?.count || 0)
-              : Number(post.community_reports?.count || 0)
+            const reportCount = Number(post.report_count || 0)
             return (
               <article key={post.id} className="staff-report">
                 <div className="staff-report__top">
