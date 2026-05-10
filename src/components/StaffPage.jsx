@@ -304,14 +304,16 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const USERS_PER_PAGE = 8
 
   const stats = useMemo(() => {
-    const openReports = reports.filter((report) => report.status === 'open').length
+    const directOpenReports = reports.filter((report) => report.status === 'open').length
+    const communityOpenReports = communityPosts.reduce((sum, post) => sum + Number(post.report_count || 0), 0)
+    const openReports = directOpenReports + communityOpenReports
     const bannedUsers = profiles.filter((item) => item.is_banned).length
     const photosPending = photoQueue.filter((photo) => photo.status === 'pending' || photo.status === 'review').length
     const onlineUsers = Object.keys(presenceMap || {}).length
     const activeZones = zones.length
     const activeGroupsCount = activeGroups.length
     return { openReports, bannedUsers, photosPending, onlineUsers, activeZones, activeGroupsCount }
-  }, [reports, profiles, photoQueue, presenceMap, zones, activeGroups])
+  }, [reports, communityPosts, profiles, photoQueue, presenceMap, zones, activeGroups])
 
   const pendingPhotos = useMemo(
     () => photoQueue.filter((photo) => photo.status === 'pending'),
