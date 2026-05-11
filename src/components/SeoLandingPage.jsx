@@ -246,6 +246,8 @@ function SeoJsonLd({ page }) {
       'chat +18 com consentimento',
       'chat com estranhos por mapa',
       'grupos regionais',
+      'comunidade local com posts',
+      'stories privados entre contatos',
       'zonas temporárias',
       'conversas em tempo real',
     ],
@@ -565,7 +567,7 @@ export default function SeoLandingPage({ page, onStart }) {
             </motion.div>
             <OnlineCounter />
             <div className="landing-keywords" aria-label="Tópicos">
-              {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'conversar com desconhecidos', 'chat online', 'alternativa ao Omegle'].map((item) => (
+              {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'comunidade local', 'stories privados', 'alternativa ao Omegle'].map((item) => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -587,6 +589,7 @@ export default function SeoLandingPage({ page, onStart }) {
             <div className="landing-about__cards">
               <article className="landing-about__card">
                 <p>{aboutSection.body}</p>
+                <p>Além do chat por mapa, o ZoneChat também tem comunidade para posts locais e stories privados, visíveis para quem já trocou mensagem com você.</p>
               </article>
               {aboutSection.notice ? (
                 <article className="landing-about__card landing-about__card--notice">
@@ -611,6 +614,8 @@ export default function SeoLandingPage({ page, onStart }) {
                   [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
                   [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
                   [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
+                  [BookOpen, 'Comunidade local', 'Publique no mural da comunidade para movimentar sua região e aparecer para mais gente no app.'],
+                  [BadgeCheck, 'Stories privados', 'Compartilhe stories de 24h visíveis só para quem já trocou mensagem com você.'],
                 ].map(([Icon, title, text]) => (
                   <article key={title} className="landing-feature">
                     <Icon size={20} />
