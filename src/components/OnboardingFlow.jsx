@@ -134,7 +134,7 @@ export default function OnboardingFlow({ session, onComplete }) {
                 <input
                   type="text"
                   value={username}
-                  onChange={e => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                  onChange={e => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
                   placeholder="seu_apelido"
                   maxLength={24}
                   className="input-field pl-10"
