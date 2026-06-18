@@ -228,7 +228,7 @@ const resolvedAuthors = await Promise.all(
   })
 )
 
-    const authorMap = Object.fromEntries((authors || []).map((author) => [author.id, author]))
+    const authorMap = Object.fromEntries(resolvedAuthors.map((author) => [author.id, author]))
     return rows.map((row) => ({
       ...row,
       author: row.user_id ? authorMap[row.user_id] || null : null,
@@ -605,14 +605,18 @@ const resolvedAuthors = await Promise.all(
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        background: post.author?.avatar_color || '#6c63ff',
+                        background: post.author?.avatar_signed_url ? '#0a0a0f' : (post.author?.avatar_color || '#6c63ff'),
                         color: '#fff',
                         fontSize: 11,
                         fontWeight: 800,
                         flexShrink: 0,
+                        overflow: 'hidden',
                       }}
                     >
-                      {String(post.author?.username || '?').slice(0, 2).toUpperCase()}
+                      {post.author?.avatar_signed_url
+                        ? <img src={post.author.avatar_signed_url} alt={post.author?.username || 'avatar'} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 999 }} />
+                        : String(post.author?.username || '?').slice(0, 2).toUpperCase()
+                      }
                     </span>
                     <div style={{ minWidth: 0 }}>
                       <p style={{ margin: 0, color: '#f4f4fb', fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
