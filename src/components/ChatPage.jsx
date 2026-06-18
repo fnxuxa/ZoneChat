@@ -665,14 +665,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   }
 
   async function loadMessages(convId) {
-    const { data } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('conversation_id', convId)
-      .order('created_at', { ascending: true })
-      .limit(100)
-    if (data) setMessages(data)
-  }
+  const { data } = await supabase
+    .from('messages')
+    .select('*')
+    .eq('conversation_id', convId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (data) setMessages([...data].reverse())
+}
 
   async function markAllRead(convId) {
     const { data: unread } = await supabase
