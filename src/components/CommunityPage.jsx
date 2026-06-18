@@ -210,7 +210,7 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
 
     const { data: authors, error } = await supabase
       .from('profiles')
-      .select('id, username, is_guest, role, avatar_color')
+      .select('id, username, is_guest, role, avatar_color, avatar_url')
       .in('id', authorIds)
 
     if (error) {
