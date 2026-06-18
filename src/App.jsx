@@ -858,7 +858,7 @@ export default function App() {
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
           return overlap >= OVERLAP_THRESHOLD ? {
             ...z.profiles,
-            avatar_signed_url: await resolveAvatarUrl(z.profiles.avatar_url).then(url => { console.log('avatar url resolvida:', z.profiles.username, url); return url }),
+            avatar_signed_url: await resolveAvatarUrl(z.profiles.avatar_url),
             overlap,
             intent: z.zone_mode || myZoneMode,
             zone_mode: z.zone_mode || myZoneMode,
