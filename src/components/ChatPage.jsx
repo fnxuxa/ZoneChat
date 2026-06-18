@@ -482,14 +482,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     setMuted(isConversationMuted(profile.id, target.id))
     setRevealedMediaIds([])
     setTargetLastSeenAt(target.last_seen_at || null)
-    setTargetAvatarSignedUrl(target.avatar_signed_url || null)
+    setTargetAvatarSignedUrl(null)
   }, [profile.id, target.id, target.last_seen_at])
 
   useEffect(() => {
     let cancelled = false
 
     async function loadTargetAvatar() {
-      const nextUrl = await resolveAvatarUrl(target.avatar_signed_url || target.avatar_url || null)
+      const nextUrl = await resolveAvatarUrl(target.avatar_url || target.avatar_signed_url || null)
       if (!cancelled) setTargetAvatarSignedUrl(nextUrl)
     }
 
