@@ -217,6 +217,16 @@ export default function CommunityPage({ profile, onNavigateToLogin, tutorialHigh
       console.error('community authors:', error)
       return rows
     }
+    // resolver avatar_url → signed URL para cada autor
+const resolvedAuthors = await Promise.all(
+  (authors || []).map(async (author) => {
+    if (!author.avatar_url) return author
+    const { data } = await supabase.storage
+      .from('media')
+      .createSignedUrl(author.avatar_url, 3600)
+    return { ...author, avatar_signed_url: data?.signedUrl || null }
+  })
+)
 
     const authorMap = Object.fromEntries((authors || []).map((author) => [author.id, author]))
     return rows.map((row) => ({
