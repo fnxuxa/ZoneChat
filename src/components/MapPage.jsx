@@ -10,6 +10,7 @@ import PremiumPassModal from './PremiumPassModal.jsx'
 import AnnouncementTicker from './AnnouncementTicker.jsx'
 import PollWidget from './PollWidget.jsx'
 
+const noMatchBonusGrantedRef = useRef(false)
 const OVERLAP_THRESHOLD = 0.25
 const INITIAL_MAP_CENTER = [15, 0]
 const INITIAL_MAP_ZOOM = 3
@@ -1149,34 +1150,31 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     return () => clearInterval(interval)
   }, [])
 
-  useEffect(() => {
-    if (myZone && !hasZoneMatches && freeChangesLeft === 0 && canEarnNoMatchChange) {
-      setFreeChangesLeft(1)
-      supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
-      toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.')
-    }
-  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
+ useEffect(() => {
+  if (!canEarnNoMatchChange || freeChangesLeft > 0 || hasZoneMatches || !myZone) {
+    noMatchBonusGrantedRef.current = false
+    return
+  }
+  if (noMatchBonusGrantedRef.current) return
+  noMatchBonusGrantedRef.current = true
 
-  useEffect(() => {
-    let cancelled = false
+  let cancelled = false
 
-    async function validateNoMatchBonus() {
-      if (!(myZone && !hasZoneMatches && freeChangesLeft > 0 && canEarnNoMatchChange)) return
-      const latestMatches = await fetchNearby(myZone)
-      if (cancelled) return
-      if ((latestMatches?.length || 0) <= 0) return
+  async function grantBonus() {
+    const latestMatches = await fetchNearby(myZone)
+    if (cancelled) return
+    if ((latestMatches?.length || 0) > 0) {
       setHasZoneMatches(true)
-      setFreeChangesLeft(0)
-      await supabase
-        .from('zones')
-        .update({ has_matches: true, free_changes_left: 0 })
-        .eq('user_id', profile.id)
-        .eq('zone_mode', zoneMode)
+      return
     }
+    setFreeChangesLeft(1)
+    await supabase.from('zones').update({ free_changes_left: 1 }).eq('user_id', profile.id).eq('zone_mode', zoneMode)
+    toast.info('Nenhuma pessoa encontrada nessa zona. Liberamos mais 1 troca grátis.', { duration: 3000 })
+  }
 
-    validateNoMatchBonus()
-    return () => { cancelled = true }
-  }, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
+  grantBonus()
+  return () => { cancelled = true }
+}, [myZone, hasZoneMatches, freeChangesLeft, canEarnNoMatchChange, profile.id, zoneMode])
 
   useEffect(() => {
     if (!myZone) {
