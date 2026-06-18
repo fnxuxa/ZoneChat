@@ -31,7 +31,7 @@ export default function OnboardingFlow({ session, onComplete }) {
     try {
       const { error } = await supabase.from('profiles').upsert({
         id: session.user.id,
-        username: username.trim().toLowerCase().replace(/\s+/g, '_'),
+        username: username.trim().replace(/\s+/g, '_'),
         gender,
         age_confirmed: true,
         is_guest: session.user.is_anonymous || false,
