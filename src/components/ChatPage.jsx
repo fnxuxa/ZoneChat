@@ -835,32 +835,6 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     }
   }
 
-  function subscribeTypingPresence(convId) {
-    typingChannelRef.current?.unsubscribe()
-    typingChannelRef.current = supabase
-      .channel(`typing:${convId}`, {
-        config: { presence: { key: profile.id } },
-      })
-      .on('presence', { event: 'sync' }, () => {
-        const state = typingChannelRef.current?.presenceState?.() || {}
-        const nextTyping = {}
-        Object.entries(state).forEach(([userId, entries]) => {
-          if (String(userId) === String(profile.id)) return
-          const latest = Array.isArray(entries) ? entries[entries.length - 1] : null
-          if (latest?.typing) nextTyping[userId] = true
-        })
-        setTypingUsers(nextTyping)
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await typingChannelRef.current.track({
-            user_id: profile.id,
-            typing: false,
-            at: new Date().toISOString(),
-          })
-        }
-      })
-  }
 
   function subscribeTypingPresence(convId) {
   typingChannelRef.current?.unsubscribe()
@@ -889,6 +863,19 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     })
   typingChannelRef.current = channel
 }
+  async function setTypingState(isTyping) {
+    try {
+      if (!typingChannelRef.current) return
+      if (typingChannelRef.current.state !== 'joined') return
+      await typingChannelRef.current.track({
+        user_id: profile.id,
+        typing: isTyping,
+        at: new Date().toISOString(),
+      })
+    } catch {
+      // ignore typing presence errors
+    }
+  }
 
   function handleTypingChange(value) {
     setText(value)
