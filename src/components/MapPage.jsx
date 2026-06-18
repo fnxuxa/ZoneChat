@@ -10,7 +10,7 @@ import PremiumPassModal from './PremiumPassModal.jsx'
 import AnnouncementTicker from './AnnouncementTicker.jsx'
 import PollWidget from './PollWidget.jsx'
 
-const noMatchBonusGrantedRef = useRef(false)
+
 const OVERLAP_THRESHOLD = 0.25
 const INITIAL_MAP_CENTER = [15, 0]
 const INITIAL_MAP_ZOOM = 3
@@ -1034,7 +1034,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [searchHint, setSearchHint] = useState('')
   const [showDiscordModal, setShowDiscordModal] = useState(false)
   const discordShownRef = useRef(false)
-  const lastZoneWasEmptyRef = useRef(false) // true quando zona foi salva com 0 pessoas
+  const lastZoneWasEmptyRef = useRef(false)  // true quando zona foi salva com 0 pessoas
+  const noMatchBonusGrantedRef = useRef(false)
 
   // Discord modal
   const DISCORD_SHOWN_KEY = 'zonechat-discord-exit-shown'
