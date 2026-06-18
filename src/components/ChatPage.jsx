@@ -843,15 +843,18 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       config: { presence: { key: profile.id } },
     })
     .on('presence', { event: 'sync' }, () => {
-      const state = channel.presenceState() || {}
-      const nextTyping = {}
-      Object.entries(state).forEach(([userId, entries]) => {
-        if (String(userId) === String(profile.id)) return
-        const latest = Array.isArray(entries) ? entries[entries.length - 1] : null
-        if (latest?.typing) nextTyping[userId] = true
-      })
-      setTypingUsers(nextTyping)
-    })
+  const state = channel.presenceState() || {}
+  const nextTyping = {}
+  Object.entries(state).forEach(([userId, entries]) => {
+    if (String(userId) === String(profile.id)) return
+    const latest = Array.isArray(entries) ? entries[entries.length - 1] : null
+    if (!latest?.typing) return
+    const typedAt = latest.at ? new Date(latest.at).getTime() : 0
+    const isStale = Date.now() - typedAt > 5000
+    if (!isStale) nextTyping[userId] = true
+  })
+  setTypingUsers(nextTyping)
+})
     .subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
         await channel.track({
