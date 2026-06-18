@@ -74,7 +74,6 @@ function OverlapBar({ pct, scaleLabel, scaleColor }) {
 }
 
 function PersonCard({ person, onChat, onInvite, presenceMap }) {
-    console.log('person avatar:', person.username, person.avatar_signed_url)
   const initials = person.username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = person.gender === 'male' ? 'H' : person.gender === 'female' ? 'M' : '-'
   const scaleColor = SCALE_COLORS[person.scaleLabel] || person.scaleColor || '#7a7a9a'
