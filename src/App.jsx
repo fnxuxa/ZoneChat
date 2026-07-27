@@ -1017,6 +1017,7 @@ export default function App() {
               profile={profile}
               tutorialHighlightComposer={tutorialStep === 'community-post'}
               onNavigateToLogin={() => setMode('login')}
+              onOpenChat={openChat}
             />
           </div>
         )}
