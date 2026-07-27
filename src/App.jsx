@@ -994,6 +994,7 @@ export default function App() {
             setNearbyPeople={setNearbyPeople}
             onAreaQueueCountChange={setAreaQueueCount}
             onOpenPeople={(nextTab = 'people') => { setPeopleInitialTab(nextTab); setTab('people') }}
+            presenceMap={presenceMap}
           />
         </div>
 
