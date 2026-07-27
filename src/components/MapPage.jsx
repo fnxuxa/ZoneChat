@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
@@ -266,6 +266,72 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
         </div>
       </div>
     </motion.div>
+  )
+}
+
+function formatElapsed(ms) {
+  const s = Math.floor(ms / 1000)
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}min`
+  const h = Math.floor(m / 60)
+  return `${h}h${m % 60 ? ` ${m % 60}min` : ''}`
+}
+
+// Contador social: mostra há quanto tempo a última pessoa entrou no app (global,
+// via presence realtime) e reseta sozinho assim que alguém novo fica online.
+function LastJoinBadge({ presenceMap }) {
+  const [, tick] = useState(0)
+
+  const lastJoinAt = useMemo(() => {
+    const times = Object.values(presenceMap || {})
+      .map((entry) => entry?.online_at)
+      .filter(Boolean)
+    if (!times.length) return null
+    return times.reduce((latest, current) => (new Date(current) > new Date(latest) ? current : latest))
+  }, [presenceMap])
+
+  useEffect(() => {
+    const interval = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(interval)
+  }, [])
+
+  if (!lastJoinAt) return null
+
+  const elapsedMs = Math.max(0, Date.now() - new Date(lastJoinAt).getTime())
+  const justJoined = elapsedMs < 5000
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        bottom: 20,
+        left: 16,
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        background: 'rgba(10,10,15,0.88)',
+        border: `1px solid ${justJoined ? 'rgba(0,212,170,0.4)' : 'rgba(255,255,255,0.08)'}`,
+        borderRadius: 999,
+        padding: '6px 10px',
+        boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
+        pointerEvents: 'none',
+      }}
+    >
+      <div
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: '#00d4aa',
+          animation: justJoined ? 'online-pulse 1s ease-in-out infinite' : 'online-pulse 2.5s ease-in-out infinite',
+        }}
+      />
+      <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#d7d7e7', fontWeight: 500 }}>
+        {justJoined ? 'alguém entrou agora' : `última entrada há ${formatElapsed(elapsedMs)}`}
+      </span>
+    </div>
   )
 }
 
@@ -1008,7 +1074,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose, onJoinAc
   )
 }
 
-export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onAreaQueueCountChange, onOpenPeople }) {
+export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onAreaQueueCountChange, onOpenPeople, presenceMap }) {
   const [mapMode, setMapMode] = useState('navigate')
   const [zoneMode, setZoneMode] = useState('normal')
   const [showTip, setShowTip] = useState(() => !readTutorialDone())
@@ -1774,6 +1840,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
       <AnnouncementTicker compact={isCompactMapUi} />
       <PollWidget profile={profile} supabase={supabase} />
+      <LastJoinBadge presenceMap={presenceMap} />
       <MapContainer
         center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
         style={{ width: '100%', height: '100%' }}
