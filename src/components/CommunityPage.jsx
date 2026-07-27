@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Flag, Heart, Image as ImageIcon } from 'lucide-react'
+import { Flag, Heart, Image as ImageIcon, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 
@@ -103,7 +103,7 @@ function PollCard({ poll, votes, currentUserId, canVote, onVote, onNavigateToLog
   )
 }
 
-export default function CommunityPage({ profile, onNavigateToLogin, tutorialHighlightComposer = false }) {
+export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, tutorialHighlightComposer = false }) {
   const [tab, setTab] = useState('mural')
   const [posts, setPosts] = useState([])
   const [loadingPosts, setLoadingPosts] = useState(true)
@@ -367,6 +367,28 @@ const resolvedAuthors = await Promise.all(
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function handleOpenChatWithAuthor(post) {
+    const author = post.author
+    if (!author?.id) {
+      toast.error('Esse usuário não está mais disponível.')
+      return
+    }
+    const activeUserId = authUserId || profile?.id || null
+    if (activeUserId && activeUserId === author.id) {
+      toast.info('Esse post é seu')
+      return
+    }
+    if (!onOpenChat) return
+    onOpenChat({
+      id: author.id,
+      username: author.username,
+      avatar_color: author.avatar_color,
+      avatar_url: author.avatar_url,
+      avatar_signed_url: author.avatar_signed_url,
+      is_guest: author.is_guest,
+    }, 'community_post')
   }
 
   async function handleToggleLike(post) {
@@ -649,6 +671,21 @@ const resolvedAuthors = await Promise.all(
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ color: '#7a7a9a', fontSize: 11 }}>{post.author?.is_guest ? 'convidado' : 'conta'}</span>
                   <div style={{ display: 'flex', gap: 8 }}>
+                    {post.author?.id && post.author.id !== (authUserId || profile?.id) && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenChatWithAuthor(post)}
+                        className="text-xs"
+                        style={{
+                          display: 'inline-flex', gap: 6, alignItems: 'center',
+                          border: '1px solid rgba(108,99,255,0.35)', background: 'rgba(108,99,255,0.14)',
+                          color: '#9f99ff', borderRadius: 999, padding: '6px 10px', fontWeight: 700, cursor: 'pointer',
+                        }}
+                      >
+                        <MessageCircle size={13} />
+                        Conversar
+                      </button>
+                    )}
                     <button type="button" onClick={() => handleToggleLike(post)} className="btn-ghost text-xs" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                       <Heart size={13} fill={likedIds.has(post.id) ? '#ff6b6b' : 'none'} color={likedIds.has(post.id) ? '#ff6b6b' : 'currentColor'} />
                       {post.likes || 0}
