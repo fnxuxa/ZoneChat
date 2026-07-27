@@ -270,11 +270,15 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
 }
 
 // Aviso social transitório: pisca no topo por ~5s quando ALGUÉM (não você) entra
-// no app, depois some sozinho pra não poluir a tela. Não conta sua própria entrada.
+// no app, depois some sozinho pra não poluir a tela. Não conta sua própria entrada
+// e não dispara mais de uma vez por minuto (evita ficar piscando toda hora).
+const JOIN_TOAST_MIN_INTERVAL_MS = 60 * 1000
+
 function JoinToast({ presenceMap, myId, compact }) {
   const [visible, setVisible] = useState(false)
   const knownIdsRef = useRef(null)
   const hideTimeoutRef = useRef(null)
+  const lastShownAtRef = useRef(0)
 
   useEffect(() => {
     const currentIds = new Set(Object.keys(presenceMap || {}))
@@ -288,11 +292,15 @@ function JoinToast({ presenceMap, myId, compact }) {
     const newIds = [...currentIds].filter((id) => id !== myId && !knownIdsRef.current.has(id))
     knownIdsRef.current = currentIds
 
-    if (newIds.length > 0) {
-      setVisible(true)
-      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current)
-      hideTimeoutRef.current = setTimeout(() => setVisible(false), 5000)
-    }
+    if (newIds.length === 0) return
+
+    const now = Date.now()
+    if (now - lastShownAtRef.current < JOIN_TOAST_MIN_INTERVAL_MS) return
+
+    lastShownAtRef.current = now
+    setVisible(true)
+    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current)
+    hideTimeoutRef.current = setTimeout(() => setVisible(false), 5000)
   }, [presenceMap, myId])
 
   useEffect(() => () => {
@@ -303,15 +311,14 @@ function JoinToast({ presenceMap, myId, compact }) {
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
+          initial={{ opacity: 0, x: '-50%', y: -10 }}
+          animate={{ opacity: 1, x: '-50%', y: 0 }}
+          exit={{ opacity: 0, x: '-50%', y: -10 }}
           transition={{ duration: 0.25 }}
           style={{
             position: 'absolute',
             top: compact ? 96 : 108,
             left: '50%',
-            transform: 'translateX(-50%)',
             zIndex: 960,
             pointerEvents: 'none',
             display: 'flex',
