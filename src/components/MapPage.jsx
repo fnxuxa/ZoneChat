@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
 import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
@@ -269,75 +269,79 @@ function AdultZoneConfirmToast({ onConfirm, onCancel }) {
   )
 }
 
-// Aviso social transitório: pisca no topo por ~5s quando ALGUÉM (não você) entra
-// no app, depois some sozinho pra não poluir a tela. Não conta sua própria entrada
-// e não dispara mais de uma vez por minuto (evita ficar piscando toda hora).
-const JOIN_TOAST_MIN_INTERVAL_MS = 60 * 1000
+function formatElapsed(ms) {
+  const totalMin = Math.floor(ms / 60000)
+  if (totalMin < 1) return 'agora'
+  if (totalMin < 60) return `${totalMin}min`
+  const h = Math.floor(totalMin / 60)
+  const remMin = totalMin % 60
+  return `${h}h${remMin ? ` ${remMin}min` : ''}`
+}
 
-function JoinToast({ presenceMap, myId, compact }) {
-  const [visible, setVisible] = useState(false)
-  const knownIdsRef = useRef(null)
-  const hideTimeoutRef = useRef(null)
-  const lastShownAtRef = useRef(0)
+// Mostra há quanto tempo a última pessoa entrou no app (via presence realtime,
+// global). Atualiza sozinho a cada 1 min pra manter o "há Xmin/Xh" certo, e
+// sempre que alguém novo entra, o badge "reaparece" (troca a key = replay da
+// animação de entrada) e volta a mostrar "agora".
+function LastJoinBadge({ presenceMap, compact }) {
+  const [, tick] = useState(0)
+
+  const lastJoinAt = useMemo(() => {
+    const times = Object.values(presenceMap || {})
+      .map((entry) => entry?.online_at)
+      .filter(Boolean)
+    if (!times.length) return null
+    return times.reduce((latest, current) => (new Date(current) > new Date(latest) ? current : latest))
+  }, [presenceMap])
 
   useEffect(() => {
-    const currentIds = new Set(Object.keys(presenceMap || {}))
-
-    if (knownIdsRef.current === null) {
-      // primeira sincronização do presence: só guarda o estado atual, sem disparar toast
-      knownIdsRef.current = currentIds
-      return
-    }
-
-    const newIds = [...currentIds].filter((id) => id !== myId && !knownIdsRef.current.has(id))
-    knownIdsRef.current = currentIds
-
-    if (newIds.length === 0) return
-
-    const now = Date.now()
-    if (now - lastShownAtRef.current < JOIN_TOAST_MIN_INTERVAL_MS) return
-
-    lastShownAtRef.current = now
-    setVisible(true)
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current)
-    hideTimeoutRef.current = setTimeout(() => setVisible(false), 5000)
-  }, [presenceMap, myId])
-
-  useEffect(() => () => {
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current)
+    const interval = setInterval(() => tick((n) => n + 1), 60 * 1000)
+    return () => clearInterval(interval)
   }, [])
 
+  if (!lastJoinAt) return null
+
+  const elapsedMs = Math.max(0, Date.now() - new Date(lastJoinAt).getTime())
+  const justJoined = elapsedMs < 60000
+  const label = justJoined ? 'alguém entrou agora' : `última entrada há ${formatElapsed(elapsedMs)}`
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ opacity: 0, x: '-50%', y: -10 }}
-          animate={{ opacity: 1, x: '-50%', y: 0 }}
-          exit={{ opacity: 0, x: '-50%', y: -10 }}
-          transition={{ duration: 0.25 }}
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={lastJoinAt}
+        initial={{ opacity: 0, x: '-50%', y: -10 }}
+        animate={{ opacity: 1, x: '-50%', y: 0 }}
+        exit={{ opacity: 0, x: '-50%', y: -10 }}
+        transition={{ duration: 0.25 }}
+        style={{
+          position: 'absolute',
+          top: compact ? 96 : 108,
+          left: '50%',
+          zIndex: 960,
+          pointerEvents: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          background: 'rgba(10,10,15,0.9)',
+          border: `1px solid ${justJoined ? 'rgba(0,212,170,0.4)' : 'rgba(255,255,255,0.1)'}`,
+          borderRadius: 999,
+          padding: '6px 12px',
+          boxShadow: '0 10px 26px rgba(0,0,0,0.32)',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <div
           style={{
-            position: 'absolute',
-            top: compact ? 96 : 108,
-            left: '50%',
-            zIndex: 960,
-            pointerEvents: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            background: 'rgba(10,10,15,0.9)',
-            border: '1px solid rgba(0,212,170,0.4)',
-            borderRadius: 999,
-            padding: '6px 12px',
-            boxShadow: '0 10px 26px rgba(0,0,0,0.32)',
-            whiteSpace: 'nowrap',
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            background: '#00d4aa',
+            animation: `online-pulse ${justJoined ? 1 : 2.5}s ease-in-out infinite`,
           }}
-        >
-          <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#00d4aa', animation: 'online-pulse 1s ease-in-out infinite' }} />
-          <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#d7d7e7', fontWeight: 600 }}>
-            alguém entrou agora
-          </span>
-        </motion.div>
-      )}
+        />
+        <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#d7d7e7', fontWeight: 600 }}>
+          {label}
+        </span>
+      </motion.div>
     </AnimatePresence>
   )
 }
@@ -1847,7 +1851,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
       <AnnouncementTicker compact={isCompactMapUi} />
       <PollWidget profile={profile} supabase={supabase} />
-      <JoinToast presenceMap={presenceMap} myId={profile?.id} compact={isCompactMapUi} />
+      <LastJoinBadge presenceMap={presenceMap} compact={isCompactMapUi} />
       <MapContainer
         center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
         style={{ width: '100%', height: '100%' }}
