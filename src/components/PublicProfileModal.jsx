@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ImageOff } from 'lucide-react'
+import { X, ImageOff, Crown, Shield, Ban, Clock3 } from 'lucide-react'
+import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 
 async function getSignedUrl(storagePath) {
@@ -14,6 +15,26 @@ function genderLabel(gender) {
   if (gender === 'male') return 'Homem'
   if (gender === 'female') return 'Mulher'
   return 'Não informado'
+}
+
+function isPremiumProfile(record) {
+  return Boolean(
+    record?.is_premium ||
+    record?.plan === 'premium' ||
+    record?.plan === 'premium_pass' ||
+    (record?.premium_until && new Date(record.premium_until).getTime() > Date.now())
+  )
+}
+
+function formatMemberSince(iso) {
+  if (!iso) return null
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
+  if (days < 1) return 'no ZoneChat desde hoje'
+  if (days < 30) return `no ZoneChat há ${days}d`
+  const months = Math.floor(days / 30)
+  if (months < 12) return `no ZoneChat há ${months} ${months === 1 ? 'mês' : 'meses'}`
+  const years = Math.floor(months / 12)
+  return `no ZoneChat há ${years} ${years === 1 ? 'ano' : 'anos'}`
 }
 
 // Registra a visita real (abriu o perfil), separado de "abriu o chat".
@@ -32,11 +53,13 @@ async function recordProfileView(viewerId, viewedId) {
   }
 }
 
-export default function PublicProfileModal({ userId, viewerId, fallback, onClose, onOpenChat }) {
+export default function PublicProfileModal({ userId, viewerId, fallback, presenceMap = {}, onClose, onOpenChat }) {
   const [loading, setLoading] = useState(true)
   const [person, setPerson] = useState(null)
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [photos, setPhotos] = useState([])
+  const [blocking, setBlocking] = useState(false)
+  const [blocked, setBlocked] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -46,14 +69,14 @@ export default function PublicProfileModal({ userId, viewerId, fallback, onClose
       try {
         const { data, error } = await supabase
           .from('profiles')
-          .select('id, username, bio, age, gender, avatar_color, avatar_url, is_guest')
+          .select('id, username, bio, age, gender, avatar_color, avatar_url, is_guest, created_at, is_premium, plan, premium_until')
           .eq('id', userId)
           .maybeSingle()
         if (error) throw error
         if (cancelled) return
 
-        setPerson(data || fallback || null)
-        setAvatarUrl(await getSignedUrl(data?.avatar_url))
+        const resolved = data || fallback || null
+        setPerson(resolved)
 
         const { data: photoRows, error: photoError } = await supabase
           .from('profile_photos')
@@ -67,7 +90,14 @@ export default function PublicProfileModal({ userId, viewerId, fallback, onClose
           ...photo,
           signed_url: await getSignedUrl(photo.storage_path),
         })))
-        if (!cancelled) setPhotos(resolvedPhotos.filter((photo) => photo.signed_url))
+        const validPhotos = resolvedPhotos.filter((photo) => photo.signed_url)
+        if (cancelled) return
+        setPhotos(validPhotos)
+
+        // Se não tem avatar_url definido, usa a primeira foto aprovada como avatar
+        // em vez de cair sempre nas iniciais.
+        const directAvatar = await getSignedUrl(resolved?.avatar_url)
+        setAvatarUrl(directAvatar || validPhotos[0]?.signed_url || null)
       } catch (err) {
         console.error('PublicProfileModal load:', err)
         if (!cancelled) {
@@ -88,7 +118,32 @@ export default function PublicProfileModal({ userId, viewerId, fallback, onClose
   }, [userId, viewerId])
 
   const display = person || fallback
+
+  async function handleBlock() {
+    if (!viewerId || !userId || blocking) return
+    setBlocking(true)
+    try {
+      const { error } = await supabase.from('blocks').upsert({
+        blocker_id: viewerId,
+        blocked_id: userId,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'blocker_id,blocked_id' })
+      if (error) throw error
+      setBlocked(true)
+      toast.success(`${display?.username || 'Usuário'} bloqueado`)
+    } catch (err) {
+      console.error('handleBlock:', err)
+      toast.error('Não foi possível bloquear agora')
+    } finally {
+      setBlocking(false)
+    }
+  }
+
   const initials = display?.username?.slice(0, 2).toUpperCase() || '??'
+  const online = Boolean(userId && presenceMap[userId])
+  const premium = isPremiumProfile(display)
+  const memberSince = formatMemberSince(display?.created_at)
+  const hasOverlap = typeof fallback?.overlap === 'number'
 
   return (
     <AnimatePresence>
@@ -124,21 +179,73 @@ export default function PublicProfileModal({ userId, viewerId, fallback, onClose
           ) : (
             <div className="p-4 space-y-5">
               <div className="flex flex-col items-center text-center gap-2 pt-1">
-                <div
-                  className="w-20 h-20 rounded-full flex items-center justify-center text-xl font-display font-bold text-white overflow-hidden flex-shrink-0"
-                  style={{ background: avatarUrl ? '#0a0a0f' : (display.avatar_color || '#6c63ff') }}
-                >
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt={display.username} className="w-full h-full object-cover" />
-                  ) : initials}
+                <div className="relative">
+                  <div
+                    className="w-20 h-20 rounded-full flex items-center justify-center text-xl font-display font-bold text-white overflow-hidden flex-shrink-0"
+                    style={{ background: avatarUrl ? '#0a0a0f' : (display.avatar_color || '#6c63ff') }}
+                  >
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt={display.username} className="w-full h-full object-cover" />
+                    ) : initials}
+                  </div>
+                  {online && (
+                    <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zone-teal border-2 border-zone-card" title="Online agora" />
+                  )}
                 </div>
                 <div>
-                  <p className="text-zone-text text-base font-display font-bold">{display.username}</p>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <p className="text-zone-text text-base font-display font-bold">{display.username}</p>
+                    {premium && (
+                      <span className="text-[9px] font-body font-bold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
+                        <Crown className="w-2.5 h-2.5" />
+                        destaque
+                      </span>
+                    )}
+                  </div>
                   <p className="text-zone-muted text-xs font-body mt-0.5">
-                    {genderLabel(display.gender)}{display.age ? ` · ${display.age} anos` : ''} · {display.is_guest ? 'convidado' : 'conta'}
+                    {online ? 'online agora' : genderLabel(display.gender)}
+                    {!online && display.age ? ` · ${display.age} anos` : ''}
+                    {' · '}{display.is_guest ? 'convidado' : 'conta'}
                   </p>
+                  {memberSince && (
+                    <p className="text-zone-muted text-[10px] font-body mt-1 flex items-center justify-center gap-1">
+                      <Clock3 className="w-3 h-3" />
+                      {memberSince}
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {hasOverlap && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-zone-muted text-[10px] font-body">área em comum</span>
+                      {fallback.scaleLabel && (
+                        <span
+                          style={{
+                            fontSize: 9, fontFamily: 'DM Sans, sans-serif', fontWeight: 500,
+                            background: (fallback.scaleColor || '#6c63ff') + '25',
+                            color: fallback.scaleColor || '#6c63ff',
+                            borderRadius: 99, padding: '1px 5px',
+                          }}
+                        >
+                          {fallback.scaleLabel}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[10px] font-medium text-zone-accent">
+                      {Math.round(fallback.overlap * 100)}%
+                    </span>
+                  </div>
+                  <div className="h-1 bg-zone-surface rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${Math.round(fallback.overlap * 100)}%`, background: fallback.scaleColor || '#6c63ff' }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {display.bio && (
                 <p className="text-zone-text text-sm font-body leading-relaxed bg-zone-surface border border-zone-border rounded-xl p-3">
@@ -164,14 +271,23 @@ export default function PublicProfileModal({ userId, viewerId, fallback, onClose
                 )}
               </div>
 
-              {onOpenChat && (
-                <button
-                  onClick={() => onOpenChat(display)}
-                  className="btn-primary w-full"
-                >
-                  Conversar
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {onOpenChat && (
+                  <button onClick={() => onOpenChat(display)} className="btn-primary flex-1">
+                    Conversar
+                  </button>
+                )}
+                {viewerId && viewerId !== userId && (
+                  <button
+                    onClick={handleBlock}
+                    disabled={blocking || blocked}
+                    title="Bloquear usuário"
+                    className="w-11 h-11 rounded-xl border border-zone-border bg-zone-surface flex items-center justify-center text-zone-muted hover:text-[#ff6b6b] hover:border-[#ff6b6b]/30 transition-colors disabled:opacity-50 flex-shrink-0"
+                  >
+                    {blocked ? <Shield className="w-4 h-4 text-[#ff6b6b]" /> : <Ban className="w-4 h-4" />}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </motion.div>
