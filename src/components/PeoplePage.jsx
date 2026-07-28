@@ -5,6 +5,29 @@ import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import PublicProfileModal from './PublicProfileModal.jsx'
 
+async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
+  if (avatarUrlValue) {
+    const { data } = await supabase.storage.from('media').createSignedUrl(avatarUrlValue, 3600)
+    if (data?.signedUrl) return data.signedUrl
+  }
+  if (!userId) return null
+  try {
+    const { data: photo } = await supabase
+      .from('profile_photos')
+      .select('storage_path')
+      .eq('user_id', userId)
+      .eq('status', 'approved')
+      .order('position', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    if (!photo?.storage_path) return null
+    const { data: signed } = await supabase.storage.from('media').createSignedUrl(photo.storage_path, 3600)
+    return signed?.signedUrl || null
+  } catch {
+    return null
+  }
+}
+
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
 }
@@ -122,7 +145,9 @@ function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
         <div className="mt-1 text-[10px] font-body" style={{ color: presence.color }}>
           {presence.label}
         </div>
-        <OverlapBar pct={person.overlap} scaleLabel={person.scaleLabel} scaleColor={scaleColor} />
+        {typeof person.overlap === 'number' && (
+          <OverlapBar pct={person.overlap} scaleLabel={person.scaleLabel} scaleColor={scaleColor} />
+        )}
       </div>
       <div className="flex items-center gap-1.5 flex-shrink-0">
         <button
@@ -208,6 +233,9 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
   const [loadingInvites, setLoadingInvites] = useState(false)
   const [pendingInvites, setPendingInvites] = useState([])
   const [profileViewTarget, setProfileViewTarget] = useState(null)
+  const [discoveryMode, setDiscoveryMode] = useState('area')
+  const [onlineUsers, setOnlineUsers] = useState([])
+  const [loadingOnline, setLoadingOnline] = useState(false)
 
   useEffect(() => {
     if (tab === 'groups' && myZone) {
@@ -220,7 +248,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     setTab(initialTab)
   }, [initialTab])
 
-  const filteredPeople = nearbyPeople.filter((person) =>
+  const filteredPeople = (discoveryMode === 'online' ? onlineUsers : nearbyPeople).filter((person) =>
     (person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())
   )
 
@@ -263,6 +291,43 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
       setPendingInvites([])
     }
   }
+
+  // Descoberta global: qualquer pessoa online agora no app, sem depender de
+  // overlap de zona. Serve pra quando a área do usuário está vazia.
+  async function fetchOnlineUsers() {
+    const onlineIds = Object.keys(presenceMap).filter((id) => id !== profile.id)
+    if (onlineIds.length === 0) {
+      setOnlineUsers([])
+      return
+    }
+    setLoadingOnline(true)
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, username, avatar_color, avatar_url, gender, is_premium, plan, premium_until')
+        .in('id', onlineIds.slice(0, 60))
+      if (error) throw error
+
+      const withAvatars = await Promise.all((data || []).map(async (person) => ({
+        ...person,
+        avatar_signed_url: await resolveDisplayAvatarUrl(person.id, person.avatar_url),
+        isPremiumHighlight: Boolean(
+          person.is_premium || person.plan === 'premium' || person.plan === 'premium_pass' ||
+          (person.premium_until && new Date(person.premium_until).getTime() > Date.now())
+        ),
+      })))
+      setOnlineUsers(withAvatars)
+    } catch (err) {
+      console.error('fetchOnlineUsers:', err)
+      setOnlineUsers([])
+    } finally {
+      setLoadingOnline(false)
+    }
+  }
+
+  useEffect(() => {
+    if (tab === 'people' && discoveryMode === 'online') fetchOnlineUsers()
+  }, [tab, discoveryMode, presenceMap])
 
   async function openInvite(person) {
     setInviteTarget(person)
@@ -335,23 +400,25 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           <div className="min-w-0">
             <p className="text-zone-text text-sm font-body font-medium truncate">
               {tab === 'people'
-                ? `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
+                ? discoveryMode === 'online'
+                  ? `${onlineUsers.length} pessoa${onlineUsers.length !== 1 ? 's' : ''} online agora`
+                  : `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
                 : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
             </p>
             {tab === 'people' && (
               <p className="text-zone-muted text-[10px] font-body mt-0.5 truncate">
-                Mostra zonas ativas, mesmo se a pessoa saiu do app.
+                {discoveryMode === 'online' ? 'Qualquer pessoa ativa no app agora, de qualquer lugar.' : 'Mostra zonas ativas, mesmo se a pessoa saiu do app.'}
               </p>
             )}
           </div>
         </div>
         <button
-          onClick={() => tab === 'people' ? onRefresh() : fetchGroups()}
-          disabled={loading || loadingGroups}
+          onClick={() => tab === 'people' ? (discoveryMode === 'online' ? fetchOnlineUsers() : onRefresh()) : fetchGroups()}
+          disabled={loading || loadingGroups || loadingOnline}
           className="p-2 text-zone-muted hover:text-zone-text transition-colors flex-shrink-0"
           title="Atualizar lista"
         >
-          <RefreshCw className={`w-4 h-4 ${(loading || loadingGroups) ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${(loading || loadingGroups || loadingOnline) ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
@@ -383,7 +450,31 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
         ))}
       </div>
 
-      {tab === 'people' && myZone && (
+      {tab === 'people' && (
+        <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-zone-border bg-zone-surface/50 flex-shrink-0">
+          {[
+            { id: 'area', label: 'Por área' },
+            { id: 'online', label: 'Online agora' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setDiscoveryMode(m.id)}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-body font-semibold transition-all duration-200 ${
+                discoveryMode === m.id
+                  ? 'bg-zone-accent text-white'
+                  : 'bg-zone-card text-zone-muted border border-zone-border hover:text-zone-text'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+          {discoveryMode === 'online' && (
+            <span className="text-zone-muted text-[10px] font-body ml-1">qualquer lugar, sem depender da sua área</span>
+          )}
+        </div>
+      )}
+
+      {tab === 'people' && (myZone || discoveryMode === 'online') && (
         <div className="px-4 py-3 border-b border-zone-border bg-zone-surface/70 flex-shrink-0">
           <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zone-border bg-zone-card">
             <Search className="w-4 h-4 text-zone-muted flex-shrink-0" />
@@ -399,7 +490,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
       )}
 
       <div className="flex-1 overflow-y-auto p-4">
-        {!myZone ? (
+        {!myZone && discoveryMode === 'area' ? (
           <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
             <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
               <MapPin className="w-8 h-8 text-zone-muted" />
@@ -410,10 +501,10 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
             </div>
           </div>
         ) : tab === 'people' ? (
-          loading ? (
+          (discoveryMode === 'online' ? loadingOnline : loading) ? (
             <div className="flex flex-col items-center justify-center h-full gap-3">
               <div className="w-8 h-8 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
-              <p className="text-zone-muted text-sm font-body">Calculando sobreposições...</p>
+              <p className="text-zone-muted text-sm font-body">{discoveryMode === 'online' ? 'Buscando quem está online...' : 'Calculando sobreposições...'}</p>
             </div>
           ) : filteredPeople.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
@@ -422,12 +513,12 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
               </div>
               <div>
                 <p className="text-zone-text text-sm font-body font-medium">
-                  {peopleQuery.trim() ? 'Nenhum usuário encontrado' : 'Ninguém na sua área ainda'}
+                  {peopleQuery.trim() ? 'Nenhum usuário encontrado' : discoveryMode === 'online' ? 'Ninguém mais online agora' : 'Ninguém na sua área ainda'}
                 </p>
                 <p className="text-zone-muted text-xs font-body mt-1">
-                  {peopleQuery.trim() ? 'Tente buscar por outro nome de usuário.' : 'Tente uma área maior ou aguarde outros usuários'}
+                  {peopleQuery.trim() ? 'Tente buscar por outro nome de usuário.' : discoveryMode === 'online' ? 'Volta daqui a pouco, o app tem gente entrando o dia todo.' : 'Tente uma área maior ou aguarde outros usuários'}
                 </p>
-                {!peopleQuery.trim() && todayAreaCount > 0 && (
+                {!peopleQuery.trim() && discoveryMode === 'area' && todayAreaCount > 0 && (
                   <p className="text-zone-teal text-[11px] font-body mt-2">
                     {todayAreaCount} pessoa{todayAreaCount !== 1 ? 's' : ''} passou{todayAreaCount !== 1 ? 'ram' : ''} por essa área hoje.
                   </p>
@@ -547,6 +638,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           userId={profileViewTarget.id}
           viewerId={profile.id}
           fallback={profileViewTarget}
+          presenceMap={presenceMap}
           onClose={() => setProfileViewTarget(null)}
           onOpenChat={(person) => { setProfileViewTarget(null); onOpenChat(person, 'people_discovery') }}
         />
