@@ -1344,6 +1344,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
           userId={target.id}
           viewerId={profile.id}
           fallback={target}
+          presenceMap={presenceMap}
           onClose={() => setShowProfileModal(false)}
         />
       )}
