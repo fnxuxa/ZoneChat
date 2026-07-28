@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
+import PublicProfileModal from './PublicProfileModal.jsx'
 
 function isActiveRecord(record) {
   return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
@@ -73,8 +74,7 @@ function OverlapBar({ pct, scaleLabel, scaleColor }) {
   )
 }
 
-function PersonCard({ person, onChat, onInvite, presenceMap }) {
-  console.log('PERSON CARD:', JSON.stringify({ username: person.username, hasUrl: !!person.avatar_signed_url }))
+function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
   const initials = person.username?.slice(0, 2).toUpperCase() || '??'
   const genderLabel = person.gender === 'male' ? 'H' : person.gender === 'female' ? 'M' : '-'
   const scaleColor = SCALE_COLORS[person.scaleLabel] || person.scaleColor || '#7a7a9a'
@@ -91,7 +91,7 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
         boxShadow: person.isPremiumHighlight ? '0 10px 30px rgba(255, 209, 102, 0.06)' : undefined,
       }}
     >
-      <div className="relative flex-shrink-0">
+      <div className="relative flex-shrink-0 cursor-pointer" onClick={() => onOpenProfile(person)}>
        <div
   className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-display font-bold text-white overflow-hidden"
   style={{ background: person.avatar_signed_url ? '#0a0a0f' : (person.avatar_color || '#6c63ff') }}
@@ -105,7 +105,7 @@ function PersonCard({ person, onChat, onInvite, presenceMap }) {
           title="Zona ativa, não necessariamente online"
         />
       </div>
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onOpenProfile(person)}>
         <div className="flex items-center gap-1.5">
           <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
           <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
@@ -207,6 +207,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
   const [myGroups, setMyGroups] = useState([])
   const [loadingInvites, setLoadingInvites] = useState(false)
   const [pendingInvites, setPendingInvites] = useState([])
+  const [profileViewTarget, setProfileViewTarget] = useState(null)
 
   useEffect(() => {
     if (tab === 'groups' && myZone) {
@@ -437,7 +438,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
             <div className="space-y-2">
               {filteredPeople.map((person, i) => (
                 <motion.div key={person.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-                  <PersonCard person={person} presenceMap={presenceMap} onChat={onOpenChat} onInvite={openInvite} />
+                  <PersonCard person={person} presenceMap={presenceMap} onChat={onOpenChat} onInvite={openInvite} onOpenProfile={setProfileViewTarget} />
                 </motion.div>
               ))}
             </div>
@@ -540,7 +541,16 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           </motion.div>
         )}
       </AnimatePresence>
+
+      {profileViewTarget && (
+        <PublicProfileModal
+          userId={profileViewTarget.id}
+          viewerId={profile.id}
+          fallback={profileViewTarget}
+          onClose={() => setProfileViewTarget(null)}
+          onOpenChat={(person) => { setProfileViewTarget(null); onOpenChat(person, 'people_discovery') }}
+        />
+      )}
     </div>
   )
 }
-
