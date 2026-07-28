@@ -702,7 +702,7 @@ export default function App() {
   }, [tab, tutorialStep])
 
   useEffect(() => {
-    if (!profile) return
+    if (!profile?.id) return
     const channel = supabase.channel('presence:online', {
       config: { presence: { key: profile.id } },
     })
@@ -730,7 +730,7 @@ export default function App() {
       channel.untrack()
       channel.unsubscribe()
     }
-  }, [profile])
+  }, [profile?.id])
 
   useEffect(() => {
     if (tab === 'convs') {
