@@ -282,16 +282,17 @@ function formatElapsed(ms) {
 // global). Atualiza sozinho a cada 1 min pra manter o "há Xmin/Xh" certo, e
 // sempre que alguém novo entra, o badge "reaparece" (troca a key = replay da
 // animação de entrada) e volta a mostrar "agora".
-function LastJoinBadge({ presenceMap, compact }) {
+function LastJoinBadge({ presenceMap, compact, myId }) {
   const [, tick] = useState(0)
 
   const lastJoinAt = useMemo(() => {
-    const times = Object.values(presenceMap || {})
-      .map((entry) => entry?.online_at)
+    const times = Object.entries(presenceMap || {})
+      .filter(([userId]) => userId !== myId)
+      .map(([, entry]) => entry?.online_at)
       .filter(Boolean)
     if (!times.length) return null
     return times.reduce((latest, current) => (new Date(current) > new Date(latest) ? current : latest))
-  }, [presenceMap])
+  }, [presenceMap, myId])
 
   useEffect(() => {
     const interval = setInterval(() => tick((n) => n + 1), 60 * 1000)
@@ -1851,7 +1852,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     <div style={{ width: '100%', height: '100%', position: 'relative', background: '#0d0d14' }}>
       <AnnouncementTicker compact={isCompactMapUi} />
       <PollWidget profile={profile} supabase={supabase} />
-      <LastJoinBadge presenceMap={presenceMap} compact={isCompactMapUi} />
+      <LastJoinBadge presenceMap={presenceMap} compact={isCompactMapUi} myId={profile?.id} />
       <MapContainer
         center={INITIAL_MAP_CENTER} zoom={INITIAL_MAP_ZOOM} minZoom={INITIAL_MAP_ZOOM} maxZoom={18}
         style={{ width: '100%', height: '100%' }}
