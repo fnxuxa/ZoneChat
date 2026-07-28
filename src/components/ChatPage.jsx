@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
@@ -12,6 +12,7 @@ import {
   setConversationMuted,
 } from '../lib/chatPrefs'
 import StoryViewer from './StoryViewer.jsx'
+import PublicProfileModal from './PublicProfileModal.jsx'
 import {
   applyLikeToStoryGroup,
   applyViewedToStoryGroup,
@@ -439,6 +440,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [targetStory, setTargetStory] = useState(null)
   const [targetStoryIndex, setTargetStoryIndex] = useState(0)
   const [showStoryViewer, setShowStoryViewer] = useState(false)
+  const [showProfileModal, setShowProfileModal] = useState(false)
   const messagesContainerRef = useRef(null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
@@ -1036,7 +1038,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         <div className="relative flex-shrink-0">
           <div
             onClick={async () => {
-              if (!targetStory) return
+              if (!targetStory) { setShowProfileModal(true); return }
               const nextIndex = getFirstUnseenStoryIndex(targetStory)
               const story = targetStory.items[nextIndex]
               setTargetStoryIndex(nextIndex)
@@ -1050,7 +1052,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
                 }
               }
             }}
-            className={targetStory ? 'cursor-pointer' : 'cursor-default'}
+            className="cursor-pointer"
             style={targetStoryRingStyle || { background: 'transparent', borderRadius: 999, padding: 0 }}
           >
             <div
@@ -1067,7 +1069,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             style={{ background: targetState.color }}
           />
         </div>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setShowProfileModal(true)}>
           <div className="flex items-center gap-1.5 min-w-0">
             <p className="text-zone-text text-sm font-body font-medium truncate">{target.username}</p>
             {conversationIntent === 'adult' && (
@@ -1337,6 +1339,15 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         )}
       </div>
 
+      {showProfileModal && (
+        <PublicProfileModal
+          userId={target.id}
+          viewerId={profile.id}
+          fallback={target}
+          onClose={() => setShowProfileModal(false)}
+        />
+      )}
+
       {showStoryViewer && targetStory && (
         <StoryViewer
           stories={targetStory.items}
@@ -1386,5 +1397,3 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     </div>
   )
 }
-
-
