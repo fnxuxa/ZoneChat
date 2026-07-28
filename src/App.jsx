@@ -386,6 +386,34 @@ async function resolveAvatarUrl(value) {
   return data.signedUrl
 }
 
+// Muita gente nunca define um "avatar" propriamente, só sobe fotos em
+// "Fotos do perfil". Se não tem avatar_url, usa a primeira foto aprovada
+// como foto de exibição, em vez de cair sempre nas iniciais.
+async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
+  const direct = await resolveAvatarUrl(avatarUrlValue)
+  if (direct) return direct
+  if (!userId) return null
+  try {
+    const { data } = await supabase
+      .from('profile_photos')
+      .select('storage_path')
+      .eq('user_id', userId)
+      .eq('status', 'approved')
+      .order('position', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    if (!data?.storage_path) return null
+    const { data: signed, error } = await supabase.storage.from('media').createSignedUrl(data.storage_path, 3600)
+    if (error) return null
+    return signed?.signedUrl || null
+  } catch (err) {
+    if (!String(err?.message || '').includes('profile_photos')) {
+      console.error('resolveDisplayAvatarUrl:', err)
+    }
+    return null
+  }
+}
+
 export default function App() {
   const landingPage = getLandingPage(window.location.pathname)
   const legalPage = getLegalPage(window.location.pathname)
@@ -858,7 +886,7 @@ export default function App() {
           const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
           return overlap >= OVERLAP_THRESHOLD ? {
             ...z.profiles,
-            avatar_signed_url: await resolveAvatarUrl(z.profiles.avatar_url),
+            avatar_signed_url: await resolveDisplayAvatarUrl(z.profiles.id, z.profiles.avatar_url),
             overlap,
             intent: z.zone_mode || myZoneMode,
             zone_mode: z.zone_mode || myZoneMode,
