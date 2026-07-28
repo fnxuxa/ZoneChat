@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Flag, Heart, Image as ImageIcon, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import PublicProfileModal from './PublicProfileModal.jsx'
 
 const COMMUNITY_ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const COMMUNITY_MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -104,6 +105,7 @@ function PollCard({ poll, votes, currentUserId, canVote, onVote, onNavigateToLog
 }
 
 export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, tutorialHighlightComposer = false }) {
+  const [profileViewTarget, setProfileViewTarget] = useState(null)
   const [tab, setTab] = useState('mural')
   const [posts, setPosts] = useState([])
   const [loadingPosts, setLoadingPosts] = useState(true)
@@ -217,16 +219,34 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
       console.error('community authors:', error)
       return rows
     }
-    // resolver avatar_url → signed URL para cada autor
-const resolvedAuthors = await Promise.all(
-  (authors || []).map(async (author) => {
-    if (!author.avatar_url) return author
-    const { data } = await supabase.storage
-      .from('media')
-      .createSignedUrl(author.avatar_url, 3600)
-    return { ...author, avatar_signed_url: data?.signedUrl || null }
-  })
-)
+    // resolver avatar_url → signed URL para cada autor; se não tiver avatar_url,
+    // cai pra primeira foto aprovada em "Fotos do perfil" em vez de sempre usar iniciais
+    const resolvedAuthors = await Promise.all(
+      (authors || []).map(async (author) => {
+        if (author.avatar_url) {
+          const { data } = await supabase.storage
+            .from('media')
+            .createSignedUrl(author.avatar_url, 3600)
+          if (data?.signedUrl) return { ...author, avatar_signed_url: data.signedUrl }
+        }
+
+        try {
+          const { data: photo } = await supabase
+            .from('profile_photos')
+            .select('storage_path')
+            .eq('user_id', author.id)
+            .eq('status', 'approved')
+            .order('position', { ascending: true })
+            .limit(1)
+            .maybeSingle()
+          if (!photo?.storage_path) return author
+          const { data: signed } = await supabase.storage.from('media').createSignedUrl(photo.storage_path, 3600)
+          return { ...author, avatar_signed_url: signed?.signedUrl || null }
+        } catch {
+          return author
+        }
+      })
+    )
 
     const authorMap = Object.fromEntries(resolvedAuthors.map((author) => [author.id, author]))
     return rows.map((row) => ({
@@ -618,7 +638,7 @@ const resolvedAuthors = await Promise.all(
             ) : posts.map((post) => (
               <article key={post.id} style={{ border: '1px solid #2a2a3d', borderRadius: 16, background: '#151520', padding: 14 }}>
                 <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, cursor: post.author?.id ? 'pointer' : 'default' }} onClick={() => post.author?.id && setProfileViewTarget(post.author)}>
                     <span
                       style={{
                         width: 28,
@@ -798,6 +818,16 @@ const resolvedAuthors = await Promise.all(
           </div>
         )}
       </div>
+
+      {profileViewTarget && (
+        <PublicProfileModal
+          userId={profileViewTarget.id}
+          viewerId={authUserId || profile?.id}
+          fallback={profileViewTarget}
+          onClose={() => setProfileViewTarget(null)}
+          onOpenChat={(person) => { setProfileViewTarget(null); onOpenChat?.(person, 'community_post') }}
+        />
+      )}
     </div>
   )
 }
