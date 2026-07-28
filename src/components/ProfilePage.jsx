@@ -1252,7 +1252,7 @@ export default function ProfilePage({
                 Quem visitou seu perfil
               </p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Conta quando alguém abre sua conversa a partir da descoberta da zona.
+                Conta quando alguém abre seu perfil ou inicia uma conversa a partir da descoberta da zona.
               </p>
             </div>
             {premiumProfile && (
@@ -1294,7 +1294,7 @@ export default function ProfilePage({
                   <div className="flex-1 min-w-0">
                     <p className="text-zone-text text-sm font-body font-medium truncate">{visitor.username}</p>
                     <p className="text-zone-muted text-[10px] font-body">
-                      {visitor.source === 'people_discovery' ? 'veio da lista da zona' : 'abriu sua conversa'} · há {formatVisitorTime(visitor.created_at)}
+                      {visitor.source === 'people_discovery' ? 'veio da lista da zona' : visitor.source === 'profile_view' ? 'abriu seu perfil' : 'abriu sua conversa'} · há {formatVisitorTime(visitor.created_at)}
                     </p>
                   </div>
                   <button
