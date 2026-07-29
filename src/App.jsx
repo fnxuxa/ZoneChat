@@ -369,18 +369,27 @@ const TABS = [
 
 async function resolveAvatarUrl(value) {
   if (!value) return null
+
+  // Tenta assinar o valor como veio primeiro — é assim que a Comunidade e o
+  // Chat resolvem avatar e funciona pra eles, então evita depender de o
+  // caminho começar exatamente com "avatars/".
+  const direct = await supabase.storage.from('media').createSignedUrl(value, 3600)
+  if (direct.data?.signedUrl) return direct.data.signedUrl
+
+  // Se falhou, pode ser que "value" seja uma URL completa (já assinada antes,
+  // ou pública) em vez de um caminho cru — extrai só o caminho dentro do
+  // bucket "media" e tenta assinar de novo.
   let normalized = value
-  if (!normalized.startsWith('avatars/')) {
-    const storageMarker = '/storage/v1/object/'
-    const storageIndex = normalized.indexOf(storageMarker)
-    if (storageIndex >= 0) {
-      const rest = normalized.slice(storageIndex + storageMarker.length)
-      const mediaMarker = '/media/'
-      const mediaIndex = rest.indexOf(mediaMarker)
-      if (mediaIndex >= 0) normalized = rest.slice(mediaIndex + mediaMarker.length)
-    }
+  const storageMarker = '/storage/v1/object/'
+  const storageIndex = normalized.indexOf(storageMarker)
+  if (storageIndex >= 0) {
+    const rest = normalized.slice(storageIndex + storageMarker.length)
+    const mediaMarker = '/media/'
+    const mediaIndex = rest.indexOf(mediaMarker)
+    if (mediaIndex >= 0) normalized = rest.slice(mediaIndex + mediaMarker.length)
   }
-  if (!normalized?.startsWith('avatars/')) return normalized
+  if (normalized === value) return null
+
   const { data, error } = await supabase.storage.from('media').createSignedUrl(normalized, 3600)
   if (error || !data?.signedUrl) return null
   return data.signedUrl
@@ -859,45 +868,69 @@ export default function App() {
       todayStart.setHours(0, 0, 0, 0)
       let { data: zones, error } = await supabase
         .from('zones')
-        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
+        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode')
         .eq('is_active', true).eq('zone_mode', myZoneMode).neq('user_id', profile.id)
       if (error && String(error.message || '').includes('expires_at')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, updated_at, is_active, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
+          .select('user_id, bounds, updated_at, is_active')
           .eq('is_active', true).neq('user_id', profile.id))
       } else if (error && String(error.message || '').includes('zone_mode')) {
         ;({ data: zones } = await supabase
           .from('zones')
-          .select('user_id, bounds, updated_at, expires_at, is_active, profiles(id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan)')
+          .select('user_id, bounds, updated_at, expires_at, is_active')
           .eq('is_active', true).neq('user_id', profile.id))
       }
       if (!zones) return
-      const matched = await Promise.all(zones
-        .filter(z => isActiveRecord(z) && z.profiles && z.bounds)
-        .map(async (z) => {
+
+      // Calcula overlap só com a geometria da zona (não depende de profiles ainda).
+      const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
+      const overlapping = zones
+        .filter(z => isActiveRecord(z) && z.bounds)
+        .map((z) => {
           const myB = myZone, oB = z.bounds
           const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
           const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
           if (latN <= latS || lngE <= lngW) return null
           const overlap = calcOverlap(myB, oB)
+          if (overlap < OVERLAP_THRESHOLD) return null
           const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
           const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
-          const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
-          return overlap >= OVERLAP_THRESHOLD ? {
-            ...z.profiles,
-            avatar_signed_url: await resolveDisplayAvatarUrl(z.profiles.id, z.profiles.avatar_url),
-            overlap,
-            intent: z.zone_mode || myZoneMode,
-            zone_mode: z.zone_mode || myZoneMode,
-            scaleLabel,
-            scaleColor: scaleColors[scaleLabel],
-            passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
-            isPremiumHighlight: hasPremiumUser(z.profiles),
-          } : null
-        }))
+          return { zone: z, overlap, scaleLabel, scaleColor: scaleColors[scaleLabel] }
+        })
         .filter(Boolean)
-      setNearbyPeople(sortNearbyPeopleList(matched))
+
+      if (!overlapping.length) { setNearbyPeople([]); return }
+
+      // Busca os perfis direto na tabela profiles (mesma técnica usada na
+      // Comunidade e no chat, que já mostram a foto certa) em vez de confiar
+      // no join aninhado zones→profiles, que estava voltando avatar_url
+      // desatualizado/nulo pra essa lista.
+      const userIds = [...new Set(overlapping.map((o) => o.zone.user_id))]
+      const { data: profilesData, error: profilesError } = await supabase
+        .from('profiles')
+        .select('id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan')
+        .in('id', userIds)
+      if (profilesError) throw profilesError
+      const profilesById = new Map((profilesData || []).map((p) => [p.id, p]))
+
+      const matched = await Promise.all(overlapping.map(async ({ zone: z, overlap, scaleLabel, scaleColor }) => {
+        const person = profilesById.get(z.user_id)
+        if (!person) return null
+        return {
+          ...person,
+          avatar_signed_url: await resolveDisplayAvatarUrl(person.id, person.avatar_url),
+          overlap,
+          intent: z.zone_mode || myZoneMode,
+          zone_mode: z.zone_mode || myZoneMode,
+          scaleLabel,
+          scaleColor,
+          passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
+          isPremiumHighlight: hasPremiumUser(person),
+        }
+      }))
+      const finalMatched = matched.filter(Boolean)
+      setNearbyPeople(sortNearbyPeopleList(finalMatched))
     } finally { setLoadingPeople(false) }
   }
 
