@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search } from 'lucide-react'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search, SlidersHorizontal, BadgeCheck, Shuffle, X as XIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import PublicProfileModal from './PublicProfileModal.jsx'
+import RandomMatchCard from './RandomMatchCard.jsx'
 
 async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
   if (avatarUrlValue) {
@@ -131,6 +132,7 @@ function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
       <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onOpenProfile(person)}>
         <div className="flex items-center gap-1.5">
           <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
+          {person.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-[#6c63ff] flex-shrink-0" fill="#6c63ff33" title="Verificado" />}
           <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
           {person.isPremiumHighlight && (
             <span className="text-[9px] font-body font-bold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
@@ -236,6 +238,10 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
   const [discoveryMode, setDiscoveryMode] = useState('area')
   const [onlineUsers, setOnlineUsers] = useState([])
   const [loadingOnline, setLoadingOnline] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
+  const [genderFilter, setGenderFilter] = useState('all')
+  const [minAge, setMinAge] = useState('')
+  const [maxAge, setMaxAge] = useState('')
 
   useEffect(() => {
     if (tab === 'groups' && myZone) {
@@ -248,9 +254,14 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     setTab(initialTab)
   }, [initialTab])
 
-  const filteredPeople = (discoveryMode === 'online' ? onlineUsers : nearbyPeople).filter((person) =>
-    (person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())
-  )
+  const filteredPeople = (discoveryMode === 'online' ? onlineUsers : nearbyPeople).filter((person) => {
+    if (!(person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())) return false
+    if (genderFilter !== 'all' && person.gender !== genderFilter) return false
+    if (minAge && (!person.age || person.age < Number(minAge))) return false
+    if (maxAge && (!person.age || person.age > Number(maxAge))) return false
+    return true
+  })
+  const activeFilterCount = (genderFilter !== 'all' ? 1 : 0) + (minAge ? 1 : 0) + (maxAge ? 1 : 0)
 
   async function fetchGroups() {
     if (!myZone) return
@@ -304,7 +315,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, avatar_color, avatar_url, gender, is_premium, plan, premium_until')
+        .select('id, username, avatar_color, avatar_url, gender, age, is_verified, is_premium, plan, premium_until')
         .in('id', onlineIds.slice(0, 60))
       if (error) throw error
 
@@ -400,18 +411,21 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           <div className="min-w-0">
             <p className="text-zone-text text-sm font-body font-medium truncate">
               {tab === 'people'
-                ? discoveryMode === 'online'
-                  ? `${onlineUsers.length} pessoa${onlineUsers.length !== 1 ? 's' : ''} online agora`
-                  : `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
+                ? discoveryMode === 'random'
+                  ? 'Papo aleatório'
+                  : discoveryMode === 'online'
+                    ? `${onlineUsers.length} pessoa${onlineUsers.length !== 1 ? 's' : ''} online agora`
+                    : `${nearbyPeople.length} pessoa${nearbyPeople.length !== 1 ? 's' : ''} na área${myZoneMode === 'adult' ? ' +18' : ''}`
                 : `${groups.length} grupo${groups.length !== 1 ? 's' : ''} na área`}
             </p>
             {tab === 'people' && (
               <p className="text-zone-muted text-[10px] font-body mt-0.5 truncate">
-                {discoveryMode === 'online' ? 'Qualquer pessoa ativa no app agora, de qualquer lugar.' : 'Mostra zonas ativas, mesmo se a pessoa saiu do app.'}
+                {discoveryMode === 'random' ? 'Conecta com qualquer pessoa esperando, na hora.' : discoveryMode === 'online' ? 'Qualquer pessoa ativa no app agora, de qualquer lugar.' : 'Mostra zonas ativas, mesmo se a pessoa saiu do app.'}
               </p>
             )}
           </div>
         </div>
+        {!(tab === 'people' && discoveryMode === 'random') && (
         <button
           onClick={() => tab === 'people' ? (discoveryMode === 'online' ? fetchOnlineUsers() : onRefresh()) : fetchGroups()}
           disabled={loading || loadingGroups || loadingOnline}
@@ -420,6 +434,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
         >
           <RefreshCw className={`w-4 h-4 ${(loading || loadingGroups || loadingOnline) ? 'animate-spin' : ''}`} />
         </button>
+        )}
       </div>
 
       {myZone && todayAreaCount > 0 && (
@@ -451,30 +466,107 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
       </div>
 
       {tab === 'people' && (
-        <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-zone-border bg-zone-surface/50 flex-shrink-0">
+        <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-zone-border bg-zone-surface/50 flex-shrink-0 flex-wrap">
           {[
             { id: 'area', label: 'Por área' },
             { id: 'online', label: 'Online agora' },
+            { id: 'random', label: 'Aleatório' },
           ].map((m) => (
             <button
               key={m.id}
               onClick={() => setDiscoveryMode(m.id)}
-              className={`px-3 py-1.5 rounded-full text-[11px] font-body font-semibold transition-all duration-200 ${
+              className={`px-3 py-1.5 rounded-full text-[11px] font-body font-semibold transition-all duration-200 flex items-center gap-1 ${
                 discoveryMode === m.id
                   ? 'bg-zone-accent text-white'
                   : 'bg-zone-card text-zone-muted border border-zone-border hover:text-zone-text'
               }`}
             >
+              {m.id === 'random' && <Shuffle className="w-3 h-3" />}
               {m.label}
             </button>
           ))}
+          {discoveryMode !== 'random' && (
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            className={`px-3 py-1.5 rounded-full text-[11px] font-body font-semibold transition-all duration-200 flex items-center gap-1 ${
+              showFilters || activeFilterCount > 0
+                ? 'bg-zone-accent/15 text-zone-accent border border-zone-accent/40'
+                : 'bg-zone-card text-zone-muted border border-zone-border hover:text-zone-text'
+            }`}
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
+          )}
           {discoveryMode === 'online' && (
             <span className="text-zone-muted text-[10px] font-body ml-1">qualquer lugar, sem depender da sua área</span>
           )}
         </div>
       )}
 
-      {tab === 'people' && (myZone || discoveryMode === 'online') && (
+      {tab === 'people' && showFilters && discoveryMode !== 'random' && (
+        <div className="px-4 py-3 border-b border-zone-border bg-zone-surface/70 flex-shrink-0 space-y-3">
+          <div>
+            <p className="text-zone-muted text-[10px] font-body font-semibold uppercase tracking-wide mb-1.5">Gênero</p>
+            <div className="flex gap-1.5">
+              {[
+                { id: 'all', label: 'Todos' },
+                { id: 'male', label: 'Homens' },
+                { id: 'female', label: 'Mulheres' },
+              ].map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setGenderFilter(g.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-body font-medium transition-colors ${
+                    genderFilter === g.id
+                      ? 'bg-zone-accent text-white'
+                      : 'bg-zone-card text-zone-muted border border-zone-border hover:text-zone-text'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-zone-muted text-[10px] font-body font-semibold uppercase tracking-wide mb-1.5">Idade</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min="18"
+                max="99"
+                value={minAge}
+                onChange={(e) => setMinAge(e.target.value)}
+                placeholder="mín"
+                className="w-16 bg-zone-card border border-zone-border rounded-lg px-2 py-1.5 text-xs font-body text-zone-text placeholder:text-zone-muted outline-none focus:border-zone-accent"
+              />
+              <span className="text-zone-muted text-xs">até</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="18"
+                max="99"
+                value={maxAge}
+                onChange={(e) => setMaxAge(e.target.value)}
+                placeholder="máx"
+                className="w-16 bg-zone-card border border-zone-border rounded-lg px-2 py-1.5 text-xs font-body text-zone-text placeholder:text-zone-muted outline-none focus:border-zone-accent"
+              />
+              {activeFilterCount > 0 && (
+                <button
+                  onClick={() => { setGenderFilter('all'); setMinAge(''); setMaxAge('') }}
+                  className="text-zone-muted text-[11px] font-body ml-auto flex items-center gap-1 hover:text-zone-text"
+                >
+                  <XIcon className="w-3 h-3" />
+                  limpar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'people' && discoveryMode !== 'random' && (myZone || discoveryMode === 'online') && (
         <div className="px-4 py-3 border-b border-zone-border bg-zone-surface/70 flex-shrink-0">
           <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zone-border bg-zone-card">
             <Search className="w-4 h-4 text-zone-muted flex-shrink-0" />
@@ -490,7 +582,9 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
       )}
 
       <div className="flex-1 overflow-y-auto p-4">
-        {!myZone && discoveryMode === 'area' ? (
+        {tab === 'people' && discoveryMode === 'random' ? (
+          <RandomMatchCard profile={profile} onOpenChat={onOpenChat} />
+        ) : !myZone && discoveryMode === 'area' ? (
           <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
             <div className="w-16 h-16 bg-zone-surface border border-zone-border rounded-2xl flex items-center justify-center">
               <MapPin className="w-8 h-8 text-zone-muted" />
