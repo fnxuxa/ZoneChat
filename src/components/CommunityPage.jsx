@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Flag, Heart, Image as ImageIcon, MessageCircle } from 'lucide-react'
+import { Flag, Heart, Image as ImageIcon, MessageCircle, BadgeCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import PublicProfileModal from './PublicProfileModal.jsx'
@@ -212,7 +212,7 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
 
     const { data: authors, error } = await supabase
       .from('profiles')
-      .select('id, username, is_guest, role, avatar_color, avatar_url')
+      .select('id, username, is_guest, role, avatar_color, avatar_url, is_verified')
       .in('id', authorIds)
 
     if (error) {
@@ -661,8 +661,9 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
                       }
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <p style={{ margin: 0, color: '#f4f4fb', fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <p style={{ margin: 0, color: '#f4f4fb', fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
                         {post.author?.username || 'Usuario removido'}
+                        {post.author?.is_verified && <BadgeCheck size={13} color="#6c63ff" fill="#6c63ff33" style={{ flexShrink: 0 }} />}
                       </p>
                       <p style={{ margin: 0, color: '#7a7a9a', fontSize: 11 }}>{timeAgo(post.created_at)}</p>
                     </div>
