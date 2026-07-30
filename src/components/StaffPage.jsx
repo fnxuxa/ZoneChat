@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents } from 'react-leaflet'
-import { Activity, Ban, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
+import { Activity, Ban, BadgeCheck, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
@@ -262,6 +262,8 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const [profileMap, setProfileMap] = useState({})
   const [messageMap, setMessageMap] = useState({})
   const [photoQueue, setPhotoQueue] = useState([])
+  const [verificationQueue, setVerificationQueue] = useState([])
+  const [verificationsPage, setVerificationsPage] = useState(1)
   const [searchUsers, setSearchUsers] = useState('')
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banReason, setBanReason] = useState('Violação dos Termos de Uso')
@@ -298,6 +300,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const placesRef = useRef(null)
   const photosRef = useRef(null)
   const profilesRef = useRef(null)
+  const verificationsRef = useRef(null)
 
   const REPORTS_PER_PAGE = 8
   const PHOTOS_PER_PAGE = 6
@@ -309,11 +312,12 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
     const openReports = directOpenReports + communityOpenReports
     const bannedUsers = profiles.filter((item) => item.is_banned).length
     const photosPending = photoQueue.filter((photo) => photo.status === 'pending' || photo.status === 'review').length
+    const verificationsPending = verificationQueue.filter((v) => v.status === 'pending').length
     const onlineUsers = Object.keys(presenceMap || {}).length
     const activeZones = zones.length
     const activeGroupsCount = activeGroups.length
-    return { openReports, bannedUsers, photosPending, onlineUsers, activeZones, activeGroupsCount }
-  }, [reports, communityPosts, profiles, photoQueue, presenceMap, zones, activeGroups])
+    return { openReports, bannedUsers, photosPending, verificationsPending, onlineUsers, activeZones, activeGroupsCount }
+  }, [reports, communityPosts, profiles, photoQueue, verificationQueue, presenceMap, zones, activeGroups])
 
   const pendingPhotos = useMemo(
     () => photoQueue.filter((photo) => photo.status === 'pending'),
@@ -323,6 +327,16 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   const deepReviewPhotos = useMemo(
     () => photoQueue.filter((photo) => photo.status === 'review' || photo.status === 'rejected'),
     [photoQueue],
+  )
+
+  const pendingVerifications = useMemo(
+    () => verificationQueue.filter((v) => v.status === 'pending'),
+    [verificationQueue],
+  )
+  const verificationsTotalPages = Math.max(1, Math.ceil(pendingVerifications.length / PHOTOS_PER_PAGE))
+  const visibleVerifications = useMemo(
+    () => pendingVerifications.slice((verificationsPage - 1) * PHOTOS_PER_PAGE, verificationsPage * PHOTOS_PER_PAGE),
+    [pendingVerifications, verificationsPage],
   )
 
   const activeReports = useMemo(
@@ -533,6 +547,10 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
   }, [pendingPhotosTotalPages])
 
   useEffect(() => {
+    setVerificationsPage((page) => Math.min(page, verificationsTotalPages))
+  }, [verificationsTotalPages])
+
+  useEffect(() => {
     setDeepReviewPage((page) => Math.min(page, deepReviewTotalPages))
   }, [deepReviewTotalPages])
 
@@ -553,6 +571,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         zonesResult,
         groupsResult,
         photosResult,
+        verificationsResult,
         profileVisitsResult,
         savedPlacesResult,
         placeLogsResult,
@@ -579,6 +598,11 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           .limit(120),
         supabase
           .from('profile_photos')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(80),
+        supabase
+          .from('verification_requests')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(80),
@@ -638,6 +662,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         ...new Set([
           ...nextReports.flatMap((report) => [report.reporter_id, report.reported_user_id]).filter(Boolean),
           ...(photosResult.data || []).map((photo) => photo.user_id).filter(Boolean),
+          ...(verificationsResult.data || []).map((v) => v.user_id).filter(Boolean),
           ...(groupsResult.data || []).map((group) => group.creator_id).filter(Boolean),
           ...(profileVisitsResult.data || []).flatMap((visit) => [visit.viewer_id, visit.viewed_id]).filter(Boolean),
           ...((communityPostsResult.data?.posts) || []).map((post) => post.user_id).filter(Boolean),
@@ -677,6 +702,9 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
       if (photosResult.error && !String(photosResult.error.message || '').includes('profile_photos')) {
         throw photosResult.error
       }
+      if (verificationsResult.error && !String(verificationsResult.error.message || '').includes('verification_requests')) {
+        throw verificationsResult.error
+      }
       if (groupsResult.error && !String(groupsResult.error.message || '').includes('region_groups')) {
         throw groupsResult.error
       }
@@ -707,6 +735,12 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         user: nextProfileMap[photo.user_id] || null,
       })))
       setPhotoQueue(nextPhotoRows)
+      const nextVerificationRows = await Promise.all((verificationsResult.data || []).map(async (v) => ({
+        ...v,
+        previewUrl: await getSignedMediaUrl(v.selfie_path),
+        user: nextProfileMap[v.user_id] || null,
+      })))
+      setVerificationQueue(nextVerificationRows)
       setSavedPlaces(savedPlacesResult.data || [])
       setPlaceLogs(placeLogsResult.data || [])
       setActiveAnnouncements(activeAnnouncementsResult.data || [])
@@ -1084,6 +1118,30 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
     }
   }
 
+  async function reviewVerification(requestId, userId, nextStatus, reason = '') {
+    try {
+      const updates = {
+        status: nextStatus,
+        reviewer_note: reason || null,
+        reviewed_at: new Date().toISOString(),
+      }
+      const { error } = await supabase.from('verification_requests').update(updates).eq('id', requestId)
+      if (error) throw error
+
+      if (nextStatus === 'approved') {
+        const { error: profileError } = await supabase.from('profiles').update({ is_verified: true }).eq('id', userId)
+        if (profileError) throw profileError
+        setProfileMap((prev) => (prev[userId] ? { ...prev, [userId]: { ...prev[userId], is_verified: true } } : prev))
+      }
+
+      setVerificationQueue((prev) => prev.map((v) => (v.id === requestId ? { ...v, ...updates } : v)))
+      toast.success(nextStatus === 'approved' ? 'Conta verificada' : 'Verificação recusada')
+    } catch (err) {
+      console.error('reviewVerification:', err)
+      toast.error(err?.message?.includes('verification_requests') ? 'Recurso ainda não configurado no banco' : 'Não foi possível atualizar a verificação')
+    }
+  }
+
   async function handlePlaceSearch() {
     const query = placeSearch.trim()
     if (!query) {
@@ -1238,6 +1296,11 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
           <ImagePlus size={18} />
           <span>{stats.photosPending}</span>
           <p>fotos para revisar</p>
+        </button>
+        <button type="button" className="staff-stat-card" onClick={() => scrollToSection(verificationsRef)}>
+          <BadgeCheck size={18} />
+          <span>{stats.verificationsPending}</span>
+          <p>verificações pendentes</p>
         </button>
         <button type="button" className="staff-stat-card" onClick={() => scrollToSection(onlineRef)}>
           <Users size={18} />
@@ -2110,6 +2173,90 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                   })}
                 </div>
                 <PaginationControls page={deepReviewPage} totalPages={deepReviewTotalPages} onPageChange={setDeepReviewPage} />
+                </>
+              )}
+            </section>
+          </div>
+        </div>
+
+        <div ref={verificationsRef} className="staff-panel staff-panel--wide">
+          <div className="staff-panel__head">
+            <div>
+              <p>Selo de verificação</p>
+              <h2>Selfies aguardando aprovação</h2>
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-zone-text text-sm font-semibold">Fila de verificação</p>
+                  <p className="text-zone-muted text-xs">Compare a selfie com a foto de perfil e a bio antes de aprovar.</p>
+                </div>
+                <span className="staff-status" style={{ color: '#6c63ff', background: 'rgba(108,99,255,0.12)' }}>
+                  {pendingVerifications.length} pendentes
+                </span>
+              </div>
+              {pendingVerifications.length === 0 ? (
+                <div className="staff-empty">Nenhuma selfie pendente.</div>
+              ) : (
+                <>
+                <div className="staff-list">
+                  {visibleVerifications.map((request) => {
+                    const user = request.user || profileMap[request.user_id]
+                    return (
+                      <article key={request.id} className="staff-report">
+                        <div className="flex flex-col gap-4 md:flex-row">
+                          <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
+                            {request.previewUrl ? (
+                              <img src={request.previewUrl} alt="selfie de verificação" className="w-full aspect-[4/5] object-cover" />
+                            ) : (
+                              <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
+                                sem preview
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="staff-report__top">
+                              <span className="staff-status" style={{ color: '#6c63ff', background: 'rgba(108,99,255,0.12)' }}>
+                                selfie enviada
+                              </span>
+                              <span>{fmtDate(request.created_at)}</span>
+                            </div>
+                            <h3>{user?.username || request.user_id}</h3>
+                            <p>
+                              {user?.gender || 'sem gênero'}
+                              {user?.age ? ` · ${user.age} anos` : ''}
+                              {user?.bio ? ` · ${user.bio}` : ''}
+                            </p>
+                            {user?.avatar_url && (
+                              <div className="staff-message">
+                                <span>foto de perfil atual</span>
+                                <p>compare com a selfie ao lado antes de aprovar</p>
+                              </div>
+                            )}
+                            <div className="staff-row">
+                              <button onClick={() => onOpenChat?.(user)} disabled={!user}>
+                                <MessageCircle size={13} />
+                                Chat
+                              </button>
+                              <button onClick={() => reviewVerification(request.id, request.user_id, 'approved', 'Selfie confere com o perfil')}>
+                                <Check size={13} />
+                                Aprovar
+                              </button>
+                              <button onClick={() => reviewVerification(request.id, request.user_id, 'rejected', 'Selfie não confere com a foto de perfil')}>
+                                <X size={13} />
+                                Recusar
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+                <PaginationControls page={verificationsPage} totalPages={verificationsTotalPages} onPageChange={setVerificationsPage} />
                 </>
               )}
             </section>
