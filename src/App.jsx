@@ -909,7 +909,7 @@ export default function App() {
       const userIds = [...new Set(overlapping.map((o) => o.zone.user_id))]
       const { data: profilesData, error: profilesError } = await supabase
         .from('profiles')
-        .select('id, username, avatar_color, avatar_url, gender, last_seen_at, premium_until, is_premium, plan')
+        .select('id, username, avatar_color, avatar_url, gender, age, is_verified, last_seen_at, premium_until, is_premium, plan')
         .in('id', userIds)
       if (profilesError) throw profilesError
       const profilesById = new Map((profilesData || []).map((p) => [p.id, p]))
