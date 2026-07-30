@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck } from 'lucide-react'
+import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck, BadgeCheck } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
@@ -1072,6 +1072,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
         <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setShowProfileModal(true)}>
           <div className="flex items-center gap-1.5 min-w-0">
             <p className="text-zone-text text-sm font-body font-medium truncate">{target.username}</p>
+            {target.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-[#6c63ff] flex-shrink-0" fill="#6c63ff33" />}
             {conversationIntent === 'adult' && (
               <span className="text-[9px] font-body font-bold text-[#ffb8b8] bg-[#ff4d5e]/15 border border-[#ff4d5e]/30 rounded-full px-1.5 py-0.5 flex-shrink-0">+18</span>
             )}
@@ -1235,7 +1236,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
                 <img src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
               ) : initials}
             </div>
-            <p className="text-zone-text text-sm font-body font-medium">{target.username}</p>
+            <p className="text-zone-text text-sm font-body font-medium flex items-center gap-1">
+              {target.username}
+              {target.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-[#6c63ff]" fill="#6c63ff33" />}
+            </p>
             <p className="text-zone-muted text-xs font-body">Mande uma mensagem, foto ou áudio!</p>
           </div>
         ) : (
