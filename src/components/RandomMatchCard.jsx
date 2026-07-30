@@ -43,6 +43,7 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
   const [status, setStatus] = useState('idle') // idle | searching | matched | error
   const [matchedPerson, setMatchedPerson] = useState(null)
   const channelRef = useRef(null)
+  const pollRef = useRef(null)
   const statusRef = useRef('idle')
 
   useEffect(() => { statusRef.current = status }, [status])
@@ -58,8 +59,16 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
     }
   }
 
+  function teardownPoll() {
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }
+
   useEffect(() => () => {
     teardownChannel()
+    teardownPoll()
     if (statusRef.current === 'searching') cleanupQueue()
   }, [])
 
@@ -77,10 +86,35 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
 
   async function completeMatch(candidateId) {
     teardownChannel()
+    teardownPoll()
     const candidate = await fetchMatchedProfile(candidateId)
     setMatchedPerson(candidate)
     setStatus('matched')
     supabase.from('random_queue').delete().in('user_id', [profile.id, candidateId]).then(() => {})
+  }
+
+  // Busca candidatos abertos e tenta reivindicar um. Retorna true se casou.
+  async function attemptClaim() {
+    const cutoff = new Date(Date.now() - STALE_AFTER_MS).toISOString()
+    const { data: candidates, error } = await supabase
+      .from('random_queue')
+      .select('user_id, created_at')
+      .is('matched_with', null)
+      .neq('user_id', profile.id)
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true })
+      .limit(5)
+    if (error) throw error
+
+    for (const candidate of candidates || []) {
+      // eslint-disable-next-line no-await-in-loop
+      const claimed = await tryClaim(candidate.user_id)
+      if (claimed) {
+        await completeMatch(candidate.user_id)
+        return true
+      }
+    }
+    return false
   }
 
   async function waitForMatch() {
@@ -94,6 +128,18 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
       })
       .subscribe()
     channelRef.current = channel
+
+    // Reforço além do realtime: se a policy/realtime não estiver configurado
+    // certinho, ou se os dois lados começarem a esperar ao mesmo tempo (corrida),
+    // essa varredura periódica garante que alguém acaba puxando o outro.
+    pollRef.current = setInterval(async () => {
+      if (statusRef.current !== 'searching') { teardownPoll(); return }
+      try {
+        await attemptClaim()
+      } catch (err) {
+        console.error('random match poll:', err)
+      }
+    }, 4000)
   }
 
   async function startSearch() {
@@ -106,28 +152,8 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
         created_at: new Date().toISOString(),
       }, { onConflict: 'user_id' })
 
-      const cutoff = new Date(Date.now() - STALE_AFTER_MS).toISOString()
-      const { data: candidates, error } = await supabase
-        .from('random_queue')
-        .select('user_id, created_at')
-        .is('matched_with', null)
-        .neq('user_id', profile.id)
-        .gte('created_at', cutoff)
-        .order('created_at', { ascending: true })
-        .limit(5)
-      if (error) throw error
-
-      for (const candidate of candidates || []) {
-        // eslint-disable-next-line no-await-in-loop
-        const claimed = await tryClaim(candidate.user_id)
-        if (claimed) {
-          await completeMatch(candidate.user_id)
-          return
-        }
-      }
-
-      // Ninguém disponível agora — fica esperando alguém puxar você.
-      waitForMatch()
+      const found = await attemptClaim()
+      if (!found) waitForMatch()
     } catch (err) {
       console.error('startSearch (random match):', err)
       setStatus('error')
@@ -137,6 +163,7 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
 
   function cancelSearch() {
     teardownChannel()
+    teardownPoll()
     cleanupQueue()
     setStatus('idle')
   }
