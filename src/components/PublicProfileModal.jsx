@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ImageOff, Crown, Shield, Ban, Clock3 } from 'lucide-react'
+import { X, ImageOff, Crown, Shield, Ban, Clock3, BadgeCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 
@@ -69,7 +69,7 @@ export default function PublicProfileModal({ userId, viewerId, fallback, presenc
       try {
         const { data, error } = await supabase
           .from('profiles')
-          .select('id, username, bio, age, gender, avatar_color, avatar_url, is_guest, created_at, is_premium, plan, premium_until')
+          .select('id, username, bio, age, gender, avatar_color, avatar_url, is_guest, created_at, is_premium, plan, premium_until, is_verified')
           .eq('id', userId)
           .maybeSingle()
         if (error) throw error
@@ -195,6 +195,7 @@ export default function PublicProfileModal({ userId, viewerId, fallback, presenc
                 <div>
                   <div className="flex items-center justify-center gap-1.5">
                     <p className="text-zone-text text-base font-display font-bold">{display.username}</p>
+                    {display.is_verified && <BadgeCheck className="w-4 h-4 text-[#6c63ff]" fill="#6c63ff33" />}
                     {premium && (
                       <span className="text-[9px] font-body font-bold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
                         <Crown className="w-2.5 h-2.5" />
