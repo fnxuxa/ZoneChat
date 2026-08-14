@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap } from 'react-leaflet'
-import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing } from 'lucide-react'
+import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap, ImageOverlay } from 'react-leaflet'
+import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing, ImagePlus } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch, scoreSavedPlaceMatch } from '../lib/placeSearch'
 import { toast } from 'sonner'
@@ -9,6 +9,8 @@ import 'leaflet/dist/leaflet.css'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import AnnouncementTicker from './AnnouncementTicker.jsx'
 import PollWidget from './PollWidget.jsx'
+import MapSlotPhotoLayer from './MapSlotPhotoLayer.jsx'
+import ClaimMapSlotPhotoModal from './ClaimMapSlotPhotoModal.jsx'
 
 
 const OVERLAP_THRESHOLD = 0.25
@@ -737,6 +739,19 @@ function SelectionLayer({ active, onSelectionDone, color = '#6c63ff' }) {
   )
 }
 
+// Escuta clique no mapa só quando o usuário está no modo de colocar foto —
+// independente do state de mapMode (select/group/navigate), pra não mexer
+// no fluxo de desenhar zona/grupo que já existe.
+function ClaimSlotClickCatcher({ active, onPick }) {
+  useMapEvents({
+    click(e) {
+      if (!active) return
+      onPick({ lat: e.latlng.lat, lng: e.latlng.lng })
+    },
+  })
+  return null
+}
+
 function NavGuard({ active }) {
   const map = useMap()
   useEffect(() => {
@@ -1095,6 +1110,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [pendingAdultBounds, setPendingAdultBounds] = useState(null)
   const [zoneResult, setZoneResult] = useState(null)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
+  const [pickingSlotPoint, setPickingSlotPoint] = useState(false) // modo "toque no mapa pra colocar foto"
+  const [claimingSlotAt, setClaimingSlotAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
   const [heatmapZones, setHeatmapZones] = useState([])
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
@@ -1870,8 +1887,13 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         />
         <MapFit />
         <MapSearchFocus target={searchTarget} />
-        <NavGuard active={mapMode === 'navigate'} />
+        <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint} />
         <HeatmapLayer zones={heatmapZones} />
+        <MapSlotPhotoLayer />
+        <ClaimSlotClickCatcher
+          active={pickingSlotPoint}
+          onPick={(point) => { setClaimingSlotAt(point); setPickingSlotPoint(false) }}
+        />
         <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} color={mapMode === 'select' ? zoneMeta.color : '#378ADD'} />
         <MyZoneLayer zone={myZone} mode={zoneMode} />
       </MapContainer>
@@ -1971,6 +1993,33 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           </button>
         ))}
       </div>
+
+      {hasPremium(profile) && (
+        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000 }}>
+          <button
+            onClick={() => {
+              setPickingSlotPoint(true)
+              toast.info('Toque num ponto do mapa pra colocar sua foto', { duration: 2500 })
+            }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              border: `1px solid ${pickingSlotPoint ? '#9f99ff' : '#2a2a3d'}`,
+              background: pickingSlotPoint ? 'rgba(108,99,255,0.18)' : 'rgba(26,26,38,0.88)',
+              color: pickingSlotPoint ? '#9f99ff' : '#9a9ab0',
+              borderRadius: 999,
+              padding: '7px 11px',
+              fontFamily: 'DM Sans, sans-serif',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            }}
+          >
+            <ImagePlus size={13} />
+            {pickingSlotPoint ? 'Toque no mapa...' : 'Colocar foto'}
+          </button>
+        </div>
+      )}
 
       {/* Zona ativa */}
       <AnimatePresence>
@@ -2103,6 +2152,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
       <AnimatePresence>
         {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
+        {claimingSlotAt && (
+          <ClaimMapSlotPhotoModal
+            profile={profile}
+            lat={claimingSlotAt.lat}
+            lng={claimingSlotAt.lng}
+            onClose={() => setClaimingSlotAt(null)}
+            onClaimed={() => setClaimingSlotAt(null)}
+          />
+        )}
       </AnimatePresence>
 
       <AnimatePresence>
