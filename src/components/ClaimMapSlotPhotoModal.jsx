@@ -20,7 +20,12 @@ const MIN_CHANGE_INTERVAL_MS = 60 * 60 * 1000 // 1h — protege a fila de modera
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_FILE_MB = 8
 
+function isStaff(profile) {
+  return profile?.role === 'admin' || profile?.role === 'owner'
+}
+
 function planAllowsRadius(option, profile) {
+  if (isStaff(profile)) return true
   if (option.minPlan === 'premium') return Boolean(profile?.is_premium || profile?.plan === 'premium' || profile?.plan === 'premium_plus')
   if (option.minPlan === 'premium_plus') return profile?.plan === 'premium_plus'
   return false
@@ -43,6 +48,7 @@ export default function ClaimMapSlotPhotoModal({ profile, lat, lng, onClose, onC
   }
 
   async function checkRateLimit() {
+    if (isStaff(profile)) return true // admin/staff testa quantas vezes precisar, sem limite
     const { data, error } = await supabase
       .from('map_slot_photos')
       .select('last_changed_at')
