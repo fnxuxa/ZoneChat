@@ -52,9 +52,9 @@ export function neighboringCellKeys(lat, lng) {
 // Raios permitidos por plano, em metros. Ajuste esses números com o time de
 // produto — são só um ponto de partida coerente com o preço do passe padrão.
 export const MAP_SLOT_RADIUS_OPTIONS_M = [
-  { value: 500, label: 'Pequena (500m)', minPlan: 'premium' },
-  { value: 1500, label: 'Média (1.5km)', minPlan: 'premium' },
-  { value: 3000, label: 'Grande (3km)', minPlan: 'premium_plus' },
+  { value: 1500, label: 'Pequena (1.5km)', minPlan: 'premium' },
+  { value: 4000, label: 'Média (4km)', minPlan: 'premium' },
+  { value: 8000, label: 'Grande (8km)', minPlan: 'premium_plus' },
 ]
 
 // Margem mínima entre bordas de duas fotos ativas, mesmo quando os raios
