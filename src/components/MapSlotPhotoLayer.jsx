@@ -10,11 +10,19 @@
 // componente aqui só lê e desenha, não escreve nada.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImageOverlay, useMap, useMapEvents } from 'react-leaflet'
+import { ImageOverlay, Marker, useMap, useMapEvents } from 'react-leaflet'
+import L from 'leaflet'
 import { supabase } from '../lib/supabaseClient'
 import { photoLifeFraction } from '../lib/geo'
 
 const REFRESH_MS = 60000
+
+// Abaixo desse zoom, a foto vira só uma bolinha marcando "tem foto aqui" —
+// mostrar o ImageOverlay real de longe é inútil, o raio geográfico dela vira
+// um pontinho invisível perto da escala de país/estado. Ajuste esse número
+// testando: 11 ~ zoom de bairro/cidade no Leaflet.
+const ZOOM_THRESHOLD = 11
+const THUMB_SIZE_PX = 26
 
 // Converte metro -> graus aproximado pra montar o bounds do ImageOverlay.
 // Não precisa de precisão de survey, é só o quadrado onde a imagem desenha.
@@ -34,24 +42,41 @@ async function getSignedUrl(storagePath) {
   return data.signedUrl
 }
 
-function BoundsWatcher({ onChange }) {
+function BoundsWatcher({ onChange, onZoomChange }) {
   const map = useMap()
 
   useMapEvents({
     moveend: () => onChange(map.getBounds()),
-    zoomend: () => onChange(map.getBounds()),
+    zoomend: () => {
+      onChange(map.getBounds())
+      onZoomChange(map.getZoom())
+    },
   })
 
   useEffect(() => {
     onChange(map.getBounds())
+    onZoomChange(map.getZoom())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return null
 }
 
+// Ícone de miniatura pra zoom afastado — tamanho fixo em pixels, não muda com
+// zoom nem com o raio real da foto (senão ela some do mesmo jeito de longe).
+function makeThumbIcon(url, opacity) {
+  return L.divIcon({
+    className: 'zone-slot-photo-thumb-wrap',
+    html: `<div class="zone-slot-photo-thumb" style="background-image:url('${url}');opacity:${opacity}"></div>`,
+    iconSize: [THUMB_SIZE_PX, THUMB_SIZE_PX],
+    iconAnchor: [THUMB_SIZE_PX / 2, THUMB_SIZE_PX / 2],
+  })
+}
+
 export default function MapSlotPhotoLayer() {
+  const map = useMap()
   const [viewBounds, setViewBounds] = useState(null)
+  const [zoom, setZoom] = useState(() => map.getZoom())
   const [photos, setPhotos] = useState([])
   const cacheRef = useRef({}) // storage_path -> signed url, evita re-assinar toda hora
 
@@ -110,6 +135,8 @@ export default function MapSlotPhotoLayer() {
     if (life <= 0) return null
     return {
       id: photo.id,
+      lat: photo.lat,
+      lng: photo.lng,
       bounds: metersToLatLngBounds(photo.lat, photo.lng, photo.radius_m),
       url: photo.signed_url,
       // opacidade some de forma mais perceptível que a saturação, pra dar
@@ -119,19 +146,30 @@ export default function MapSlotPhotoLayer() {
     }
   }).filter(Boolean), [photos])
 
+  const showRealOverlay = zoom >= ZOOM_THRESHOLD
+
   return (
     <>
-      <BoundsWatcher onChange={setViewBounds} />
-      {overlays.map((item) => (
-        <ImageOverlay
-          key={item.id}
-          url={item.url}
-          bounds={item.bounds}
-          opacity={item.opacity}
-          className={item.className}
-          zIndex={410}
-        />
-      ))}
+      <BoundsWatcher onChange={setViewBounds} onZoomChange={setZoom} />
+      {showRealOverlay
+        ? overlays.map((item) => (
+          <ImageOverlay
+            key={item.id}
+            url={item.url}
+            bounds={item.bounds}
+            opacity={item.opacity}
+            className={item.className}
+            zIndex={410}
+          />
+        ))
+        : overlays.map((item) => (
+          <Marker
+            key={item.id}
+            position={[item.lat, item.lng]}
+            icon={makeThumbIcon(item.url, item.opacity)}
+            interactive={false}
+          />
+        ))}
     </>
   )
 }
