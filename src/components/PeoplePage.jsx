@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search, SlidersHorizontal, BadgeCheck, Shuffle, X as XIcon } from 'lucide-react'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search, SlidersHorizontal, BadgeCheck, Shuffle, X as XIcon, Rocket } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import PublicProfileModal from './PublicProfileModal.jsx'
@@ -110,9 +110,11 @@ function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
       animate={{ opacity: 1, y: 0 }}
       className="flex items-center gap-3 p-3 rounded-xl bg-zone-surface border hover:border-zone-ghost transition-all duration-200"
       style={{
-        borderColor: person.isPremiumHighlight ? 'rgba(255, 209, 102, 0.3)' : undefined,
-        background: person.isPremiumHighlight ? 'linear-gradient(180deg, rgba(255,209,102,0.06), rgba(26,26,38,0.96))' : undefined,
-        boxShadow: person.isPremiumHighlight ? '0 10px 30px rgba(255, 209, 102, 0.06)' : undefined,
+        borderColor: person.isBoosted ? 'rgba(159, 153, 255, 0.4)' : person.isPremiumHighlight ? 'rgba(255, 209, 102, 0.3)' : undefined,
+        background: person.isBoosted
+          ? 'linear-gradient(180deg, rgba(159,153,255,0.09), rgba(26,26,38,0.96))'
+          : person.isPremiumHighlight ? 'linear-gradient(180deg, rgba(255,209,102,0.06), rgba(26,26,38,0.96))' : undefined,
+        boxShadow: person.isBoosted ? '0 10px 30px rgba(159, 153, 255, 0.10)' : person.isPremiumHighlight ? '0 10px 30px rgba(255, 209, 102, 0.06)' : undefined,
       }}
     >
       <div className="relative flex-shrink-0 cursor-pointer" onClick={() => onOpenProfile(person)}>
@@ -134,7 +136,13 @@ function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
           <span className="text-zone-text text-sm font-body font-medium truncate">{person.username}</span>
           {person.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-[#6c63ff] flex-shrink-0" fill="#6c63ff33" title="Verificado" />}
           <span className="text-zone-muted text-[10px] font-mono bg-zone-card px-1.5 py-0.5 rounded">{genderLabel}</span>
-          {person.isPremiumHighlight && (
+          {person.isBoosted && (
+            <span className="text-[9px] font-body font-bold text-[#c4bfff] bg-[#9f99ff]/15 border border-[#9f99ff]/30 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
+              <Rocket className="w-2.5 h-2.5" />
+              em alta
+            </span>
+          )}
+          {person.isPremiumHighlight && !person.isBoosted && (
             <span className="text-[9px] font-body font-bold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
               <Crown className="w-2.5 h-2.5" />
               destaque
@@ -254,13 +262,17 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     setTab(initialTab)
   }, [initialTab])
 
-  const filteredPeople = (discoveryMode === 'online' ? onlineUsers : nearbyPeople).filter((person) => {
-    if (!(person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())) return false
-    if (genderFilter !== 'all' && person.gender !== genderFilter) return false
-    if (minAge && (!person.age || person.age < Number(minAge))) return false
-    if (maxAge && (!person.age || person.age > Number(maxAge))) return false
-    return true
-  })
+  const filteredPeople = (discoveryMode === 'online' ? onlineUsers : nearbyPeople)
+    .filter((person) => {
+      if (!(person.username || '').toLowerCase().includes(peopleQuery.trim().toLowerCase())) return false
+      if (genderFilter !== 'all' && person.gender !== genderFilter) return false
+      if (minAge && (!person.age || person.age < Number(minAge))) return false
+      if (maxAge && (!person.age || person.age > Number(maxAge))) return false
+      return true
+    })
+    // Boost pago vai pro topo, acima até do destaque premium — é o que o
+    // usuário está pagando por resultado imediato.
+    .sort((a, b) => Number(Boolean(b.isBoosted)) - Number(Boolean(a.isBoosted)))
   const activeFilterCount = (genderFilter !== 'all' ? 1 : 0) + (minAge ? 1 : 0) + (maxAge ? 1 : 0)
 
   async function fetchGroups() {
@@ -315,7 +327,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, avatar_color, avatar_url, gender, age, is_verified, is_premium, plan, premium_until')
+        .select('id, username, avatar_color, avatar_url, gender, age, is_verified, is_premium, plan, premium_until, boost_until')
         .in('id', onlineIds.slice(0, 60))
       if (error) throw error
 
@@ -326,6 +338,7 @@ export default function PeoplePage({ profile, myZone, myZoneMode = 'normal', nea
           person.is_premium || person.plan === 'premium' || person.plan === 'premium_pass' ||
           (person.premium_until && new Date(person.premium_until).getTime() > Date.now())
         ),
+        isBoosted: Boolean(person.boost_until && new Date(person.boost_until).getTime() > Date.now()),
       })))
       setOnlineUsers(withAvatars)
     } catch (err) {
