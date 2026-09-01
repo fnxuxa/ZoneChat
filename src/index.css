@@ -56,6 +56,13 @@
   background: transparent;
 }
 
+/* Escurece os tiles do Esri Dark Gray Canvas (grátis, sem api key) pra
+   ficar mais parecido com o dark_all do CARTO. Ajuste o brightness se
+   quiser mais ou menos escuro. */
+.zonechat-map-tiles {
+  filter: brightness(0.55) contrast(1.15) saturate(0.9);
+}
+
 .leaflet-control-attribution {
   background: rgba(10,10,15,0.8) !important;
   color: #7a7a9a !important;
