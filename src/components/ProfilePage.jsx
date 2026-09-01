@@ -15,10 +15,13 @@ import {
   Clock3,
   Plus,
   Heart,
+  BadgeCheck,
+  Rocket,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import PremiumPassModal from './PremiumPassModal.jsx'
+import ProfileBoostModal from './ProfileBoostModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
 import StoryViewer from './StoryViewer.jsx'
 import { isPushSupported } from '../lib/pushNotifications'
@@ -138,7 +141,11 @@ export default function ProfilePage({
   const [loadingVisitors, setLoadingVisitors] = useState(false)
   const [profilePhotos, setProfilePhotos] = useState([])
   const [loadingPhotos, setLoadingPhotos] = useState(false)
+  const [verificationRequest, setVerificationRequest] = useState(null)
+  const [loadingVerification, setLoadingVerification] = useState(false)
+  const [uploadingVerification, setUploadingVerification] = useState(false)
   const [showPremiumModal, setShowPremiumModal] = useState(false)
+  const [showBoostModal, setShowBoostModal] = useState(false)
   const [activeStoryGroup, setActiveStoryGroup] = useState(null)
   const [storyAudienceById, setStoryAudienceById] = useState({})
   const [loadingStory, setLoadingStory] = useState(false)
@@ -160,6 +167,10 @@ export default function ProfilePage({
   const premiumProfile = hasPremiumProfile(profile)
   const premiumUntilLabel = profile?.premium_until
     ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : null
+  const boostActive = Boolean(profile?.boost_until && new Date(profile.boost_until).getTime() > Date.now())
+  const boostUntilLabel = boostActive
+    ? new Date(profile.boost_until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
   const activeStoryCount = activeStoryGroup?.items?.length || 0
 
@@ -288,6 +299,35 @@ export default function ProfilePage({
     }
 
     loadProfilePhotos()
+    return () => { cancelled = true }
+  }, [profile.id])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadVerification() {
+      setLoadingVerification(true)
+      try {
+        const { data, error } = await supabase
+          .from('verification_requests')
+          .select('id, status, reviewer_note, created_at')
+          .eq('user_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (error) throw error
+        if (!cancelled) setVerificationRequest(data || null)
+      } catch (err) {
+        if (!String(err?.message || '').includes('verification_requests')) {
+          console.error('loadVerification:', err)
+        }
+        if (!cancelled) setVerificationRequest(null)
+      } finally {
+        if (!cancelled) setLoadingVerification(false)
+      }
+    }
+
+    loadVerification()
     return () => { cancelled = true }
   }, [profile.id])
 
@@ -456,6 +496,53 @@ export default function ProfilePage({
       toast.error('Não foi possível enviar a foto do perfil')
     } finally {
       setUploadingSlot(null)
+      event.target.value = ''
+    }
+  }
+
+  async function handleVerificationSelfie(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!ACCEPTED_PROFILE_IMAGE_TYPES.includes(file.type)) {
+      toast.error('Envie uma imagem JPG, PNG ou WEBP')
+      event.target.value = ''
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('A selfie pode ter até 8 MB')
+      event.target.value = ''
+      return
+    }
+
+    setUploadingVerification(true)
+    try {
+      const ext = file.name.split('.').pop()
+      const path = `verification/${profile.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
+
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      })
+      if (uploadError) throw uploadError
+
+      const { data, error: requestError } = await supabase
+        .from('verification_requests')
+        .insert({
+          user_id: profile.id,
+          selfie_path: path,
+          status: 'pending',
+        })
+        .select('id, status, reviewer_note, created_at')
+        .single()
+      if (requestError) throw requestError
+
+      setVerificationRequest(data)
+      toast.success('Selfie enviada! Vamos revisar e liberar o selo em breve.')
+    } catch (err) {
+      console.error('handleVerificationSelfie:', err)
+      toast.error(err?.message?.includes('verification_requests') ? 'Recurso ainda não configurado no banco' : 'Não foi possível enviar a selfie')
+    } finally {
+      setUploadingVerification(false)
       event.target.value = ''
     }
   }
@@ -1024,6 +1111,65 @@ export default function ProfilePage({
           )}
         </div>
 
+        <motion.div layout className="card p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <BadgeCheck className="w-4 h-4 text-[#6c63ff]" />
+                Selo de verificação
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Tire uma selfie parecida com sua foto de perfil. Depois de aprovada, seu perfil ganha um selo azul que outras pessoas veem em toda parte do app.
+              </p>
+            </div>
+            {profile.is_verified && (
+              <span className="flex-shrink-0 text-[10px] font-body font-bold text-[#6c63ff] bg-[#6c63ff]/10 border border-[#6c63ff]/25 rounded-full px-2 py-1 flex items-center gap-1">
+                <BadgeCheck className="w-3 h-3" />
+                verificado
+              </span>
+            )}
+          </div>
+
+          {profile.is_verified ? (
+            <p className="text-zone-teal text-xs font-body">Sua conta já está verificada. 🎉</p>
+          ) : loadingVerification ? (
+            <div className="w-5 h-5 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
+          ) : verificationRequest?.status === 'pending' ? (
+            <div className="flex items-center gap-2 bg-zone-surface border border-zone-border rounded-xl p-3">
+              <Clock3 className="w-4 h-4 text-zone-muted flex-shrink-0" />
+              <p className="text-zone-muted text-xs font-body">Selfie em análise. Isso costuma ser rápido — avisamos quando aprovar.</p>
+            </div>
+          ) : (
+            <>
+              {verificationRequest?.status === 'rejected' && (
+                <div className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/25 rounded-xl p-3">
+                  <p className="text-[#ff9b9b] text-xs font-body font-medium">Não aprovamos sua última selfie.</p>
+                  {verificationRequest.reviewer_note && (
+                    <p className="text-zone-muted text-[11px] font-body mt-1">{verificationRequest.reviewer_note}</p>
+                  )}
+                  <p className="text-zone-muted text-[11px] font-body mt-1">Pode tentar de novo com uma foto mais nítida do seu rosto.</p>
+                </div>
+              )}
+              <label className={`btn-ghost w-full flex items-center justify-center gap-2 cursor-pointer ${uploadingVerification ? 'opacity-60 pointer-events-none' : ''}`}>
+                {uploadingVerification ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                {verificationRequest?.status === 'rejected' ? 'Enviar nova selfie' : 'Enviar selfie de verificação'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="user"
+                  className="hidden"
+                  disabled={uploadingVerification}
+                  onChange={handleVerificationSelfie}
+                />
+              </label>
+            </>
+          )}
+        </motion.div>
+
         <motion.div
           layout
           className="card p-4 space-y-4"
@@ -1248,6 +1394,37 @@ export default function ProfilePage({
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
+                <Rocket className="w-4 h-4 text-[#9f99ff]" />
+                Impulsionar perfil
+              </p>
+              <p className="text-zone-muted text-xs font-body mt-1">
+                Fica em primeiro na lista "Pessoas" da sua área agora, sem precisar assinar nada.
+              </p>
+            </div>
+            {boostActive && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#9f99ff]/30 bg-[#9f99ff]/10 px-2 py-1 text-[10px] font-body font-semibold text-[#c4bfff]">
+                <Rocket className="w-3 h-3" />
+                ativo até {boostUntilLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#9f99ff]/25 bg-[#9f99ff]/[0.06] p-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-xs font-body font-semibold">Boost de 30 min</p>
+              <p className="text-[#c4bfff] text-sm font-body font-bold mt-0.5">R$ 2,90</p>
+              <p className="text-zone-muted text-[10px] font-body mt-1">Ideal pra picos de movimento (sexta à noite, fim de semana).</p>
+            </div>
+            <button onClick={() => setShowBoostModal(true)} className="btn-primary flex-shrink-0 px-4">
+              {boostActive ? 'Renovar' : 'Impulsionar'}
+            </button>
+          </div>
+        </motion.div>
+
+        <motion.div layout className="card p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-zone-text text-sm font-body font-semibold flex items-center gap-2">
                 <Eye className="w-4 h-4 text-zone-accent" />
                 Quem visitou seu perfil
               </p>
@@ -1349,6 +1526,7 @@ export default function ProfilePage({
       </div>
 
       {showPremiumModal && <PremiumPassModal profile={profile} onClose={() => setShowPremiumModal(false)} />}
+      {showBoostModal && <ProfileBoostModal profile={profile} onClose={() => setShowBoostModal(false)} onBoosted={() => setShowBoostModal(false)} />}
       {showStoryViewer && activeStoryGroup?.items?.length ? (
         <StoryViewer
           stories={activeStoryGroup.items}
