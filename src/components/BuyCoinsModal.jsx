@@ -179,8 +179,9 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
                 cursor: 'pointer',
               }}
             >
-              <p style={{ margin: 0, color: '#e8e8f0', fontSize: 14, fontFamily: 'DM Sans, sans-serif', fontWeight: 800 }}>
-                {product.coins} 🪙
+              <p style={{ margin: 0, color: '#e8e8f0', fontSize: 14, fontFamily: 'DM Sans, sans-serif', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 5 }}>
+                {product.coins}
+                <Coins size={13} color="#ffd166" />
               </p>
               <p style={{ margin: '2px 0 0', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
                 R$ {product.priceBRL.toFixed(2).replace('.', ',')}
