@@ -336,7 +336,7 @@ function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, a
           <p className="text-zone-text text-xs font-body font-semibold">
             {isMe ? 'Você mandou' : `${target.username} mandou`} {data.name || gift?.name || 'um presente'}
           </p>
-          <p className="text-[#ffd166] text-[10px] font-mono">{data.coins || gift?.priceCoins || ''} 🪙</p>
+          <p className="text-[#ffd166] text-[10px] font-mono">{data.coins || gift?.priceCoins || ''} moedas</p>
         </div>
       </motion.div>
     )
