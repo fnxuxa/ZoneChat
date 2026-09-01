@@ -1,0 +1,158 @@
+// src/components/CreateMapEventModal.jsx
+//
+// Fluxo: usuário premium toca um ponto no mapa (mapMode = 'create_event',
+// mesmo padrão de mapMode = 'claim_slot_photo' que já existe em MapPage.jsx)
+// -> esse modal abre com lat/lng escolhidos -> define título + horário ->
+// insere em map_events. Aparece pra todo mundo via MapEventsLayer.jsx.
+
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { X, CalendarClock } from 'lucide-react'
+import { toast } from 'sonner'
+import { supabase } from '../lib/supabaseClient'
+
+const DURATION_OPTIONS = [
+  { label: '1h', minutes: 60 },
+  { label: '2h', minutes: 120 },
+  { label: '4h', minutes: 240 },
+]
+
+function isPremiumActive(profile) {
+  return Boolean(profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
+}
+
+// Próximo horário "redondo" (agora + 30min, arredondado pros 15min mais próximos)
+function defaultStartTime() {
+  const d = new Date(Date.now() + 30 * 60000)
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+  return d
+}
+
+function toLocalInputValue(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export default function CreateMapEventModal({ profile, lat, lng, onClose, onCreated }) {
+  const [title, setTitle] = useState('')
+  const [startsAt, setStartsAt] = useState(() => toLocalInputValue(defaultStartTime()))
+  const [durationMinutes, setDurationMinutes] = useState(120)
+  const [submitting, setSubmitting] = useState(false)
+  const allowed = isPremiumActive(profile)
+
+  async function handleSubmit() {
+    if (!title.trim()) { toast.error('Dê um nome pro evento'); return }
+    const startDate = new Date(startsAt)
+    if (Number.isNaN(startDate.getTime()) || startDate.getTime() < Date.now() - 5 * 60000) {
+      toast.error('Escolha um horário válido, a partir de agora')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const expiresAt = new Date(startDate.getTime() + durationMinutes * 60000)
+      const { error } = await supabase.from('map_events').insert({
+        user_id: profile.id,
+        title: title.trim().slice(0, 60),
+        lat,
+        lng,
+        starts_at: startDate.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      })
+      if (error) throw error
+
+      toast.success('Evento criado! Já aparece no mapa pra todo mundo.')
+      onCreated?.()
+      onClose?.()
+    } catch (err) {
+      console.error('CreateMapEventModal submit:', err)
+      toast.error(err.message || 'Não foi possível criar o evento')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="card"
+        style={{ width: '100%', maxWidth: 420, maxHeight: '88dvh', overflowY: 'auto', padding: 22 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 12, background: 'rgba(0,212,170,0.12)', border: '1px solid rgba(0,212,170,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <CalendarClock size={18} color="#00d4aa" />
+            </div>
+            <div>
+              <h2 style={{ margin: 0, color: '#e8e8f0', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 16 }}>Marcar evento no mapa</h2>
+              <p style={{ margin: 0, color: '#7a7a9a', fontSize: 11 }}>Aparece pra quem tá perto, com pin temporário.</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-zone-muted hover:text-zone-text transition-colors">
+            <X size={18} />
+          </button>
+        </div>
+
+        {!allowed ? (
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,169,77,0.08)', border: '1px solid rgba(255,169,77,0.2)' }}>
+            <p style={{ margin: 0, color: '#ffa94d', fontSize: 13, fontFamily: 'DM Sans, sans-serif' }}>
+              Esse recurso é exclusivo pra quem tem premium ativo.
+            </p>
+          </div>
+        ) : (
+          <>
+            <p style={{ margin: '0 0 6px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>O que vai rolar</p>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="ex: happy hour no bar tal, corrida no parque..."
+              maxLength={60}
+              className="input-field"
+              style={{ marginBottom: 14 }}
+            />
+
+            <p style={{ margin: '0 0 6px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>A partir de que horas</p>
+            <input
+              type="datetime-local"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+              className="input-field"
+              style={{ marginBottom: 14 }}
+            />
+
+            <p style={{ margin: '0 0 8px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Duração</p>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              {DURATION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.minutes}
+                  type="button"
+                  onClick={() => setDurationMinutes(opt.minutes)}
+                  style={{
+                    flex: 1, padding: '8px 0', borderRadius: 10,
+                    border: `1px solid ${durationMinutes === opt.minutes ? 'rgba(0,212,170,0.55)' : '#2a2a3d'}`,
+                    background: durationMinutes === opt.minutes ? 'rgba(0,212,170,0.12)' : 'transparent',
+                    color: durationMinutes === opt.minutes ? '#00d4aa' : '#9a9ab0',
+                    fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <p style={{ margin: '0 0 16px', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
+              O pin some sozinho quando o horário acabar.
+            </p>
+
+            <button onClick={handleSubmit} disabled={submitting || !title.trim()} className="btn-primary w-full">
+              {submitting ? 'Criando...' : 'Marcar no mapa'}
+            </button>
+          </>
+        )}
+      </motion.div>
+    </div>
+  )
+}
