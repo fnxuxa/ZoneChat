@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck, BadgeCheck } from 'lucide-react'
+import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban, Flag, Star, VolumeX, Check, CheckCheck, BadgeCheck, Gift } from 'lucide-react'
+import GiftPicker from './GiftPicker.jsx'
+import { getGiftById } from '../lib/giftsCatalog'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
@@ -35,6 +37,14 @@ function buildPushPreview(senderName, type, content = '') {
   if (type === 'image') return 'enviou uma foto'
   if (type === 'video') return 'enviou um vídeo'
   if (type === 'audio') return 'enviou um áudio'
+  if (type === 'gift') {
+    try {
+      const data = JSON.parse(content || '{}')
+      return `mandou um presente ${data.emoji || '🎁'}`
+    } catch {
+      return 'mandou um presente 🎁'
+    }
+  }
   const normalized = String(content || '').trim().replace(/\s+/g, ' ')
   return normalized ? normalized.slice(0, 140) : 'Nova mensagem'
 }
@@ -312,6 +322,26 @@ function MsgBubble({ msg, isMe, onReport, target, profile, conversationIntent, a
     ? 'bg-zone-accent text-white rounded-br-md'
     : 'bg-zone-card border border-zone-border text-zone-text rounded-bl-md'
 
+  if (msg.type === 'gift') {
+    const data = parseSystemContent(msg.content)
+    const gift = getGiftById(data.gift_id)
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8, scale: 0.9 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        className="flex justify-center my-2"
+      >
+        <div className="flex flex-col items-center gap-1 rounded-2xl border border-[#ffd166]/25 bg-[#ffd166]/[0.07] px-5 py-3">
+          <span style={{ fontSize: 34, lineHeight: 1 }}>{data.emoji || gift?.emoji || '🎁'}</span>
+          <p className="text-zone-text text-xs font-body font-semibold">
+            {isMe ? 'Você mandou' : `${target.username} mandou`} {data.name || gift?.name || 'um presente'}
+          </p>
+          <p className="text-[#ffd166] text-[10px] font-mono">{data.coins || gift?.priceCoins || ''} 🪙</p>
+        </div>
+      </motion.div>
+    )
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8, scale: 0.97 }}
@@ -427,6 +457,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [uploading, setUploading] = useState(false)
   const [recording, setRecording] = useState(false)
   const [showActions, setShowActions] = useState(false)
+  const [showGiftPicker, setShowGiftPicker] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [reportReason, setReportReason] = useState('minor')
   const [reportMessage, setReportMessage] = useState(null)
@@ -1320,6 +1351,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             >
               <Mic className="w-5 h-5" />
             </button>
+            <button
+              onClick={() => setShowGiftPicker(true)}
+              disabled={uploading || !conversationId}
+              className="p-2 text-zone-muted hover:text-[#ffd166] transition-colors flex-shrink-0"
+              title="Mandar presente"
+            >
+              <Gift className="w-5 h-5" />
+            </button>
             <form onSubmit={sendText} className="flex items-center gap-2 flex-1">
               <input
                 ref={inputRef}
@@ -1350,6 +1389,16 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
           fallback={target}
           presenceMap={presenceMap}
           onClose={() => setShowProfileModal(false)}
+        />
+      )}
+
+      {showGiftPicker && conversationId && (
+        <GiftPicker
+          profile={profile}
+          conversationId={conversationId}
+          receiverId={target.id}
+          onSent={() => setShowGiftPicker(false)}
+          onClose={() => setShowGiftPicker(false)}
         />
       )}
 
