@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap, ImageOverlay } from 'react-leaflet'
-import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing, ImagePlus } from 'lucide-react'
+import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing, ImagePlus, CalendarClock } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch, scoreSavedPlaceMatch } from '../lib/placeSearch'
 import { toast } from 'sonner'
@@ -11,6 +11,8 @@ import AnnouncementTicker from './AnnouncementTicker.jsx'
 import PollWidget from './PollWidget.jsx'
 import MapSlotPhotoLayer from './MapSlotPhotoLayer.jsx'
 import ClaimMapSlotPhotoModal from './ClaimMapSlotPhotoModal.jsx'
+import MapEventsLayer from './MapEventsLayer.jsx'
+import CreateMapEventModal from './CreateMapEventModal.jsx'
 
 
 const OVERLAP_THRESHOLD = 0.25
@@ -1112,6 +1114,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [showPremiumModal, setShowPremiumModal] = useState(false)
   const [pickingSlotPoint, setPickingSlotPoint] = useState(false) // modo "toque no mapa pra colocar foto"
   const [claimingSlotAt, setClaimingSlotAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
+  const [pickingEventPoint, setPickingEventPoint] = useState(false) // modo "toque no mapa pra marcar evento"
+  const [creatingEventAt, setCreatingEventAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
   const [heatmapZones, setHeatmapZones] = useState([])
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
@@ -1894,12 +1898,17 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         />
         <MapFit />
         <MapSearchFocus target={searchTarget} />
-        <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint} />
+        <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint} />
         <HeatmapLayer zones={heatmapZones} />
         <MapSlotPhotoLayer />
+        <MapEventsLayer profile={profile} />
         <ClaimSlotClickCatcher
           active={pickingSlotPoint}
           onPick={(point) => { setClaimingSlotAt(point); setPickingSlotPoint(false) }}
+        />
+        <ClaimSlotClickCatcher
+          active={pickingEventPoint}
+          onPick={(point) => { setCreatingEventAt(point); setPickingEventPoint(false) }}
         />
         <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} color={mapMode === 'select' ? zoneMeta.color : '#378ADD'} />
         <MyZoneLayer zone={myZone} mode={zoneMode} />
@@ -2002,7 +2011,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </div>
 
       {hasPremium(profile) && (
-        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000 }}>
+        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <button
             onClick={() => {
               setPickingSlotPoint(true)
@@ -2024,6 +2033,28 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           >
             <ImagePlus size={13} />
             {pickingSlotPoint ? 'Toque no mapa...' : 'Colocar foto'}
+          </button>
+          <button
+            onClick={() => {
+              setPickingEventPoint(true)
+              toast.info('Toque num ponto do mapa pra marcar o evento', { duration: 2500 })
+            }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              border: `1px solid ${pickingEventPoint ? '#00d4aa' : '#2a2a3d'}`,
+              background: pickingEventPoint ? 'rgba(0,212,170,0.18)' : 'rgba(26,26,38,0.88)',
+              color: pickingEventPoint ? '#00d4aa' : '#9a9ab0',
+              borderRadius: 999,
+              padding: '7px 11px',
+              fontFamily: 'DM Sans, sans-serif',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            }}
+          >
+            <CalendarClock size={13} />
+            {pickingEventPoint ? 'Toque no mapa...' : 'Marcar evento'}
           </button>
         </div>
       )}
@@ -2166,6 +2197,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             lng={claimingSlotAt.lng}
             onClose={() => setClaimingSlotAt(null)}
             onClaimed={() => setClaimingSlotAt(null)}
+          />
+        )}
+        {creatingEventAt && (
+          <CreateMapEventModal
+            profile={profile}
+            lat={creatingEventAt.lat}
+            lng={creatingEventAt.lng}
+            onClose={() => setCreatingEventAt(null)}
+            onCreated={() => setCreatingEventAt(null)}
           />
         )}
       </AnimatePresence>
