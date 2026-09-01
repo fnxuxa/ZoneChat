@@ -1883,6 +1883,14 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           attribution='Tiles &copy; Esri'
           bounds={WORLD_BOUNDS}
           noWrap={true}
+          className="zonechat-map-tiles"
+        />
+        <TileLayer
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+          bounds={WORLD_BOUNDS}
+          noWrap={true}
+          className="zonechat-map-labels"
+          zIndex={2}
         />
         <MapFit />
         <MapSearchFocus target={searchTarget} />
