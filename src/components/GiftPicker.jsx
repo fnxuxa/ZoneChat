@@ -126,7 +126,10 @@ export default function GiftPicker({ profile, conversationId, receiverId, onSent
               >
                 <span style={{ fontSize: 24, lineHeight: 1 }}>{gift.emoji}</span>
                 <span style={{ color: '#e8e8f0', fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, textAlign: 'center' }}>{gift.name}</span>
-                <span style={{ color: affordable ? '#ffd166' : '#7a7a9a', fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>{gift.priceCoins} 🪙</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 3, color: affordable ? '#ffd166' : '#7a7a9a', fontSize: 10, fontFamily: 'DM Mono, monospace', fontWeight: 700 }}>
+                  {gift.priceCoins}
+                  <Coins size={11} />
+                </span>
               </button>
             )
           })}
