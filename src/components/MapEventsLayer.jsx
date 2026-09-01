@@ -56,7 +56,7 @@ export default function MapEventsLayer({ profile }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, profiles(username, avatar_color)')
+          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, profiles!map_events_user_id_fkey(username, avatar_color)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
