@@ -79,6 +79,10 @@ export default function MapSlotPhotoLayer() {
   const [zoom, setZoom] = useState(() => map.getZoom())
   const [photos, setPhotos] = useState([])
   const cacheRef = useRef({}) // storage_path -> signed url, evita re-assinar toda hora
+  // Paths que já falharam ao assinar (arquivo não existe mais no Storage,
+  // mas a linha ainda tá no banco). Sem isso, um path quebrado gera um POST
+  // /storage/v1/object/sign com 400 a cada REFRESH_MS pra sempre.
+  const failedRef = useRef(new Set())
 
   useEffect(() => {
     if (!viewBounds) return undefined
@@ -101,10 +105,18 @@ export default function MapSlotPhotoLayer() {
         if (cancelled) return
 
         const resolved = await Promise.all((data || []).map(async (photo) => {
-          if (!cacheRef.current[photo.storage_path]) {
-            cacheRef.current[photo.storage_path] = await getSignedUrl(photo.storage_path)
+          if (failedRef.current.has(photo.storage_path)) {
+            return { ...photo, signed_url: null }
           }
-          return { ...photo, signed_url: cacheRef.current[photo.storage_path] }
+          if (!cacheRef.current[photo.storage_path]) {
+            const url = await getSignedUrl(photo.storage_path)
+            if (url) {
+              cacheRef.current[photo.storage_path] = url
+            } else {
+              failedRef.current.add(photo.storage_path)
+            }
+          }
+          return { ...photo, signed_url: cacheRef.current[photo.storage_path] || null }
         }))
 
         if (!cancelled) setPhotos(resolved.filter((photo) => photo.signed_url))
