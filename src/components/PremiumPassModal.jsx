@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { Crown } from 'lucide-react'
 import { toast } from 'sonner'
@@ -163,8 +164,8 @@ export default function PremiumPassModal({ profile, onClose }) {
     }
   }
 
-  return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 20000, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -241,6 +242,7 @@ export default function PremiumPassModal({ profile, onClose }) {
           </>
         )}
       </motion.div>
-    </div>
+    </div>,
+    document.body
   )
 }
