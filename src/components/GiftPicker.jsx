@@ -17,6 +17,7 @@
 //   )}
 
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { Coins, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -78,8 +79,8 @@ export default function GiftPicker({ profile, conversationId, receiverId, onSent
     }
   }
 
-  return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 2100, background: 'rgba(10,10,15,0.72)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 20000, background: 'rgba(10,10,15,0.72)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
       <motion.div
         initial={{ y: 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -143,6 +144,7 @@ export default function GiftPicker({ profile, conversationId, receiverId, onSent
           onPurchased={(coins) => { setBalance((prev) => (prev ?? 0) + coins); setShowBuyCoins(false) }}
         />
       )}
-    </div>
+    </div>,
+    document.body
   )
 }
