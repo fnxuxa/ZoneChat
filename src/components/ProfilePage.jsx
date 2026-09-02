@@ -1383,7 +1383,7 @@ export default function ProfilePage({
                 <p>• Veja quem visitou seu perfil</p>
                 <p>• Apareça em destaque na lista da sua zona</p>
               </div>
-              <button onClick={() => { alert('CLIQUE PREMIUM CHEGOU'); setShowPremiumModal(true) }} className="btn-primary w-full mt-4">
+              <button onClick={() => setShowPremiumModal(true)} className="btn-primary w-full mt-4">
                 {premiumProfile ? 'Comprar mais 6h' : 'Comprar passe agora'}
               </button>
             </div>
@@ -1415,7 +1415,7 @@ export default function ProfilePage({
               <p className="text-[#c4bfff] text-sm font-body font-bold mt-0.5">R$ 2,90</p>
               <p className="text-zone-muted text-[10px] font-body mt-1">Ideal pra picos de movimento (sexta à noite, fim de semana).</p>
             </div>
-            <button onClick={() => { alert('CLIQUE BOOST CHEGOU'); setShowBoostModal(true) }} className="btn-primary flex-shrink-0 px-4">
+            <button onClick={() => setShowBoostModal(true)} className="btn-primary flex-shrink-0 px-4">
               {boostActive ? 'Renovar' : 'Impulsionar'}
             </button>
           </div>
