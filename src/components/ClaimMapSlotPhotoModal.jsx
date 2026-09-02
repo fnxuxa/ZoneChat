@@ -10,6 +10,7 @@
 // (MapSlotPhotoReviewPanel.jsx).
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { X, ImagePlus, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
@@ -132,8 +133,8 @@ export default function ClaimMapSlotPhotoModal({ profile, lat, lng, onClose, onC
     }
   }
 
-  return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 2200, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 20000, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -215,6 +216,7 @@ export default function ClaimMapSlotPhotoModal({ profile, lat, lng, onClose, onC
           </>
         )}
       </motion.div>
-    </div>
+    </div>,
+    document.body
   )
 }
