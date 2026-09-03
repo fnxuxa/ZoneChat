@@ -2011,7 +2011,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </div>
 
       {hasPremium(profile) && (
-        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ position: 'absolute', top: isCompactMapUi ? 12 : 82, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <button
             onClick={() => {
               setPickingSlotPoint(true)
