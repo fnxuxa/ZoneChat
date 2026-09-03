@@ -43,7 +43,8 @@ function BoundsWatcher({ onChange }) {
   return null
 }
 
-export default function MapEventsLayer({ profile }) {
+export default function MapEventsLayer({ profile, onOpenGroup }) {
+  const [openingGroupId, setOpeningGroupId] = useState(null)
   const [viewBounds, setViewBounds] = useState(null)
   const [events, setEvents] = useState([])
   const [myInterests, setMyInterests] = useState(new Set())
@@ -58,7 +59,7 @@ export default function MapEventsLayer({ profile }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, category, lat, lng, starts_at, expires_at, interested_count, profiles!map_events_user_id_fkey(username, avatar_color)')
+          .select('id, user_id, title, category, group_id, lat, lng, starts_at, expires_at, interested_count, profiles!map_events_user_id_fkey(username, avatar_color)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
@@ -111,6 +112,21 @@ export default function MapEventsLayer({ profile }) {
     }
   }
 
+  async function openEventGroup(groupId) {
+    if (!groupId || openingGroupId) return
+    setOpeningGroupId(groupId)
+    try {
+      const { data, error } = await supabase.from('region_groups').select('*').eq('id', groupId).single()
+      if (error) throw error
+      onOpenGroup?.(data)
+    } catch (err) {
+      console.error('openEventGroup:', err)
+      toast.error('Não foi possível abrir o grupo do evento')
+    } finally {
+      setOpeningGroupId(null)
+    }
+  }
+
   const markers = useMemo(() => events.map((event) => {
     const now = Date.now()
     const isHappeningNow = new Date(event.starts_at).getTime() <= now && new Date(event.expires_at).getTime() >= now
@@ -122,29 +138,65 @@ export default function MapEventsLayer({ profile }) {
       <BoundsWatcher onChange={setViewBounds} />
       {markers.map((event) => (
         <Marker key={event.id} position={[event.lat, event.lng]} icon={makeEventIcon(getEventCategory(event.category), event.isHappeningNow)}>
-          <Popup>
-            <div style={{ minWidth: 180 }}>
-              <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
+          <Popup className="zonechat-event-popup">
+            <div style={{ minWidth: 190 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: '#e8e8f0' }}>{event.title}</p>
+                {event.isHappeningNow && (
+                  <span style={{
+                    display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0,
+                    background: 'rgba(255,59,59,0.14)', border: '1px solid rgba(255,59,59,0.4)',
+                    borderRadius: 999, padding: '2px 7px',
+                  }}>
+                    <span style={{
+                      width: 6, height: 6, borderRadius: '50%', background: '#ff3b3b',
+                      animation: 'zonechat-live-pulse 1.2s ease-in-out infinite',
+                    }} />
+                    <span style={{ color: '#ff6b6b', fontSize: 9, fontWeight: 800, letterSpacing: 0.4 }}>AO VIVO</span>
+                  </span>
+                )}
+              </div>
               <p style={{ margin: '2px 0 4px', fontSize: 10, color: getEventCategory(event.category).color, fontWeight: 700, textTransform: 'uppercase' }}>
                 {getEventCategory(event.category).label}
               </p>
-              <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
+              <p style={{ margin: '4px 0', fontSize: 11, color: '#9a9ab0' }}>
                 por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
               </p>
-              <p style={{ margin: '0 0 8px', fontSize: 11, color: '#666' }}>{timeLabel(event.starts_at)}</p>
-              <button
-                onClick={() => toggleInterest(event.id)}
-                style={{
-                  width: '100%', padding: '6px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
-                  background: myInterests.has(event.id) ? '#00d4aa' : '#6c63ff', color: '#fff', fontSize: 12, fontWeight: 700,
-                }}
-              >
-                {myInterests.has(event.id) ? `Dentro (${event.interested_count})` : `Quero ir (${event.interested_count})`}
-              </button>
+              <p style={{ margin: '0 0 8px', fontSize: 11, color: '#9a9ab0' }}>{timeLabel(event.starts_at)}</p>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  onClick={() => toggleInterest(event.id)}
+                  style={{
+                    flex: 1, padding: '6px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
+                    background: myInterests.has(event.id) ? '#00d4aa' : '#6c63ff', color: '#fff', fontSize: 12, fontWeight: 700,
+                  }}
+                >
+                  {myInterests.has(event.id) ? `Dentro (${event.interested_count})` : `Quero ir (${event.interested_count})`}
+                </button>
+                {event.group_id && (
+                  <button
+                    onClick={() => openEventGroup(event.group_id)}
+                    disabled={openingGroupId === event.group_id}
+                    style={{
+                      flex: 1, padding: '6px 0', borderRadius: 8, cursor: 'pointer',
+                      border: '1px solid rgba(108,99,255,0.5)', background: 'rgba(108,99,255,0.12)',
+                      color: '#9f99ff', fontSize: 12, fontWeight: 700,
+                    }}
+                  >
+                    {openingGroupId === event.group_id ? 'Abrindo...' : 'Ver grupo'}
+                  </button>
+                )}
+              </div>
             </div>
           </Popup>
         </Marker>
       ))}
+      <style>{`
+        @keyframes zonechat-live-pulse {
+          0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255,59,59,0.5); }
+          50% { opacity: 0.5; box-shadow: 0 0 0 4px rgba(255,59,59,0); }
+        }
+      `}</style>
     </>
   )
 }
