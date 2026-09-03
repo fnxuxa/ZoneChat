@@ -1103,7 +1103,7 @@ function FirstZoneTutorial({ zoneMode, compact, onStartSelect, onClose, onJoinAc
   )
 }
 
-export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onAreaQueueCountChange, onOpenPeople, presenceMap }) {
+export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, setNearbyPeople, onAreaQueueCountChange, onOpenPeople, onOpenGroup, presenceMap }) {
   const [mapMode, setMapMode] = useState('navigate')
   const [zoneMode, setZoneMode] = useState('normal')
   const [showTip, setShowTip] = useState(() => !readTutorialDone())
@@ -1901,7 +1901,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint} />
         <HeatmapLayer zones={heatmapZones} />
         <MapSlotPhotoLayer />
-        <MapEventsLayer profile={profile} />
+        <MapEventsLayer profile={profile} onOpenGroup={onOpenGroup} />
         <ClaimSlotClickCatcher
           active={pickingSlotPoint}
           onPick={(point) => { setClaimingSlotAt(point); setPickingSlotPoint(false) }}
@@ -2011,7 +2011,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </div>
 
       {hasPremium(profile) && (
-        <div style={{ position: 'absolute', top: isCompactMapUi ? 12 : 82, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <button
             onClick={() => {
               setPickingSlotPoint(true)
