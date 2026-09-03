@@ -23,6 +23,21 @@ function isPremiumActive(profile) {
   return Boolean(profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
 }
 
+// Bounds de ~2.5km de lado (~6.25km²) ao redor do ponto do evento — acima do
+// mínimo de 5km² exigido pelos grupos de região (region_groups), então
+// sempre passa na validação de tamanho sem precisar reimplementá-la aqui.
+const GROUP_HALF_SIDE_KM = 1.25
+function eventGroupBounds(lat, lng) {
+  const latDelta = GROUP_HALF_SIDE_KM / 111.32
+  const lngDelta = GROUP_HALF_SIDE_KM / (111.32 * Math.cos((lat * Math.PI) / 180) || 1)
+  return {
+    north: lat + latDelta,
+    south: lat - latDelta,
+    east: lng + lngDelta,
+    west: lng - lngDelta,
+  }
+}
+
 // Próximo horário "redondo" (agora + 30min, arredondado pros 15min mais próximos)
 function defaultStartTime() {
   const d = new Date(Date.now() + 30 * 60000)
@@ -54,10 +69,47 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
     setSubmitting(true)
     try {
       const expiresAt = new Date(startDate.getTime() + durationMinutes * 60000)
+      const cleanTitle = title.trim().slice(0, 60)
+
+      // Cria o grupo de conversa do evento (mesmo sistema de region_groups
+      // usado pelos grupos por área). Se isso falhar por algum motivo, o
+      // evento ainda é criado sem grupo — não trava o fluxo principal.
+      let groupId = null
+      try {
+        const category = EVENT_CATEGORIES.find((cat) => cat.id === categoryId)
+        const groupPayload = {
+          name: cleanTitle,
+          creator_id: profile.id,
+          bounds: eventGroupBounds(lat, lng),
+          scale: 'bairro',
+          topic: category?.label || 'Evento',
+          max_members: 60,
+          member_count: 1,
+          is_active: true,
+          expires_at: expiresAt.toISOString(),
+          last_activity_at: new Date().toISOString(),
+        }
+        let { data: groupRow, error: groupError } = await supabase.from('region_groups')
+          .insert(groupPayload)
+          .select('id').single()
+        if (groupError && (String(groupError.message || '').includes('expires_at') || String(groupError.message || '').includes('last_activity_at') || String(groupError.message || '').includes('topic'))) {
+          const { expires_at, last_activity_at, topic: _topic, ...fallbackPayload } = groupPayload
+          ;({ data: groupRow, error: groupError } = await supabase.from('region_groups')
+            .insert(fallbackPayload)
+            .select('id').single())
+        }
+        if (groupError) throw groupError
+        await supabase.from('region_group_members').insert({ group_id: groupRow.id, user_id: profile.id })
+        groupId = groupRow.id
+      } catch (groupErr) {
+        console.error('CreateMapEventModal group creation:', groupErr)
+      }
+
       const { error } = await supabase.from('map_events').insert({
         user_id: profile.id,
-        title: title.trim().slice(0, 60),
+        title: cleanTitle,
         category: categoryId,
+        group_id: groupId,
         lat,
         lng,
         starts_at: startDate.toISOString(),
@@ -65,7 +117,7 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
       })
       if (error) throw error
 
-      toast.success('Evento criado! Já aparece no mapa pra todo mundo.')
+      toast.success('Evento criado com grupo próprio! Já aparece no mapa pra todo mundo.')
       onCreated?.()
       onClose?.()
     } catch (err) {
