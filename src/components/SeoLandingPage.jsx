@@ -16,6 +16,10 @@ import {
   Camera,
   Crown,
   PartyPopper,
+  Shuffle,
+  Gift,
+  Rocket,
+  BellRing,
 } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
 import { supabase } from '../lib/supabaseClient'
@@ -25,8 +29,8 @@ const SPLINE_RADAR_URL = 'https://my.spline.design/radarmaskcopycopy-TodiaU5K5D0
 const SPLINE_FIRE_URL = 'https://my.spline.design/firecharactercopycopy-j9q9oROtWvfJ2KI6dgvMK3xD-mCP/'
 
 const comparisons = [
-  ['Omegle', 'Conversa aleatória pura', 'ZoneChat adiciona mapa, áreas e grupos regionais.'],
-  ['Buzzr', 'Chat rápido com desconhecidos', 'ZoneChat organiza conversas por zonas escolhidas no mapa.'],
+  ['Omegle', 'Conversa aleatória pura', 'ZoneChat tem chat aleatório instantâneo também, mas soma mapa, áreas e grupos regionais.'],
+  ['Buzzr', 'Chat rápido com desconhecidos', 'ZoneChat organiza conversas por zonas escolhidas no mapa, além do bate-papo aleatório.'],
   ['Chat online comum', 'Salas amplas e sem contexto', 'ZoneChat aproxima pessoas que querem conversar na mesma região.'],
 ]
 
@@ -38,6 +42,7 @@ const faqs = [
   ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
   ['O que é o passe premium de eventos?', 'Com o passe premium você marca um evento no mapa (festa, happy hour, treino, cinema e mais), define a duração e pode colocar uma foto no pin para divulgar. O pin some sozinho quando o horário termina.'],
+  ['Preciso escolher uma área pra conversar?', 'Não necessariamente. Também tem o chat aleatório instantâneo: você cai direto numa conversa com quem também está disponível agora, sem selecionar zona.'],
 ]
 
 const USE_CASES = [
@@ -258,6 +263,11 @@ function SeoJsonLd({ page }) {
       'marcar eventos no mapa com passe premium',
       'foto do evento no mapa atualizada a cada hora',
       'grupo de chat para encontrar pessoas em eventos grandes',
+      'chat aleatório instantâneo',
+      'presentes virtuais com moedas',
+      'impulsionar perfil em destaque',
+      'perfil verificado',
+      'alerta de área no mapa',
     ],
   }
 
@@ -461,6 +471,52 @@ function UseCaseCard({ Icon, tag, title, desc, messages, index }) {
         ))}
       </div>
     </motion.article>
+  )
+}
+
+const EXTRA_PERKS = [
+  [Rocket, 'Impulsionar perfil', 'Fique em destaque na lista da sua área por 30 minutos.'],
+  [BadgeCheck, 'Perfil verificado', 'Selo de verificado pra dar mais confiança em quem você conversa.'],
+  [BellRing, 'Alerta de área', 'Seja avisado quando alguém entrar na zona que você salvou.'],
+  [Search, 'Busca por local', 'Digite o nome do bairro ou cidade e vá direto pra zona.'],
+]
+
+function ExtrasStrip() {
+  return (
+    <section className="landing-section" style={{ paddingTop: 0, paddingBottom: 'clamp(30px, 5vw, 56px)', borderTop: 'none' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: 12,
+        }}
+      >
+        {EXTRA_PERKS.map(([Icon, title, text]) => (
+          <div
+            key={title}
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: 10,
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.07)',
+              borderRadius: 14,
+              padding: '13px 14px',
+            }}
+          >
+            <div style={{
+              width: 30, height: 30, borderRadius: 9, flexShrink: 0,
+              background: 'rgba(108,99,255,0.14)',
+              display: 'grid', placeItems: 'center',
+            }}>
+              <Icon size={15} color="#9f99ff" />
+            </div>
+            <div>
+              <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12.5, fontWeight: 700, color: '#e8e8f0' }}>{title}</p>
+              <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 11.5, color: '#8a8aa5', lineHeight: 1.45 }}>{text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -752,7 +808,7 @@ export default function SeoLandingPage({ page, onStart }) {
             </motion.div>
             <OnlineCounter />
             <div className="landing-keywords" aria-label="Tópicos">
-              {['chat anônimo', 'chat com desconhecidos', 'chat +18 consentido', 'comunidade local', 'stories privados', 'alternativa ao Omegle'].map((item) => (
+              {['chat anônimo', 'chat aleatório', 'chat com desconhecidos', 'chat +18 consentido', 'comunidade local', 'stories privados', 'alternativa ao Omegle'].map((item) => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -796,11 +852,13 @@ export default function SeoLandingPage({ page, onStart }) {
               <div className="landing-feature-grid">
                 {[
                   [MapPin, 'Escolha uma área', 'Selecione uma zona no mapa e encontre pessoas com áreas sobrepostas.'],
+                  [Shuffle, 'Chat aleatório na hora', 'Sem paciência pra escolher zona? Caia direto numa conversa com quem também tá disponível agora, em qualquer lugar.'],
                   [Shield, 'Mais privacidade', 'A conversa parte de uma região, não de um ponto exato da sua localização.'],
                   [Users, 'Grupos regionais', 'Crie grupos por bairro, cidade, evento ou qualquer área que faça sentido.'],
                   [Zap, 'Sem match demorado', 'Entre, selecione uma zona e veja quem está disponível para conversar.'],
                   [BookOpen, 'Comunidade local', 'Publique no mural da comunidade para movimentar sua região e aparecer para mais gente no app.'],
                   [BadgeCheck, 'Stories privados', 'Compartilhe stories de 24h visíveis só para quem já trocou mensagem com você.'],
+                  [Gift, 'Presentes e moedas', 'Mande presentes virtuais no chat com moedas — um jeito leve de puxar assunto ou agradecer.'],
                 ].map(([Icon, title, text]) => (
                   <article key={title} className="landing-feature">
                     <Icon size={20} />
@@ -813,6 +871,8 @@ export default function SeoLandingPage({ page, onStart }) {
             <RadarFeatureScene />
           </div>
         </section>
+
+        <ExtrasStrip />
 
         <EventsFeatureSection onStart={onStart} />
 
