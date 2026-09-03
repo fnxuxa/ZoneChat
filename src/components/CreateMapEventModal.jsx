@@ -11,6 +11,7 @@ import { motion } from 'framer-motion'
 import { X, CalendarClock } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { EVENT_CATEGORIES, eventCategoryGlyphSvg } from '../lib/eventCategories'
 
 const DURATION_OPTIONS = [
   { label: '1h', minutes: 60 },
@@ -36,6 +37,7 @@ function toLocalInputValue(date) {
 
 export default function CreateMapEventModal({ profile, lat, lng, onClose, onCreated }) {
   const [title, setTitle] = useState('')
+  const [categoryId, setCategoryId] = useState(EVENT_CATEGORIES[0].id)
   const [startsAt, setStartsAt] = useState(() => toLocalInputValue(defaultStartTime()))
   const [durationMinutes, setDurationMinutes] = useState(120)
   const [submitting, setSubmitting] = useState(false)
@@ -55,6 +57,7 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
       const { error } = await supabase.from('map_events').insert({
         user_id: profile.id,
         title: title.trim().slice(0, 60),
+        category: categoryId,
         lat,
         lng,
         starts_at: startDate.toISOString(),
@@ -104,6 +107,38 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
           </div>
         ) : (
           <>
+            <p style={{ margin: '0 0 8px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Tipo de evento</p>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+              {EVENT_CATEGORIES.map((cat) => {
+                const selected = categoryId === cat.id
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryId(cat.id)}
+                    style={{
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5,
+                      padding: '8px 10px', borderRadius: 12, minWidth: 62,
+                      border: `1px solid ${selected ? cat.color : '#2a2a3d'}`,
+                      background: selected ? `${cat.color}1f` : 'transparent',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        background: cat.color,
+                      }}
+                      dangerouslySetInnerHTML={{ __html: eventCategoryGlyphSvg(cat, 16) }}
+                    />
+                    <span style={{ color: selected ? cat.color : '#9a9ab0', fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
+                      {cat.label}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
             <p style={{ margin: '0 0 6px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>O que vai rolar</p>
             <input
               type="text"
