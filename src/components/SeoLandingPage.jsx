@@ -12,6 +12,10 @@ import {
   Music,
   Home,
   BookOpen,
+  Calendar,
+  Camera,
+  Crown,
+  PartyPopper,
 } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
 import { supabase } from '../lib/supabaseClient'
@@ -33,6 +37,7 @@ const faqs = [
   ['Tem chat +18?', 'Sim. O ZoneChat tem chat +18 com consentimento: a conversa só muda para +18 quando as duas pessoas aceitam no próprio chat.'],
   ['Dá para usar como chat online no celular?', 'Sim. A interface é mobile-first, com mapa, pessoas próximas, grupos regionais e mensagens em tempo real.'],
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
+  ['O que é o passe premium de eventos?', 'Com o passe premium você marca um evento no mapa (festa, happy hour, treino, cinema e mais), define a duração e pode colocar uma foto no pin para divulgar. O pin some sozinho quando o horário termina.'],
 ]
 
 const USE_CASES = [
@@ -51,7 +56,7 @@ const USE_CASES = [
     Icon: Music,
     tag: 'Agora · Evento',
     title: 'Na festa',
-    desc: 'Você marca a zona do evento. Quem também tá lá e quer conversar aparece. Sem precisar pedir o insta pra todo mundo.',
+    desc: 'Você marca o evento no mapa com foto e todo mundo por perto vê onde vai rolar. Quem também tá lá entra no grupo e já começa a conversar.',
     messages: [
       { me: false, text: 'você tá no show agora?' },
       { me: true, text: 'sim! perto do palco' },
@@ -250,6 +255,9 @@ function SeoJsonLd({ page }) {
       'stories privados entre contatos',
       'zonas temporárias',
       'conversas em tempo real',
+      'marcar eventos no mapa com passe premium',
+      'foto do evento no mapa atualizada a cada hora',
+      'grupo de chat para encontrar pessoas em eventos grandes',
     ],
   }
 
@@ -456,6 +464,183 @@ function UseCaseCard({ Icon, tag, title, desc, messages, index }) {
   )
 }
 
+const EVENT_TYPES = [
+  { emoji: '📍', label: 'Geral', active: true },
+  { emoji: '🏃', label: 'Treino' },
+  { emoji: '🍻', label: 'Happy hour' },
+  { emoji: '🍔', label: 'Comida' },
+  { emoji: '🎬', label: 'Cinema' },
+  { emoji: '🎵', label: 'Festa' },
+]
+
+function EventMockupCard() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24, scale: 0.98 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.6, ease: 'easeOut' }}
+      style={{
+        position: 'relative',
+        background: '#12121a',
+        border: '1px solid rgba(108,99,255,0.25)',
+        borderRadius: 20,
+        padding: '22px 22px 24px',
+        boxShadow: '0 32px 90px rgba(0,0,0,0.5)',
+        maxWidth: 380,
+        width: '100%',
+        margin: '0 auto',
+      }}
+    >
+      <div style={{
+        position: 'absolute', top: -60, left: -40,
+        width: 180, height: 180, borderRadius: '50%',
+        background: 'rgba(108,99,255,0.16)', filter: 'blur(60px)',
+        pointerEvents: 'none',
+      }} />
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, position: 'relative', zIndex: 1 }}>
+        <div style={{
+          width: 34, height: 34, borderRadius: 10,
+          background: 'rgba(0,212,170,0.15)', border: '1px solid rgba(0,212,170,0.35)',
+          display: 'grid', placeItems: 'center', flexShrink: 0,
+        }}>
+          <Camera size={16} color="#00d4aa" />
+        </div>
+        <div>
+          <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, color: '#f4f4fb' }}>
+            Marcar evento no mapa
+          </p>
+          <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 11, color: '#7a7a9a' }}>
+            Aparece pra quem tá perto, com pin temporário
+          </p>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 16, position: 'relative', zIndex: 1 }}>
+        {EVENT_TYPES.map(({ emoji, label, active }) => (
+          <div key={label} style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5,
+            padding: '9px 4px',
+            borderRadius: 10,
+            background: active ? 'rgba(108,99,255,0.18)' : 'rgba(255,255,255,0.04)',
+            border: active ? '1px solid rgba(108,99,255,0.5)' : '1px solid rgba(255,255,255,0.06)',
+          }}>
+            <span style={{ fontSize: 15 }}>{emoji}</span>
+            <span style={{ fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 600, color: active ? '#a89dff' : '#9a9ab5' }}>{label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div style={{
+        borderRadius: 12, overflow: 'hidden', marginBottom: 16, position: 'relative', zIndex: 1,
+        border: '1px solid rgba(255,255,255,0.08)', aspectRatio: '16 / 10',
+        background: 'linear-gradient(135deg, rgba(255,107,107,0.18), rgba(108,99,255,0.18))',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <div style={{ textAlign: 'center' }}>
+          <PartyPopper size={24} color="#ff9b9b" style={{ marginBottom: 6 }} />
+          <p style={{ margin: 0, fontFamily: 'Syne, sans-serif', fontWeight: 800, fontSize: 13, color: '#fff' }}>
+            foto do evento
+          </p>
+          <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 10, color: 'rgba(255,255,255,0.75)' }}>
+            atualiza a cada 1h
+          </p>
+        </div>
+      </div>
+
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        borderRadius: 12, padding: '10px 12px', marginBottom: 14,
+        background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.06)',
+        position: 'relative', zIndex: 1,
+      }}>
+        <span style={{ fontFamily: 'DM Sans, sans-serif', fontSize: 11, color: '#9a9ab5' }}>Duração</span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {['1h', '2h', '4h'].map((d, i) => (
+            <span key={d} style={{
+              fontFamily: 'DM Mono, monospace', fontSize: 10, fontWeight: 700,
+              padding: '4px 9px', borderRadius: 99,
+              color: i === 0 ? '#00d4aa' : '#7a7a9a',
+              background: i === 0 ? 'rgba(0,212,170,0.14)' : 'transparent',
+              border: i === 0 ? '1px solid rgba(0,212,170,0.4)' : '1px solid rgba(255,255,255,0.08)',
+            }}>{d}</span>
+          ))}
+        </div>
+      </div>
+
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+        height: 42, borderRadius: 11,
+        background: 'linear-gradient(135deg, #6c63ff, #4a3fd9)',
+        fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 800, color: '#fff',
+        position: 'relative', zIndex: 1,
+      }}>
+        <Crown size={14} /> Marcar no mapa
+      </div>
+    </motion.div>
+  )
+}
+
+function EventsFeatureSection({ onStart }) {
+  return (
+    <section className="landing-section landing-section--premium">
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) minmax(320px, 0.85fr)',
+          gap: 'clamp(24px, 4vw, 56px)',
+          alignItems: 'center',
+        }}
+      >
+        <div>
+          <div className="landing-section__head" style={{ marginBottom: 20 }}>
+            <p style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Crown size={13} /> Passe premium · Novo
+            </p>
+            <h2>Marque seu evento no mapa e traga todo mundo pra zona</h2>
+          </div>
+
+          <p style={{ fontFamily: 'DM Sans, sans-serif', fontSize: 15, lineHeight: 1.65, color: '#b8b8d0', maxWidth: 560, margin: '0 0 14px' }}>
+            Com o passe premium, dá pra marcar um evento no mapa — festa, happy hour, treino, cinema, o que for — e colocar uma <strong style={{ color: '#e8e8f0' }}>foto do evento</strong> no próprio pin, trocada a cada hora. Fica bem visível pra todo mundo que tá perto ver onde vai rolar.
+          </p>
+          <p style={{ fontFamily: 'DM Sans, sans-serif', fontSize: 15, lineHeight: 1.65, color: '#b8b8d0', maxWidth: 560, margin: '0 0 28px' }}>
+            E o ZoneChat não serve só pra puxar papo: em eventos grandes — show, festival, formatura — dá pra abrir uma conversa em grupo ligada ao evento e as pessoas se encontram por lá antes mesmo de se cruzar pessoalmente.
+          </p>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 14,
+              marginBottom: 28,
+            }}
+          >
+            {[
+              [Calendar, 'Marque o evento', 'Escolha o tipo, o que vai rolar e por quanto tempo o pin fica ativo no mapa.'],
+              [Camera, 'Foto que atualiza', 'Coloque uma foto de divulgação no pin — pode trocar a cada hora pra manter o evento em destaque.'],
+              [Users, 'Grupo do evento', 'Quem chega perto encontra a conversa do evento e já entra no papo com quem também vai estar lá.'],
+              [Crown, 'Exclusivo do premium', 'Recurso liberado pra quem tem o passe premium, com mais visibilidade no mapa.'],
+            ].map(([Icon, title, text]) => (
+              <article key={title} className="landing-feature">
+                <Icon size={20} />
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </article>
+            ))}
+          </div>
+
+          <button onClick={onStart} className="landing-primary">
+            Ver passe premium <ArrowRight size={17} />
+          </button>
+        </div>
+
+        <EventMockupCard />
+      </div>
+    </section>
+  )
+}
+
 function UseCasesSection() {
   return (
     <section className="landing-section landing-section--usecases">
@@ -628,6 +813,8 @@ export default function SeoLandingPage({ page, onStart }) {
             <RadarFeatureScene />
           </div>
         </section>
+
+        <EventsFeatureSection onStart={onStart} />
 
         <UseCasesSection />
 
