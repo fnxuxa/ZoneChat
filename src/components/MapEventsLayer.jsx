@@ -12,6 +12,7 @@ import { Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getEventCategory, eventCategoryGlyphSvg } from '../lib/eventCategories'
 
 const REFRESH_MS = 30000
 
@@ -23,11 +24,12 @@ function minutesUntil(iso) {
   return Math.round((new Date(iso).getTime() - Date.now()) / 60000)
 }
 
-function makeEventIcon(isHappeningNow) {
+function makeEventIcon(category, isHappeningNow) {
   const pulse = isHappeningNow ? 'animation: zonechat-event-pulse 1.6s ease-in-out infinite;' : ''
+  const glyph = eventCategoryGlyphSvg(category, 15)
   return L.divIcon({
     className: 'zonechat-map-event-pin',
-    html: `<div style="width:30px;height:30px;border-radius:50%;background:${isHappeningNow ? '#00d4aa' : '#6c63ff'};border:2px solid rgba(255,255,255,0.85);box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:15px;${pulse}">📍</div>
+    html: `<div style="width:30px;height:30px;border-radius:50%;background:${category.color};border:2px solid rgba(255,255,255,0.85);box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;${pulse}">${glyph}</div>
       <style>@keyframes zonechat-event-pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,170,0.5);}50%{box-shadow:0 0 0 8px rgba(0,212,170,0);}}</style>`,
     iconSize: [30, 30],
     iconAnchor: [15, 15],
@@ -56,7 +58,7 @@ export default function MapEventsLayer({ profile }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, profiles!map_events_user_id_fkey(username, avatar_color)')
+          .select('id, user_id, title, category, lat, lng, starts_at, expires_at, interested_count, profiles!map_events_user_id_fkey(username, avatar_color)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
@@ -119,10 +121,13 @@ export default function MapEventsLayer({ profile }) {
     <>
       <BoundsWatcher onChange={setViewBounds} />
       {markers.map((event) => (
-        <Marker key={event.id} position={[event.lat, event.lng]} icon={makeEventIcon(event.isHappeningNow)}>
+        <Marker key={event.id} position={[event.lat, event.lng]} icon={makeEventIcon(getEventCategory(event.category), event.isHappeningNow)}>
           <Popup>
             <div style={{ minWidth: 180 }}>
               <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
+              <p style={{ margin: '2px 0 4px', fontSize: 10, color: getEventCategory(event.category).color, fontWeight: 700, textTransform: 'uppercase' }}>
+                {getEventCategory(event.category).label}
+              </p>
               <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
                 por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
               </p>
