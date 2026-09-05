@@ -2,10 +2,12 @@
 //
 // Mesmo padrão do MapSlotPhotoLayer.jsx: fica dentro do <MapContainer> em
 // MapPage.jsx, escuta os bounds visíveis e busca map_events ativos naquela
-// área. Clicar num pin abre um popup com "tô interessado" (toggle_event_interest).
+// área. Clicar num pin abre um popup com "tô interessado" (toggle_event_interest),
+// avatares de quem confirmou, e ações do criador (editar/cancelar/compartilhar).
 //
-// Criar evento é feito pelo CreateMapEventModal.jsx — esse componente aqui
-// só lê e desenha.
+// Criar evento é feito pelo CreateMapEventModal.jsx. Editar é feito pelo
+// EditMapEventModal.jsx (aberto via onEditEvent, controlado pelo MapPage.jsx)
+// — esse componente aqui só lê, desenha e dispara as ações.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
@@ -14,6 +16,7 @@ import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 
 const REFRESH_MS = 30000
+const INTERESTED_PREVIEW_LIMIT = 6
 
 function timeLabel(iso) {
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -21,6 +24,10 @@ function timeLabel(iso) {
 
 function minutesUntil(iso) {
   return Math.round((new Date(iso).getTime() - Date.now()) / 60000)
+}
+
+function buildEventShareLink(eventId) {
+  return `https://www.zonechat.com.br?event=${eventId}`
 }
 
 function makeEventIcon(isHappeningNow) {
@@ -41,11 +48,38 @@ function BoundsWatcher({ onChange }) {
   return null
 }
 
-export default function MapEventsLayer({ profile, onOpenGroup }) {
+function InterestedAvatars({ profiles }) {
+  if (!profiles?.length) return null
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
+      {profiles.slice(0, INTERESTED_PREVIEW_LIMIT).map((p, i) => (
+        <div
+          key={p.id}
+          title={p.username}
+          style={{
+            width: 22, height: 22, borderRadius: '50%',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 9, fontWeight: 700, color: '#fff',
+            background: p.avatar_color || '#6c63ff',
+            border: '1.5px solid #fff',
+            marginLeft: i === 0 ? 0 : -7,
+            flexShrink: 0,
+          }}
+        >
+          {p.username?.slice(0, 2).toUpperCase()}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
   const [viewBounds, setViewBounds] = useState(null)
   const [events, setEvents] = useState([])
   const [myInterests, setMyInterests] = useState(new Set())
+  const [interestedPreviews, setInterestedPreviews] = useState({}) // event_id -> profiles[]
   const busyRef = useRef(new Set())
+  const previewLoadedRef = useRef(new Set())
 
   useEffect(() => {
     if (!viewBounds) return undefined
@@ -56,7 +90,7 @@ export default function MapEventsLayer({ profile, onOpenGroup }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic)')
+          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic, requires_approval)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
@@ -101,11 +135,60 @@ export default function MapEventsLayer({ profile, onOpenGroup }) {
         ? { ...e, interested_count: Math.max(0, e.interested_count + (nowInterested ? 1 : -1)) }
         : e))
       toast.success(nowInterested ? 'Você tá dentro!' : 'Removido do evento')
+      previewLoadedRef.current.delete(eventId) // força recarregar avatares na próxima abertura
+      loadInterestedPreview(eventId)
     } catch (err) {
       console.error('toggleInterest:', err)
       toast.error('Não foi possível atualizar')
     } finally {
       busyRef.current.delete(eventId)
+    }
+  }
+
+  async function loadInterestedPreview(eventId) {
+    if (previewLoadedRef.current.has(eventId)) return
+    previewLoadedRef.current.add(eventId)
+    try {
+      const { data, error } = await supabase
+        .from('map_event_interests')
+        .select('profiles(id, username, avatar_color)')
+        .eq('event_id', eventId)
+        .order('created_at', { ascending: true })
+        .limit(INTERESTED_PREVIEW_LIMIT)
+      if (error) throw error
+      const list = (data || []).map((row) => row.profiles).filter(Boolean)
+      setInterestedPreviews((prev) => ({ ...prev, [eventId]: list }))
+    } catch (err) {
+      console.error('loadInterestedPreview:', err)
+      previewLoadedRef.current.delete(eventId)
+    }
+  }
+
+  async function cancelEvent(eventId) {
+    try {
+      const { error } = await supabase.from('map_events').update({ status: 'cancelled' }).eq('id', eventId)
+      if (error) throw error
+      setEvents((prev) => prev.filter((e) => e.id !== eventId))
+      toast.success('Evento cancelado')
+    } catch (err) {
+      console.error('cancelEvent:', err)
+      toast.error('Não foi possível cancelar o evento')
+    }
+  }
+
+  async function shareEvent(eventId) {
+    const link = buildEventShareLink(eventId)
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Bora nessa? — ZoneChat', text: 'Marquei um evento no mapa, dá uma olhada:', url: link })
+        return
+      } catch { /* usuário cancelou */ }
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      toast.success('Link do evento copiado!')
+    } catch {
+      toast.error('Não foi possível copiar o link')
     }
   }
 
@@ -118,39 +201,86 @@ export default function MapEventsLayer({ profile, onOpenGroup }) {
   return (
     <>
       <BoundsWatcher onChange={setViewBounds} />
-      {markers.map((event) => (
-        <Marker key={event.id} position={[event.lat, event.lng]} icon={makeEventIcon(event.isHappeningNow)}>
-          <Popup>
-            <div style={{ minWidth: 180 }}>
-              <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
-              <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
-                por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
-              </p>
-              <p style={{ margin: '0 0 8px', fontSize: 11, color: '#666' }}>{timeLabel(event.starts_at)}</p>
-              <button
-                onClick={() => toggleInterest(event.id)}
-                style={{
-                  width: '100%', padding: '6px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
-                  background: myInterests.has(event.id) ? '#00d4aa' : '#6c63ff', color: '#fff', fontSize: 12, fontWeight: 700,
-                }}
-              >
-                {myInterests.has(event.id) ? `Dentro (${event.interested_count})` : `Quero ir (${event.interested_count})`}
-              </button>
-              {event.region_groups?.is_active && (
+      {markers.map((event) => {
+        const isOwner = profile?.id && event.user_id === profile.id
+        return (
+          <Marker
+            key={event.id}
+            position={[event.lat, event.lng]}
+            icon={makeEventIcon(event.isHappeningNow)}
+            eventHandlers={{ popupopen: () => loadInterestedPreview(event.id) }}
+          >
+            <Popup>
+              <div style={{ minWidth: 190 }}>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
+                <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
+                  por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
+                </p>
+                <p style={{ margin: '0 0 8px', fontSize: 11, color: '#666' }}>{timeLabel(event.starts_at)}</p>
+
+                <InterestedAvatars profiles={interestedPreviews[event.id]} />
+
                 <button
-                  onClick={() => onOpenGroup?.(event.region_groups)}
+                  onClick={() => toggleInterest(event.id)}
                   style={{
-                    width: '100%', padding: '6px 0', borderRadius: 8, border: '1px solid #6c63ff', cursor: 'pointer',
-                    background: 'transparent', color: '#6c63ff', fontSize: 12, fontWeight: 700, marginTop: 6,
+                    width: '100%', padding: '6px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
+                    background: myInterests.has(event.id) ? '#00d4aa' : '#6c63ff', color: '#fff', fontSize: 12, fontWeight: 700,
                   }}
                 >
-                  Abrir grupo do evento
+                  {myInterests.has(event.id) ? `Dentro (${event.interested_count})` : `Quero ir (${event.interested_count})`}
                 </button>
-              )}
-            </div>
-          </Popup>
-        </Marker>
-      ))}
+
+                {event.region_groups?.is_active && (
+                  <button
+                    onClick={() => onOpenGroup?.(event.region_groups)}
+                    style={{
+                      width: '100%', padding: '6px 0', borderRadius: 8, border: '1px solid #6c63ff', cursor: 'pointer',
+                      background: 'transparent', color: '#6c63ff', fontSize: 12, fontWeight: 700, marginTop: 6,
+                    }}
+                  >
+                    Abrir grupo do evento
+                  </button>
+                )}
+
+                <button
+                  onClick={() => shareEvent(event.id)}
+                  style={{
+                    width: '100%', padding: '6px 0', borderRadius: 8, border: '1px solid #2a2a3d', cursor: 'pointer',
+                    background: 'transparent', color: '#7a7a9a', fontSize: 12, fontWeight: 700, marginTop: 6,
+                  }}
+                >
+                  Compartilhar evento
+                </button>
+
+                {isOwner && (
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                    <button
+                      onClick={() => onEditEvent?.(event)}
+                      style={{
+                        flex: 1, padding: '6px 0', borderRadius: 8, border: '1px solid #2a2a3d', cursor: 'pointer',
+                        background: 'transparent', color: '#e8e8f0', fontSize: 11, fontWeight: 700,
+                      }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (window.confirm('Cancelar esse evento? O pin some do mapa pra todo mundo.')) cancelEvent(event.id)
+                      }}
+                      style={{
+                        flex: 1, padding: '6px 0', borderRadius: 8, border: '1px solid rgba(255,107,107,0.4)', cursor: 'pointer',
+                        background: 'transparent', color: '#ff6b6b', fontSize: 11, fontWeight: 700,
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </Popup>
+          </Marker>
+        )
+      })}
     </>
   )
 }
