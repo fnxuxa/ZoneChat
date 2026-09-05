@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle, Flag } from 'lucide-react'
+import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle, Flag, Camera, Pin, Lock, Check, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
@@ -275,10 +275,30 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
   const [showReport, setShowReport] = useState(false)
   const [reportReason, setReportReason] = useState('minor')
   const [reportMessage, setReportMessage] = useState(null)
+  const [coverPath, setCoverPath] = useState(group.cover_photo_path || null)
+  const [coverUrl, setCoverUrl] = useState(null)
+  const [uploadingCover, setUploadingCover] = useState(false)
+  const [pinnedNote, setPinnedNote] = useState(group.pinned_note || '')
+  const [editingPinned, setEditingPinned] = useState(false)
+  const [pinnedDraft, setPinnedDraft] = useState('')
+  const [joinRequestStatus, setJoinRequestStatus] = useState('none') // none | pending | rejected
+  const [pendingRequests, setPendingRequests] = useState([])
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const fileRef = useRef(null)
+  const coverFileRef = useRef(null)
   const channelRef = useRef(null)
+  const requiresApproval = Boolean(group.requires_approval)
+
+  useEffect(() => {
+    let cancelled = false
+    async function run() {
+      const url = coverPath ? await getSignedUrl(coverPath) : null
+      if (!cancelled) setCoverUrl(url)
+    }
+    run()
+    return () => { cancelled = true }
+  }, [coverPath])
 
   useEffect(() => {
     init()
@@ -293,7 +313,7 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     setLoading(true)
     // Subscribe first, then load — avoids "cannot add callbacks after subscribe()"
     subscribeRealtime()
-    await Promise.all([loadMessages(), loadMembers()])
+    await Promise.all([loadMessages(), loadMembers(), loadJoinRequestStatus(), loadPendingRequests()])
     setLoading(false)
   }
 
@@ -322,6 +342,100 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     setProfiles(profileMap)
 
     setIsMember(data.some(m => m.user_id === profile.id))
+  }
+
+  async function loadJoinRequestStatus() {
+    if (!requiresApproval || group.creator_id === profile.id) return
+    try {
+      const { data, error } = await supabase
+        .from('group_join_requests')
+        .select('status')
+        .eq('group_id', group.id)
+        .eq('user_id', profile.id)
+        .maybeSingle()
+      if (error) throw error
+      setJoinRequestStatus(data?.status || 'none')
+    } catch (err) {
+      console.error('loadJoinRequestStatus:', err)
+    }
+  }
+
+  async function loadPendingRequests() {
+    if (group.creator_id !== profile.id || !requiresApproval) return
+    try {
+      const { data, error } = await supabase
+        .from('group_join_requests')
+        .select('id, user_id, created_at, profiles(username, avatar_color)')
+        .eq('group_id', group.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+      if (error) throw error
+      setPendingRequests(data || [])
+    } catch (err) {
+      console.error('loadPendingRequests:', err)
+    }
+  }
+
+  async function approveRequest(request) {
+    try {
+      const { error: memberError } = await supabase.from('region_group_members').insert({ group_id: group.id, user_id: request.user_id })
+      if (memberError) throw memberError
+      await supabase.from('group_join_requests').update({ status: 'approved', responded_at: new Date().toISOString() }).eq('id', request.id)
+      setPendingRequests((prev) => prev.filter((r) => r.id !== request.id))
+      await loadMembers()
+      toast.success(`${request.profiles?.username || 'Pessoa'} aceita no grupo`)
+    } catch (err) {
+      console.error('approveRequest:', err)
+      toast.error('Não foi possível aprovar essa entrada')
+    }
+  }
+
+  async function rejectRequest(request) {
+    try {
+      const { error } = await supabase.from('group_join_requests').update({ status: 'rejected', responded_at: new Date().toISOString() }).eq('id', request.id)
+      if (error) throw error
+      setPendingRequests((prev) => prev.filter((r) => r.id !== request.id))
+    } catch (err) {
+      console.error('rejectRequest:', err)
+      toast.error('Não foi possível recusar')
+    }
+  }
+
+  async function handleCoverChange(e) {
+    const file = e.target.files?.[0]
+    if (!file || group.creator_id !== profile.id) return
+    if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
+    setUploadingCover(true)
+    try {
+      const ext = file.name?.split('.').pop() || 'jpg'
+      const storagePath = `group-covers/${group.id}/${Date.now()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('media').upload(storagePath, file, { contentType: file.type })
+      if (upErr) throw upErr
+      const { error } = await supabase.from('region_groups').update({ cover_photo_path: storagePath }).eq('id', group.id)
+      if (error) throw error
+      setCoverPath(storagePath)
+      toast.success('Capa do grupo atualizada')
+    } catch (err) {
+      console.error('handleCoverChange:', err)
+      toast.error('Não foi possível atualizar a capa')
+    } finally {
+      setUploadingCover(false)
+      if (coverFileRef.current) coverFileRef.current.value = ''
+    }
+  }
+
+  async function savePinnedNote() {
+    const value = pinnedDraft.trim().slice(0, 200)
+    try {
+      const { error } = await supabase.from('region_groups').update({ pinned_note: value || null }).eq('id', group.id)
+      if (error) throw error
+      setPinnedNote(value)
+      setEditingPinned(false)
+      toast.success(value ? 'Fixado no topo do grupo' : 'Removido do topo do grupo')
+    } catch (err) {
+      console.error('savePinnedNote:', err)
+      toast.error('Não foi possível salvar')
+    }
   }
 
   function subscribeRealtime() {
@@ -358,6 +472,18 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     }
     setJoining(true)
     try {
+      if (requiresApproval) {
+        const { error } = await supabase
+          .from('group_join_requests')
+          .upsert(
+            { group_id: group.id, user_id: profile.id, status: 'pending', created_at: new Date().toISOString(), responded_at: null },
+            { onConflict: 'group_id,user_id' }
+          )
+        if (error) throw error
+        setJoinRequestStatus('pending')
+        toast.success('Pedido enviado! Você entra assim que o criador aprovar.')
+        return
+      }
       const { error } = await supabase
         .from('region_group_members')
         .insert({ group_id: group.id, user_id: profile.id })
@@ -559,6 +685,11 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
             <span className="text-zone-blue text-[10px] font-body font-semibold bg-zone-blue/10 border border-zone-blue/20 rounded-full px-1.5 py-0.5">
               {TOPIC_LABELS[group.topic] || TOPIC_LABELS.geral}
             </span>
+            {requiresApproval && (
+              <span className="text-[10px] font-body font-semibold text-[#ffd166] bg-[#ffd166]/10 border border-[#ffd166]/20 rounded-full px-1.5 py-0.5 inline-flex items-center gap-1">
+                <Lock className="w-2.5 h-2.5" /> aprovação
+              </span>
+            )}
           </div>
         </div>
 
@@ -580,6 +711,77 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
           </button>
         </div>
       </div>
+
+      {/* Capa do grupo */}
+      {(coverUrl || isCreator) && (
+        <div
+          className="flex-shrink-0"
+          style={{
+            position: 'relative', width: '100%', height: 84,
+            background: coverUrl ? `url(${coverUrl}) center/cover` : 'linear-gradient(135deg, rgba(108,99,255,0.12), rgba(0,212,170,0.08))',
+            borderBottom: '1px solid #2a2a3d',
+          }}
+        >
+          {isCreator && (
+            <>
+              <input ref={coverFileRef} type="file" accept="image/*" onChange={handleCoverChange} className="hidden" />
+              <button
+                onClick={() => coverFileRef.current?.click()}
+                disabled={uploadingCover}
+                title="Trocar capa do grupo"
+                style={{
+                  position: 'absolute', right: 8, bottom: 8, width: 28, height: 28, borderRadius: 9,
+                  background: 'rgba(10,10,15,0.7)', border: '1px solid rgba(255,255,255,0.2)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                }}
+              >
+                {uploadingCover
+                  ? <div className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  : <Camera size={13} color="#fff" />}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Mensagem fixada */}
+      {(pinnedNote || isCreator) && (
+        <div className="flex-shrink-0" style={{ padding: '8px 14px', background: 'rgba(255,209,102,0.07)', borderBottom: '1px solid rgba(255,209,102,0.15)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <Pin size={13} color="#ffd166" style={{ marginTop: 2, flexShrink: 0 }} />
+          {editingPinned ? (
+            <div style={{ flex: 1 }}>
+              <textarea
+                value={pinnedDraft}
+                onChange={(e) => setPinnedDraft(e.target.value)}
+                maxLength={200}
+                placeholder="Regras do grupo, local do rolê..."
+                className="input-field"
+                style={{ minHeight: 50, fontSize: 12, marginBottom: 6 }}
+              />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button onClick={savePinnedNote} className="btn-primary" style={{ padding: '4px 10px', fontSize: 11 }}>Salvar</button>
+                <button onClick={() => setEditingPinned(false)} className="btn-ghost" style={{ padding: '4px 10px', fontSize: 11 }}>Cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ flex: 1 }}>
+              {pinnedNote && (
+                <p style={{ margin: 0, fontSize: 11.5, color: '#e8e8f0', fontFamily: 'DM Sans, sans-serif', lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
+                  {pinnedNote}
+                </p>
+              )}
+              {isCreator && (
+                <button
+                  onClick={() => { setPinnedDraft(pinnedNote); setEditingPinned(true) }}
+                  style={{ marginTop: pinnedNote ? 2 : 0, background: 'none', border: 'none', color: '#ffd166', fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  {pinnedNote ? 'editar fixado' : 'fixar regras / local'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Painel de membros */}
       <AnimatePresence>
@@ -645,6 +847,46 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
                 />
               </label>
             </div>
+            {isCreator && requiresApproval && pendingRequests.length > 0 && (
+              <div className="p-3 border-b border-zone-border">
+                <p style={{ margin: '0 0 8px', fontSize: 10, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, color: '#ffd166', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                  Pedidos pendentes ({pendingRequests.length})
+                </p>
+                <div className="space-y-2">
+                  {pendingRequests.map((req) => (
+                    <div key={req.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div
+                        style={{
+                          width: 26, height: 26, borderRadius: '50%', flexShrink: 0,
+                          background: req.profiles?.avatar_color || '#6c63ff',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 10, fontWeight: 700, color: '#fff',
+                        }}
+                      >
+                        {req.profiles?.username?.slice(0, 2).toUpperCase()}
+                      </div>
+                      <span style={{ flex: 1, fontSize: 12, color: '#e8e8f0', fontFamily: 'DM Sans, sans-serif' }}>
+                        {req.profiles?.username || 'Usuário'}
+                      </span>
+                      <button
+                        onClick={() => approveRequest(req)}
+                        title="Aprovar"
+                        style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(0,212,170,0.15)', border: '1px solid rgba(0,212,170,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                      >
+                        <Check size={13} color="#00d4aa" />
+                      </button>
+                      <button
+                        onClick={() => rejectRequest(req)}
+                        title="Recusar"
+                        style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,107,107,0.12)', border: '1px solid rgba(255,107,107,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                      >
+                        <X size={13} color="#ff6b6b" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="p-3 flex gap-2 overflow-x-auto">
               {filteredMembers.map(m => {
                 const p = m.profiles
@@ -711,14 +953,18 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
                 {group.member_count} membro{group.member_count !== 1 ? 's' : ''} · {group.scale}
               </p>
               <p className="text-zone-muted text-xs font-body mt-2">
-                {isFull ? 'Grupo cheio' : 'Entre para participar da conversa'}
+                {isFull ? 'Grupo cheio' : joinRequestStatus === 'pending' ? 'Pedido enviado — aguardando aprovação do criador' : 'Entre para participar da conversa'}
               </p>
             </div>
-            {!isFull && (
+            {!isFull && joinRequestStatus === 'pending' ? (
+              <div className="flex items-center gap-2 text-zone-amber text-xs font-body">
+                <Clock className="w-3.5 h-3.5" /> Aguardando aprovação
+              </div>
+            ) : !isFull && (
               <button onClick={joinGroup} disabled={joining} className="btn-primary flex items-center gap-2">
                 {joining
                   ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  : <><Users className="w-4 h-4" /> Entrar no grupo</>}
+                  : <><Users className="w-4 h-4" /> {requiresApproval ? 'Pedir para entrar' : 'Entrar no grupo'}</>}
               </button>
             )}
           </div>
@@ -815,14 +1061,19 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       {/* Botão entrar fixo se não for membro */}
       {!isMember && !loading && !isFull && (
         <div className="px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0">
-          <button onClick={joinGroup} disabled={joining} className="btn-primary w-full flex items-center justify-center gap-2">
-            {joining
-              ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              : <><Users className="w-4 h-4" /> Entrar no grupo para participar</>}
-          </button>
+          {joinRequestStatus === 'pending' ? (
+            <div className="flex items-center justify-center gap-2 text-zone-amber text-xs font-body py-2.5">
+              <Clock className="w-4 h-4" /> Pedido enviado — aguardando aprovação
+            </div>
+          ) : (
+            <button onClick={joinGroup} disabled={joining} className="btn-primary w-full flex items-center justify-center gap-2">
+              {joining
+                ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                : <><Users className="w-4 h-4" /> {requiresApproval ? 'Pedir para entrar no grupo' : 'Entrar no grupo para participar'}</>}
+            </button>
+          )}
         </div>
       )}
     </div>
   )
 }
-
