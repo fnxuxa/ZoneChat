@@ -78,8 +78,10 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
   const [events, setEvents] = useState([])
   const [myInterests, setMyInterests] = useState(new Set())
   const [interestedPreviews, setInterestedPreviews] = useState({}) // event_id -> profiles[]
+  const [photoUrls, setPhotoUrls] = useState({}) // event_id -> signed url
   const busyRef = useRef(new Set())
   const previewLoadedRef = useRef(new Set())
+  const photoLoadedRef = useRef(new Set())
 
   useEffect(() => {
     if (!viewBounds) return undefined
@@ -90,7 +92,7 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic, requires_approval)')
+          .select('id, user_id, title, category, photo_path, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic, requires_approval)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
@@ -164,6 +166,19 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
     }
   }
 
+  async function loadEventPhoto(event) {
+    if (!event.photo_path || photoLoadedRef.current.has(event.id)) return
+    photoLoadedRef.current.add(event.id)
+    try {
+      const { data, error } = await supabase.storage.from('media').createSignedUrl(event.photo_path, 3600)
+      if (error) throw error
+      if (data?.signedUrl) setPhotoUrls((prev) => ({ ...prev, [event.id]: data.signedUrl }))
+    } catch (err) {
+      console.error('loadEventPhoto:', err)
+      photoLoadedRef.current.delete(event.id)
+    }
+  }
+
   async function cancelEvent(eventId) {
     try {
       const { error } = await supabase.from('map_events').update({ status: 'cancelled' }).eq('id', eventId)
@@ -208,10 +223,21 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
             key={event.id}
             position={[event.lat, event.lng]}
             icon={makeEventIcon(event.isHappeningNow)}
-            eventHandlers={{ popupopen: () => loadInterestedPreview(event.id) }}
+            eventHandlers={{ popupopen: () => { loadInterestedPreview(event.id); loadEventPhoto(event) } }}
           >
             <Popup>
-              <div style={{ minWidth: 190 }}>
+              <div style={{ minWidth: 190, maxWidth: 220 }}>
+                {(photoUrls[event.id] || event.photo_path) && (
+                  <div style={{ margin: '-12px -20px 8px', borderRadius: '4px 4px 0 0', overflow: 'hidden', height: 110, background: '#1a1a26' }}>
+                    {photoUrls[event.id] ? (
+                      <img src={photoUrls[event.id]} alt={event.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: 16, height: 16, border: '2px solid rgba(255,255,255,0.2)', borderTopColor: '#fff', borderRadius: '50%' }} />
+                      </div>
+                    )}
+                  </div>
+                )}
                 <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
                 <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
                   por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
