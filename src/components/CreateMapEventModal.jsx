@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
-import { X, CalendarClock } from 'lucide-react'
+import { X, CalendarClock, ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { EVENT_CATEGORIES, eventCategoryGlyphSvg } from '../lib/eventCategories'
@@ -18,6 +18,9 @@ const DURATION_OPTIONS = [
   { label: '2h', minutes: 120 },
   { label: '4h', minutes: 240 },
 ]
+
+const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_PHOTO_MB = 8
 
 function isPremiumActive(profile) {
   return Boolean(profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
@@ -55,8 +58,19 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
   const [categoryId, setCategoryId] = useState(EVENT_CATEGORIES[0].id)
   const [startsAt, setStartsAt] = useState(() => toLocalInputValue(defaultStartTime()))
   const [durationMinutes, setDurationMinutes] = useState(120)
+  const [photoFile, setPhotoFile] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const allowed = isPremiumActive(profile)
+
+  function handlePhotoChange(e) {
+    const picked = e.target.files?.[0]
+    if (!picked) return
+    if (!ACCEPTED_IMAGE.includes(picked.type)) { toast.error('Formato não aceito (use JPG, PNG ou WEBP)'); return }
+    if (picked.size / 1024 / 1024 > MAX_PHOTO_MB) { toast.error(`Máx ${MAX_PHOTO_MB}MB`); return }
+    setPhotoFile(picked)
+    setPhotoPreview(URL.createObjectURL(picked))
+  }
 
   async function handleSubmit() {
     if (!title.trim()) { toast.error('Dê um nome pro evento'); return }
@@ -105,16 +119,45 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
         console.error('CreateMapEventModal group creation:', groupErr)
       }
 
-      const { error } = await supabase.from('map_events').insert({
+      // Foto opcional do evento — sobe pro storage antes de criar o evento.
+      // Se o upload falhar, o evento ainda é criado sem foto.
+      let photoPath = null
+      if (photoFile) {
+        try {
+          const ext = photoFile.name?.split('.').pop() || 'jpg'
+          const storagePath = `map-events/${profile.id}/${Date.now()}.${ext}`
+          const { error: photoError } = await supabase.storage.from('media').upload(storagePath, photoFile, { contentType: photoFile.type })
+          if (photoError) throw photoError
+          photoPath = storagePath
+        } catch (photoErr) {
+          console.error('CreateMapEventModal photo upload:', photoErr)
+          toast.error('Não foi possível enviar a foto, criando o evento sem ela')
+        }
+      }
+
+      let { error } = await supabase.from('map_events').insert({
         user_id: profile.id,
         title: cleanTitle,
         category: categoryId,
         group_id: groupId,
+        photo_path: photoPath,
         lat,
         lng,
         starts_at: startDate.toISOString(),
         expires_at: expiresAt.toISOString(),
       })
+      if (error && String(error.message || '').includes('photo_path')) {
+        ;({ error } = await supabase.from('map_events').insert({
+          user_id: profile.id,
+          title: cleanTitle,
+          category: categoryId,
+          group_id: groupId,
+          lat,
+          lng,
+          starts_at: startDate.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        }))
+      }
       if (error) throw error
 
       toast.success('Evento criado com grupo próprio! Já aparece no mapa pra todo mundo.')
@@ -230,6 +273,25 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
                 </button>
               ))}
             </div>
+
+            <p style={{ margin: '0 0 8px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Foto do evento (opcional)</p>
+            <label
+              htmlFor="map-event-photo-input"
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
+                border: '1px dashed #3a3a55', borderRadius: 14, padding: photoPreview ? 0 : 22, cursor: 'pointer', overflow: 'hidden', marginBottom: 16,
+              }}
+            >
+              {photoPreview ? (
+                <img src={photoPreview} alt="prévia do evento" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', display: 'block' }} />
+              ) : (
+                <>
+                  <ImagePlus size={20} color="#7a7a9a" />
+                  <span style={{ color: '#7a7a9a', fontSize: 12, fontFamily: 'DM Sans, sans-serif' }}>Escolher foto pra divulgar</span>
+                </>
+              )}
+              <input id="map-event-photo-input" type="file" accept={ACCEPTED_IMAGE.join(',')} onChange={handlePhotoChange} style={{ display: 'none' }} />
+            </label>
 
             <p style={{ margin: '0 0 16px', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
               O pin some sozinho quando o horário acabar.
