@@ -1,10 +1,16 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search, SlidersHorizontal, BadgeCheck, Shuffle, X as XIcon, Rocket } from 'lucide-react'
+import { Users, RefreshCw, MessageCircle, Zap, MapPin, ChevronRight, Send, Crown, Search, SlidersHorizontal, BadgeCheck, Shuffle, X as XIcon, Rocket, Lock } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import PublicProfileModal from './PublicProfileModal.jsx'
 import RandomMatchCard from './RandomMatchCard.jsx'
+
+async function resolveCoverUrl(storagePath) {
+  if (!storagePath) return null
+  const { data } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
+  return data?.signedUrl || null
+}
 
 async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
   if (avatarUrlValue) {
@@ -184,6 +190,17 @@ function GroupCard({ group, onOpenGroup }) {
   const scaleColor = SCALE_COLORS[normalizedScale] || '#7a7a9a'
   const pct = Math.round((group.member_count / group.max_members) * 100)
   const isFull = group.member_count >= group.max_members
+  const [coverUrl, setCoverUrl] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    if (group.cover_photo_path) {
+      resolveCoverUrl(group.cover_photo_path).then((url) => { if (!cancelled) setCoverUrl(url) })
+    } else {
+      setCoverUrl(null)
+    }
+    return () => { cancelled = true }
+  }, [group.cover_photo_path])
 
   return (
     <motion.button
@@ -193,10 +210,14 @@ function GroupCard({ group, onOpenGroup }) {
       className="w-full flex items-center gap-3 p-3 rounded-xl bg-zone-surface border border-zone-border hover:border-zone-ghost transition-all duration-200 text-left"
     >
       <div
-        className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+        className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden"
         style={{ background: scaleColor + '20', border: `1px solid ${scaleColor}40` }}
       >
-        <Users className="w-5 h-5" style={{ color: scaleColor }} />
+        {coverUrl ? (
+          <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <Users className="w-5 h-5" style={{ color: scaleColor }} />
+        )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 mb-1">
@@ -218,6 +239,11 @@ function GroupCard({ group, onOpenGroup }) {
           <span className="text-[9px] font-body font-semibold text-[#74c0fc] bg-[#378ADD]/10 border border-[#378ADD]/20 rounded-full px-1.5 py-0.5 flex-shrink-0">
             {TOPIC_LABELS[group.topic] || TOPIC_LABELS.geral}
           </span>
+          {group.requires_approval && (
+            <span title="Aprovação do criador" className="flex-shrink-0 text-[#ffd166]">
+              <Lock className="w-3 h-3" />
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex-1 h-1 bg-zone-card rounded-full overflow-hidden">
