@@ -13,6 +13,7 @@ import MapSlotPhotoLayer from './MapSlotPhotoLayer.jsx'
 import ClaimMapSlotPhotoModal from './ClaimMapSlotPhotoModal.jsx'
 import MapEventsLayer from './MapEventsLayer.jsx'
 import CreateMapEventModal from './CreateMapEventModal.jsx'
+import EditMapEventModal from './EditMapEventModal.jsx'
 
 
 const OVERLAP_THRESHOLD = 0.25
@@ -870,6 +871,7 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
   const [name, setName] = useState('')
   const [maxMembers, setMaxMembers] = useState(50)
   const [topic, setTopic] = useState('geral')
+  const [requiresApproval, setRequiresApproval] = useState(false)
   const scale = getScale(bounds)
 
   return (
@@ -920,9 +922,20 @@ function CreateGroupModal({ bounds, onConfirm, onCancel }) {
           </label>
           <input type="range" min={10} max={100} step={10} value={maxMembers} onChange={e => setMaxMembers(Number(e.target.value))} style={{ width: '100%' }} />
         </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 20, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={requiresApproval}
+            onChange={(e) => setRequiresApproval(e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: '#6c63ff' }}
+          />
+          <span style={{ fontSize: 12, color: '#d8d8e4', fontFamily: 'DM Sans, sans-serif' }}>
+            Aprovar manualmente quem entra
+          </span>
+        </label>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={onCancel} className="btn-ghost flex-1">Cancelar</button>
-          <button onClick={() => onConfirm({ name: name.trim() || `Grupo de ${scale.label}`, maxMembers, scale: scale.label.toLowerCase(), topic })} className="btn-primary flex-1">Criar</button>
+          <button onClick={() => onConfirm({ name: name.trim() || `Grupo de ${scale.label}`, maxMembers, scale: scale.label.toLowerCase(), topic, requiresApproval })} className="btn-primary flex-1">Criar</button>
         </div>
       </motion.div>
     </div>
@@ -1116,6 +1129,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [claimingSlotAt, setClaimingSlotAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
   const [pickingEventPoint, setPickingEventPoint] = useState(false) // modo "toque no mapa pra marcar evento"
   const [creatingEventAt, setCreatingEventAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
+  const [editingEvent, setEditingEvent] = useState(null) // evento sendo editado pelo dono | null
   const [heatmapZones, setHeatmapZones] = useState([])
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
@@ -1691,7 +1705,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
     toast.success('Vamos avisar aqui no app quando alguém entrar nessa área.')
   }
 
-  async function createGroup({ name, maxMembers, scale, topic }) {
+  async function createGroup({ name, maxMembers, scale, topic, requiresApproval }) {
     try {
       const bounds = pendingGroupBounds
       const validation = validateBoundsSize(bounds, 'group', profile)
@@ -1733,6 +1747,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         is_active: true,
         expires_at: hoursFromNow(premium ? PREMIUM_GROUP_HOURS : FREE_GROUP_HOURS),
         last_activity_at: new Date().toISOString(),
+        requires_approval: Boolean(requiresApproval),
       }
       let { data: group, error } = await supabase.from('region_groups')
         .insert(groupPayload)
@@ -1741,6 +1756,12 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         const { expires_at, last_activity_at, topic: _topic, ...fallbackPayload } = groupPayload
         ;({ data: group, error } = await supabase.from('region_groups')
           .insert(fallbackPayload)
+          .select('id').single())
+      }
+      if (error && String(error.message || '').includes('requires_approval')) {
+        const { requires_approval, ...withoutApproval } = groupPayload
+        ;({ data: group, error } = await supabase.from('region_groups')
+          .insert(withoutApproval)
           .select('id').single())
       }
       if (error) throw error
@@ -1901,7 +1922,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint} />
         <HeatmapLayer zones={heatmapZones} />
         <MapSlotPhotoLayer />
-        <MapEventsLayer profile={profile} onOpenGroup={onOpenGroup} />
+        <MapEventsLayer profile={profile} onOpenGroup={onOpenGroup} onEditEvent={setEditingEvent} />
         <ClaimSlotClickCatcher
           active={pickingSlotPoint}
           onPick={(point) => { setClaimingSlotAt(point); setPickingSlotPoint(false) }}
@@ -2011,7 +2032,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
       </div>
 
       {hasPremium(profile) && (
-        <div style={{ position: 'absolute', top: isCompactMapUi ? 12 : 82, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
           <button
             onClick={() => {
               setPickingSlotPoint(true)
@@ -2206,6 +2227,13 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             lng={creatingEventAt.lng}
             onClose={() => setCreatingEventAt(null)}
             onCreated={() => setCreatingEventAt(null)}
+          />
+        )}
+        {editingEvent && (
+          <EditMapEventModal
+            event={editingEvent}
+            onClose={() => setEditingEvent(null)}
+            onUpdated={() => setEditingEvent(null)}
           />
         )}
       </AnimatePresence>
