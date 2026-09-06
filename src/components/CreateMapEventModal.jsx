@@ -26,6 +26,10 @@ function isPremiumActive(profile) {
   return Boolean(profile?.premium_until && new Date(profile.premium_until).getTime() > Date.now())
 }
 
+function isStaff(profile) {
+  return profile?.role === 'admin' || profile?.role === 'owner'
+}
+
 // Bounds de ~2.5km de lado (~6.25km²) ao redor do ponto do evento — acima do
 // mínimo de 5km² exigido pelos grupos de região (region_groups), então
 // sempre passa na validação de tamanho sem precisar reimplementá-la aqui.
@@ -60,8 +64,11 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
   const [durationMinutes, setDurationMinutes] = useState(120)
   const [photoFile, setPhotoFile] = useState(null)
   const [photoPreview, setPhotoPreview] = useState('')
+  const [isSponsored, setIsSponsored] = useState(false)
+  const [sponsorName, setSponsorName] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const allowed = isPremiumActive(profile)
+  const staff = isStaff(profile)
+  const allowed = isPremiumActive(profile) || staff
 
   function handlePhotoChange(e) {
     const picked = e.target.files?.[0]
@@ -141,6 +148,8 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
         category: categoryId,
         group_id: groupId,
         photo_path: photoPath,
+        is_sponsored: staff && isSponsored,
+        sponsor_name: staff && isSponsored ? (sponsorName.trim().slice(0, 40) || null) : null,
         lat,
         lng,
         starts_at: startDate.toISOString(),
@@ -152,6 +161,21 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
           title: cleanTitle,
           category: categoryId,
           group_id: groupId,
+          is_sponsored: staff && isSponsored,
+          sponsor_name: staff && isSponsored ? (sponsorName.trim().slice(0, 40) || null) : null,
+          lat,
+          lng,
+          starts_at: startDate.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        }))
+      }
+      if (error && (String(error.message || '').includes('is_sponsored') || String(error.message || '').includes('sponsor_name'))) {
+        ;({ error } = await supabase.from('map_events').insert({
+          user_id: profile.id,
+          title: cleanTitle,
+          category: categoryId,
+          group_id: groupId,
+          photo_path: photoPath,
           lat,
           lng,
           starts_at: startDate.toISOString(),
@@ -296,6 +320,32 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
             <p style={{ margin: '0 0 16px', color: '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
               O pin some sozinho quando o horário acabar.
             </p>
+
+            {staff && (
+              <div style={{ padding: 12, borderRadius: 12, background: 'rgba(255,209,102,0.06)', border: '1px solid rgba(255,209,102,0.2)', marginBottom: 16 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer', marginBottom: isSponsored ? 10 : 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={isSponsored}
+                    onChange={(e) => setIsSponsored(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#ffd166' }}
+                  />
+                  <span style={{ fontSize: 12, color: '#ffd166', fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>
+                    Evento patrocinado (staff)
+                  </span>
+                </label>
+                {isSponsored && (
+                  <input
+                    type="text"
+                    value={sponsorName}
+                    onChange={(e) => setSponsorName(e.target.value)}
+                    placeholder="Nome do anunciante (ex: Bar do Zé)"
+                    maxLength={40}
+                    className="input-field"
+                  />
+                )}
+              </div>
+            )}
 
             <button onClick={handleSubmit} disabled={submitting || !title.trim()} className="btn-primary w-full">
               {submitting ? 'Criando...' : 'Marcar no mapa'}
