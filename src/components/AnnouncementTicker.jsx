@@ -51,40 +51,49 @@ export default function AnnouncementTicker({ compact = false }) {
 
         setItems(announcementsResult.data || [])
 
+        // Reverse geocode passa por uma Edge Function (reverse-geocode) em vez
+        // de bater direto no Nominatim do navegador — evita CORS/429 (o
+        // Nominatim exige um User-Agent próprio que o browser não deixa
+        // setar, e limita ~1 req/s) e usa um cache compartilhado no banco
+        // (geocode_cache) entre todos os usuários, não só o cache local desse
+        // componente.
         async function getPlaceLabel(lat, lng) {
           const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`
           if (Object.prototype.hasOwnProperty.call(geoCache.current, key)) return geoCache.current[key]
 
           try {
-            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`)
-            const data = await res.json()
-            const place =
-              data.address?.city ||
-              data.address?.town ||
-              data.address?.village ||
-              data.address?.suburb ||
-              data.address?.state ||
-              null
+            const { data, error } = await supabase.functions.invoke('reverse-geocode', {
+              body: { lat: Number(lat), lng: Number(lng) },
+            })
+            if (error) throw error
+            const place = data?.place || null
             geoCache.current[key] = place
             return place
-          } catch {
+          } catch (err) {
+            console.error('announcement ticker geocode:', err)
             geoCache.current[key] = null
             return null
           }
         }
 
         const zones = zonesResult.data || []
-        const nextZoneItems = await Promise.all(zones.map(async (zone) => {
+        // Sequencial, não Promise.all — mesmo com cache no servidor, evita
+        // rajadas desnecessárias quando o cache ainda tá frio pra várias
+        // zonas novas ao mesmo tempo.
+        const nextZoneItems = []
+        for (const zone of zones) {
+          if (cancelled) break
+          // eslint-disable-next-line no-await-in-loop
           const place = await getPlaceLabel(zone.center_lat, zone.center_lng)
-          if (!place) return null
-
-          return {
-            id: zone.id,
-            message: `Alguém marcou uma área em ${place} ${timeAgo(zone.created_at)}`,
+          if (place) {
+            nextZoneItems.push({
+              id: zone.id,
+              message: `Alguém marcou uma área em ${place} ${timeAgo(zone.created_at)}`,
+            })
           }
-        }))
+        }
 
-        if (!cancelled) setZoneItems(nextZoneItems.filter(Boolean))
+        if (!cancelled) setZoneItems(nextZoneItems)
       } catch (err) {
         console.error('announcement ticker:', err)
         if (!cancelled) {
