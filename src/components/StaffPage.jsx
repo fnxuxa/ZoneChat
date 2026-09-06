@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
 import 'leaflet/dist/leaflet.css'
 import MapSlotPhotoReviewPanel from './MapSlotPhotoReviewPanel.jsx'
+import SponsoredEventsPanel from './SponsoredEventsPanel.jsx'
 
 const STAFF_ROLES = ['staff', 'admin', 'owner']
 
@@ -2181,6 +2182,8 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
         </div>
 
         <MapSlotPhotoReviewPanel profile={profile} />
+
+        <SponsoredEventsPanel />
 
         <div ref={verificationsRef} className="staff-panel staff-panel--wide">
           <div className="staff-panel__head">
