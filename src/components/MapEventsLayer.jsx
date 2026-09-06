@@ -30,14 +30,17 @@ function buildEventShareLink(eventId) {
   return `https://www.zonechat.com.br?event=${eventId}`
 }
 
-function makeEventIcon(isHappeningNow) {
+function makeEventIcon(isHappeningNow, isSponsored) {
   const pulse = isHappeningNow ? 'animation: zonechat-event-pulse 1.6s ease-in-out infinite;' : ''
+  const bg = isSponsored ? '#ffd166' : (isHappeningNow ? '#00d4aa' : '#6c63ff')
+  const ring = isSponsored ? '3px solid rgba(255,209,102,0.9)' : '2px solid rgba(255,255,255,0.85)'
+  const size = isSponsored ? 34 : 30
   return L.divIcon({
     className: 'zonechat-map-event-pin',
-    html: `<div style="width:30px;height:30px;border-radius:50%;background:${isHappeningNow ? '#00d4aa' : '#6c63ff'};border:2px solid rgba(255,255,255,0.85);box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:15px;${pulse}">📍</div>
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${bg};border:${ring};box-shadow:0 4px 14px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:${isSponsored ? 17 : 15}px;${pulse}">${isSponsored ? '⭐' : '📍'}</div>
       <style>@keyframes zonechat-event-pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,170,0.5);}50%{box-shadow:0 0 0 8px rgba(0,212,170,0);}}</style>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
   })
 }
 
@@ -92,13 +95,14 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
         const nowIso = new Date().toISOString()
         const { data, error } = await supabase
           .from('map_events')
-          .select('id, user_id, title, category, photo_path, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic, requires_approval)')
+          .select('id, user_id, title, category, photo_path, is_sponsored, sponsor_name, lat, lng, starts_at, expires_at, interested_count, group_id, profiles!map_events_user_id_fkey(username, avatar_color), region_groups!map_events_group_id_fkey(id, name, bounds, scale, member_count, max_members, is_active, expires_at, topic, requires_approval)')
           .eq('status', 'active')
           .gt('expires_at', nowIso)
           .gte('lat', viewBounds.getSouth())
           .lte('lat', viewBounds.getNorth())
           .gte('lng', viewBounds.getWest())
           .lte('lng', viewBounds.getEast())
+          .order('is_sponsored', { ascending: false })
           .order('starts_at', { ascending: true })
           .limit(100)
         if (error) throw error
@@ -222,7 +226,7 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
           <Marker
             key={event.id}
             position={[event.lat, event.lng]}
-            icon={makeEventIcon(event.isHappeningNow)}
+            icon={makeEventIcon(event.isHappeningNow, event.is_sponsored)}
             eventHandlers={{ popupopen: () => { loadInterestedPreview(event.id); loadEventPhoto(event) } }}
           >
             <Popup>
@@ -238,7 +242,19 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
                     )}
                   </div>
                 )}
-                <p style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>{event.title}</p>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', gap: 5 }}>
+                  {event.title}
+                  {event.is_sponsored && (
+                    <span style={{ fontSize: 9, fontWeight: 800, color: '#8a6d1f', background: '#ffd166', borderRadius: 99, padding: '1px 6px' }}>
+                      PATROCINADO
+                    </span>
+                  )}
+                </p>
+                {event.is_sponsored && event.sponsor_name && (
+                  <p style={{ margin: '2px 0 4px', fontSize: 10, color: '#a88a2e', fontWeight: 700 }}>
+                    por {event.sponsor_name}
+                  </p>
+                )}
                 <p style={{ margin: '4px 0', fontSize: 11, color: '#666' }}>
                   por {event.profiles?.username || 'alguém'} · {event.isHappeningNow ? 'rolando agora' : `em ${Math.max(0, minutesUntil(event.starts_at))} min`}
                 </p>
