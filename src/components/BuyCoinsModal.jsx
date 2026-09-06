@@ -8,13 +8,38 @@
 // tenta mandar um presente sem moedas suficientes (ver GiftPicker.jsx).
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
-import { Coins, X } from 'lucide-react'
+import { Coins, X, PlayCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
 import { COIN_PRODUCTS } from '../lib/giftsCatalog'
+
+// Anúncio recompensado via AppLixir (rewarded video pra web) — assistir o
+// vídeo até o fim credita moedas de graça, sem precisar pagar. A chave real
+// vem do painel da AppLixir depois que a conta for aprovada; até lá o botão
+// mostra "em breve" e não tenta abrir o player.
+// https://client.applixir.com/register
+const APPLIXIR_SDK_URL = 'https://cdn.applixir.com/applixir.app.v6.1.0.js'
+const APPLIXIR_API_KEY = import.meta.env.VITE_APPLIXIR_API_KEY || ''
+const AD_CONTAINER_ID = 'applixir-ad-container'
+const AD_REWARD_COINS = 20
+
+let applixirLoadPromise = null
+function loadApplixirSdk() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('sem window'))
+  if (window.initializeAndOpenPlayer) return Promise.resolve()
+  if (applixirLoadPromise) return applixirLoadPromise
+  applixirLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = APPLIXIR_SDK_URL
+    script.async = true
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error('Falha ao carregar o player de anúncio'))
+    document.head.appendChild(script)
+  })
+  return applixirLoadPromise
+}
 
 export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
   const [selectedProduct, setSelectedProduct] = useState(COIN_PRODUCTS[1])
@@ -22,6 +47,7 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
   const [brickReady, setBrickReady] = useState(false)
   const [paymentResult, setPaymentResult] = useState(null)
   const [pixEmail, setPixEmail] = useState(profile?.email || '')
+  const [watchingAd, setWatchingAd] = useState(false)
   const pixResultRef = useRef(null)
   const brickRef = useRef(null)
   const brickId = useId().replace(/:/g, '')
@@ -32,6 +58,64 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
   function handleApproved(coins) {
     toast.success(`${coins} moedas creditadas`)
     onPurchased?.(coins)
+  }
+
+  async function handleWatchAd() {
+    if (watchingAd) return
+    if (!APPLIXIR_API_KEY) {
+      toast.info('Anúncios recompensados chegam em breve por aqui.')
+      return
+    }
+
+    setWatchingAd(true)
+    let adViewId = null
+    try {
+      const { data, error } = await supabase.rpc('request_rewarded_ad')
+      if (error) throw error
+      adViewId = data
+
+      await loadApplixirSdk()
+
+      window.initializeAndOpenPlayer({
+        apiKey: APPLIXIR_API_KEY,
+        injectionElementId: AD_CONTAINER_ID,
+        adStatusCallbackFn: async (status) => {
+          if (status?.type === 'complete') {
+            try {
+              const { data: newBalance, error: completeError } = await supabase.rpc('complete_rewarded_ad', { p_ad_view_id: adViewId })
+              if (completeError) throw completeError
+              handleApproved(AD_REWARD_COINS)
+            } catch (err) {
+              console.error('complete_rewarded_ad:', err)
+              toast.error('Assistiu o vídeo, mas não deu pra creditar agora. Tenta de novo.')
+            } finally {
+              setWatchingAd(false)
+            }
+          } else if (status?.type === 'allAdsCompleted') {
+            // dispara ao final de qualquer anúncio, inclusive quando não teve
+            // vídeo disponível — não é sinal de recompensa, só de "acabou"
+            setWatchingAd(false)
+          } else if (status?.type === 'skipped' || status?.type === 'manuallyEnded') {
+            toast.info('Assista o vídeo até o fim para ganhar as moedas.')
+            setWatchingAd(false)
+          }
+        },
+        adErrorCallbackFn: (error) => {
+          console.error('Applixir ad error:', error?.getError?.() || error)
+          toast.error('Não tem anúncio disponível agora, tenta de novo mais tarde.')
+          setWatchingAd(false)
+        },
+      })
+    } catch (err) {
+      console.error('handleWatchAd:', err)
+      const msg = String(err?.message || '')
+      if (msg.includes('daily_cap_reached')) {
+        toast.info('Você já assistiu o máximo de anúncios hoje. Volta amanhã!')
+      } else {
+        toast.error('Não foi possível carregar o anúncio agora')
+      }
+      setWatchingAd(false)
+    }
   }
 
   useEffect(() => {
@@ -146,8 +230,8 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
     }
   }
 
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 20100, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+  return (
+    <div style={{ position: 'absolute', inset: 0, zIndex: 2300, background: 'rgba(10,10,15,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -196,6 +280,22 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
           ))}
         </div>
 
+        <button
+          onClick={handleWatchAd}
+          disabled={watchingAd}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
+            padding: '11px 0', borderRadius: 12, marginBottom: 16,
+            border: '1px solid rgba(108,99,255,0.3)', background: 'rgba(108,99,255,0.08)',
+            color: '#9f99ff', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700, cursor: 'pointer',
+            opacity: watchingAd ? 0.6 : 1,
+          }}
+        >
+          <PlayCircle size={16} />
+          {watchingAd ? 'Carregando anúncio...' : `Assistir vídeo e ganhar ${AD_REWARD_COINS} moedas grátis`}
+        </button>
+        <div id={AD_CONTAINER_ID} />
+
         <div style={{ padding: 12, borderRadius: 14, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.18)' }}>
           <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix imediato</p>
           <p style={{ margin: '4px 0 10px', color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Sans, sans-serif' }}>
@@ -238,7 +338,6 @@ export default function BuyCoinsModal({ profile, onClose, onPurchased }) {
           </>
         )}
       </motion.div>
-    </div>,
-    document.body
+    </div>
   )
 }
