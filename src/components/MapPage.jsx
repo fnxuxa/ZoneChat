@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapContainer, TileLayer, useMapEvents, Rectangle, Circle, useMap, ImageOverlay } from 'react-leaflet'
-import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing, ImagePlus, CalendarClock } from 'lucide-react'
+import { X, Info, Move, Crosshair, Users, Crown, AlertTriangle, Bell, BellRing, ImagePlus, CalendarClock, Star } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch, scoreSavedPlaceMatch } from '../lib/placeSearch'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import ClaimMapSlotPhotoModal from './ClaimMapSlotPhotoModal.jsx'
 import MapEventsLayer from './MapEventsLayer.jsx'
 import CreateMapEventModal from './CreateMapEventModal.jsx'
 import EditMapEventModal from './EditMapEventModal.jsx'
+import SponsoredEventModal from './SponsoredEventModal.jsx'
 
 
 const OVERLAP_THRESHOLD = 0.25
@@ -1129,6 +1130,8 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [claimingSlotAt, setClaimingSlotAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
   const [pickingEventPoint, setPickingEventPoint] = useState(false) // modo "toque no mapa pra marcar evento"
   const [creatingEventAt, setCreatingEventAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o modal
+  const [pickingSponsorPoint, setPickingSponsorPoint] = useState(false) // modo "toque no mapa pra anunciar"
+  const [sponsoringAt, setSponsoringAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o checkout
   const [editingEvent, setEditingEvent] = useState(null) // evento sendo editado pelo dono | null
   const [heatmapZones, setHeatmapZones] = useState([])
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
@@ -1919,7 +1922,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         />
         <MapFit />
         <MapSearchFocus target={searchTarget} />
-        <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint} />
+        <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint && !pickingSponsorPoint} />
         <HeatmapLayer zones={heatmapZones} />
         <MapSlotPhotoLayer />
         <MapEventsLayer profile={profile} onOpenGroup={onOpenGroup} onEditEvent={setEditingEvent} />
@@ -1930,6 +1933,10 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <ClaimSlotClickCatcher
           active={pickingEventPoint}
           onPick={(point) => { setCreatingEventAt(point); setPickingEventPoint(false) }}
+        />
+        <ClaimSlotClickCatcher
+          active={pickingSponsorPoint}
+          onPick={(point) => { setSponsoringAt(point); setPickingSponsorPoint(false) }}
         />
         <SelectionLayer active={isSelecting} onSelectionDone={handleSelectionDone} color={mapMode === 'select' ? zoneMeta.color : '#378ADD'} />
         <MyZoneLayer zone={myZone} mode={zoneMode} />
@@ -2079,6 +2086,38 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
           </button>
         </div>
       )}
+
+      <div
+        style={{
+          position: 'absolute',
+          top: isCompactMapUi ? (hasPremium(profile) ? 100 : 12) : (hasPremium(profile) ? 130 : 78),
+          right: 14,
+          zIndex: 1000,
+        }}
+      >
+        <button
+          onClick={() => {
+            setPickingSponsorPoint(true)
+            toast.info('Toque num ponto do mapa pra anunciar ali', { duration: 2500 })
+          }}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            border: `1px solid ${pickingSponsorPoint ? '#ffd166' : 'rgba(255,209,102,0.35)'}`,
+            background: pickingSponsorPoint ? 'rgba(255,209,102,0.2)' : 'rgba(26,26,38,0.88)',
+            color: '#ffd166',
+            borderRadius: 999,
+            padding: '7px 11px',
+            fontFamily: 'DM Sans, sans-serif',
+            fontSize: 12,
+            fontWeight: 800,
+            cursor: 'pointer',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+          }}
+        >
+          <Star size={13} />
+          {pickingSponsorPoint ? 'Toque no mapa...' : 'Anunciar no mapa'}
+        </button>
+      </div>
 
       {/* Zona ativa */}
       <AnimatePresence>
@@ -2234,6 +2273,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
             event={editingEvent}
             onClose={() => setEditingEvent(null)}
             onUpdated={() => setEditingEvent(null)}
+          />
+        )}
+        {sponsoringAt && (
+          <SponsoredEventModal
+            profile={profile}
+            lat={sponsoringAt.lat}
+            lng={sponsoringAt.lng}
+            onClose={() => setSponsoringAt(null)}
+            onCreated={() => setSponsoringAt(null)}
           />
         )}
       </AnimatePresence>
