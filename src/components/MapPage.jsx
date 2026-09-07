@@ -2038,63 +2038,55 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         ))}
       </div>
 
-      {hasPremium(profile) && (
-        <div style={{ position: 'absolute', top: isCompactMapUi ? 12 : 78, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
-          <button
-            onClick={() => {
-              setPickingSlotPoint(true)
-              toast.info('Toque num ponto do mapa pra colocar sua foto', { duration: 2500 })
-            }}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              border: `1px solid ${pickingSlotPoint ? '#9f99ff' : '#2a2a3d'}`,
-              background: pickingSlotPoint ? 'rgba(108,99,255,0.18)' : 'rgba(26,26,38,0.88)',
-              color: pickingSlotPoint ? '#9f99ff' : '#9a9ab0',
-              borderRadius: 999,
-              padding: '7px 11px',
-              fontFamily: 'DM Sans, sans-serif',
-              fontSize: 12,
-              fontWeight: 800,
-              cursor: 'pointer',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-            }}
-          >
-            <ImagePlus size={13} />
-            {pickingSlotPoint ? 'Toque no mapa...' : 'Colocar foto'}
-          </button>
-          <button
-            onClick={() => {
-              setPickingEventPoint(true)
-              toast.info('Toque num ponto do mapa pra marcar o evento', { duration: 2500 })
-            }}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              border: `1px solid ${pickingEventPoint ? '#00d4aa' : '#2a2a3d'}`,
-              background: pickingEventPoint ? 'rgba(0,212,170,0.18)' : 'rgba(26,26,38,0.88)',
-              color: pickingEventPoint ? '#00d4aa' : '#9a9ab0',
-              borderRadius: 999,
-              padding: '7px 11px',
-              fontFamily: 'DM Sans, sans-serif',
-              fontSize: 12,
-              fontWeight: 800,
-              cursor: 'pointer',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-            }}
-          >
-            <CalendarClock size={13} />
-            {pickingEventPoint ? 'Toque no mapa...' : 'Marcar evento'}
-          </button>
-        </div>
-      )}
-
-      <div
-        style={{
-          position: 'absolute',
-          top: isCompactMapUi ? (hasPremium(profile) ? 100 : 12) : (hasPremium(profile) ? 130 : 78),
-          right: 14,
-          zIndex: 1000,
-        }}
-      >
+      <div style={{ position: 'absolute', top: isCompactMapUi ? 12 : 78, right: 14, zIndex: 1000, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        {hasPremium(profile) && (
+          <>
+            <button
+              onClick={() => {
+                setPickingSlotPoint(true)
+                toast.info('Toque num ponto do mapa pra colocar sua foto', { duration: 2500 })
+              }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                border: `1px solid ${pickingSlotPoint ? '#9f99ff' : '#2a2a3d'}`,
+                background: pickingSlotPoint ? 'rgba(108,99,255,0.18)' : 'rgba(26,26,38,0.88)',
+                color: pickingSlotPoint ? '#9f99ff' : '#9a9ab0',
+                borderRadius: 999,
+                padding: '7px 11px',
+                fontFamily: 'DM Sans, sans-serif',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+              }}
+            >
+              <ImagePlus size={13} />
+              {pickingSlotPoint ? 'Toque no mapa...' : 'Colocar foto'}
+            </button>
+            <button
+              onClick={() => {
+                setPickingEventPoint(true)
+                toast.info('Toque num ponto do mapa pra marcar o evento', { duration: 2500 })
+              }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                border: `1px solid ${pickingEventPoint ? '#00d4aa' : '#2a2a3d'}`,
+                background: pickingEventPoint ? 'rgba(0,212,170,0.18)' : 'rgba(26,26,38,0.88)',
+                color: pickingEventPoint ? '#00d4aa' : '#9a9ab0',
+                borderRadius: 999,
+                padding: '7px 11px',
+                fontFamily: 'DM Sans, sans-serif',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+              }}
+            >
+              <CalendarClock size={13} />
+              {pickingEventPoint ? 'Toque no mapa...' : 'Marcar evento'}
+            </button>
+          </>
+        )}
         <button
           onClick={() => {
             setPickingSponsorPoint(true)
