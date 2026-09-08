@@ -214,8 +214,7 @@ function useNewProfilesCount(days = 7) {
   return count
 }
 
-function OnlineCounter() {
-  const count = useOnlineCount()
+function OnlineCounter({ count }) {
   if (count === null) return null
 
   return (
@@ -722,8 +721,7 @@ const SPONSOR_PITCH_TIERS = [
   { label: '1 mês', price: 'R$ 2.500' },
 ]
 
-function SponsorPitchSection({ onStart }) {
-  const onlineNow = useOnlineCount()
+function SponsorPitchSection({ onStart, onlineNow }) {
   const newThisWeek = useNewProfilesCount(7)
 
   return (
@@ -848,6 +846,7 @@ export default function SeoLandingPage({ page, onStart }) {
     applySeo(page)
   }, [page])
 
+  const onlineNow = useOnlineCount()
   const aboutSection = ABOUT_SECTIONS[page.canonical] || ABOUT_SECTIONS['/']
 
   return (
@@ -930,7 +929,7 @@ export default function SeoLandingPage({ page, onStart }) {
               </button>
               <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
             </motion.div>
-            <OnlineCounter />
+            <OnlineCounter count={onlineNow} />
             <div className="landing-keywords" aria-label="Tópicos">
               {['chat anônimo', 'chat aleatório', 'chat com desconhecidos', 'chat +18 consentido', 'comunidade local', 'stories privados', 'alternativa ao Omegle'].map((item) => (
                 <span key={item}>{item}</span>
@@ -1000,7 +999,7 @@ export default function SeoLandingPage({ page, onStart }) {
 
         <EventsFeatureSection onStart={onStart} />
 
-        <SponsorPitchSection onStart={onStart} />
+        <SponsorPitchSection onStart={onStart} onlineNow={onlineNow} />
 
         <UseCasesSection />
 
