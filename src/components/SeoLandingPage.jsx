@@ -20,6 +20,8 @@ import {
   Gift,
   Rocket,
   BellRing,
+  Star,
+  TrendingUp,
 } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
 import { supabase } from '../lib/supabaseClient'
@@ -43,6 +45,7 @@ const faqs = [
   ['Minha localização real aparece?', 'Não. O app trabalha com uma área selecionada no mapa, não com um pin exato da sua posição.'],
   ['O que é o passe premium de eventos?', 'Com o passe premium você marca um evento no mapa (festa, happy hour, treino, cinema e mais), define a duração e pode colocar uma foto no pin para divulgar. O pin some sozinho quando o horário termina.'],
   ['Preciso escolher uma área pra conversar?', 'Não necessariamente. Também tem o chat aleatório instantâneo: você cai direto numa conversa com quem também está disponível agora, sem selecionar zona.'],
+  ['Dá pra anunciar meu bar ou evento no mapa?', 'Sim. Qualquer pessoa pode colocar um pin de destaque (dourado, com foto) pra divulgar um comércio ou evento, escolhendo entre 3 dias, 5 dias, 1 semana ou 1 mês.'],
 ]
 
 const USE_CASES = [
@@ -192,6 +195,21 @@ function useOnlineCount() {
       channel.unsubscribe()
     }
   }, [])
+
+  return count
+}
+
+function useNewProfilesCount(days = 7) {
+  const [count, setCount] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc('count_new_profiles', { p_days: days }).then(({ data, error }) => {
+      if (error) { console.error('count_new_profiles:', error); return }
+      if (!cancelled) setCount(data)
+    })
+    return () => { cancelled = true }
+  }, [days])
 
   return count
 }
@@ -697,6 +715,111 @@ function EventsFeatureSection({ onStart }) {
   )
 }
 
+const SPONSOR_PITCH_TIERS = [
+  { label: '3 dias', price: 'R$ 500' },
+  { label: '5 dias', price: 'R$ 700' },
+  { label: '1 semana', price: 'R$ 900' },
+  { label: '1 mês', price: 'R$ 2.500' },
+]
+
+function SponsorPitchSection({ onStart }) {
+  const onlineNow = useOnlineCount()
+  const newThisWeek = useNewProfilesCount(7)
+
+  return (
+    <section id="anunciar" className="landing-section" style={{ borderTop: '1px solid rgba(255,209,102,0.15)' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 0.75fr)',
+          gap: 'clamp(24px, 4vw, 56px)',
+          alignItems: 'center',
+        }}
+      >
+        <div>
+          <div className="landing-section__head" style={{ marginBottom: 18 }}>
+            <p style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#ffd166' }}>
+              <Star size={13} /> Pra comércios e eventos
+            </p>
+            <h2>Coloque seu bar, evento ou negócio em destaque no mapa</h2>
+          </div>
+
+          <p style={{ fontFamily: 'DM Sans, sans-serif', fontSize: 15, lineHeight: 1.65, color: '#b8b8d0', maxWidth: 540, margin: '0 0 22px' }}>
+            Um pin dourado, com foto e nome do seu negócio, aparecendo primeiro pra quem tá navegando na região — sem precisar ser desenvolvedor nem configurar nada. Só escolher o ponto no mapa e pagar.
+          </p>
+
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 24 }}>
+            <div>
+              <p style={{ margin: 0, fontFamily: 'DM Mono, monospace', fontSize: 26, fontWeight: 700, color: '#00d4aa' }}>
+                {onlineNow === null ? '—' : onlineNow}
+              </p>
+              <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 12, color: '#8a8aa5' }}>
+                online agora
+              </p>
+            </div>
+            <div>
+              <p style={{ margin: 0, fontFamily: 'DM Mono, monospace', fontSize: 26, fontWeight: 700, color: '#9f99ff' }}>
+                {newThisWeek === null ? '—' : `+${newThisWeek}`}
+              </p>
+              <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 12, color: '#8a8aa5' }}>
+                pessoas novas essa semana
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10, marginBottom: 26 }}>
+            {SPONSOR_PITCH_TIERS.map((tier) => (
+              <div
+                key={tier.label}
+                style={{
+                  padding: '11px 12px', borderRadius: 12,
+                  border: '1px solid rgba(255,209,102,0.25)',
+                  background: 'rgba(255,209,102,0.05)',
+                }}
+              >
+                <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12, fontWeight: 700, color: '#e8e8f0' }}>{tier.label}</p>
+                <p style={{ margin: '2px 0 0', fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 700, color: '#ffd166' }}>{tier.price}</p>
+              </div>
+            ))}
+          </div>
+
+          <button onClick={onStart} className="landing-primary">
+            Anunciar meu negócio <ArrowRight size={17} />
+          </button>
+        </div>
+
+        <div
+          style={{
+            background: '#12121a',
+            border: '1px solid rgba(255,209,102,0.25)',
+            borderRadius: 20,
+            padding: 22,
+            boxShadow: '0 24px 70px rgba(0,0,0,0.45)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+            <TrendingUp size={16} color="#ffd166" />
+            <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12.5, fontWeight: 700, color: '#e8e8f0' }}>
+              Por que anunciar no mapa
+            </p>
+          </div>
+          {[
+            'Pin dourado com foto, aparece primeiro entre os eventos da região',
+            'Alcança quem já tá navegando ali perto, no momento certo',
+            'Sem contrato — escolhe os dias e paga só por isso',
+            'Configura sozinho, direto pelo app, em poucos minutos',
+          ].map((item) => (
+            <div key={item} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', marginTop: 12 }}>
+              <span style={{ width: 6, height: 6, borderRadius: 99, background: '#ffd166', flexShrink: 0, marginTop: 6 }} />
+              <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 13, color: '#c8c8dc', lineHeight: 1.5 }}>{item}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function UseCasesSection() {
   return (
     <section className="landing-section landing-section--usecases">
@@ -740,6 +863,7 @@ export default function SeoLandingPage({ page, onStart }) {
           <a href="/chat-anonimo">Chat anônimo</a>
           <a href="/chat-com-desconhecidos">Desconhecidos</a>
           <a href="/chat-18">Chat +18</a>
+          <a href="#anunciar" style={{ color: '#ffd166' }}>Anunciar</a>
           <a href="https://discord.gg/RzjSqSqjxJ" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ opacity: 0.8 }}><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 13.995 13.995 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
             Discord
@@ -875,6 +999,8 @@ export default function SeoLandingPage({ page, onStart }) {
         <ExtrasStrip />
 
         <EventsFeatureSection onStart={onStart} />
+
+        <SponsorPitchSection onStart={onStart} />
 
         <UseCasesSection />
 
