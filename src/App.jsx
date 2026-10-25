@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { supabase, supabaseConfigError } from './lib/supabaseClient'
+import { startVisiblePolling, getCachedSignedUrl } from './lib/polling'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
 import ConversationList from './components/ConversationList.jsx'
@@ -30,7 +31,7 @@ const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 
 const OVERLAP_THRESHOLD = 0.25
-const UNREAD_POLL_MS = 10000
+const UNREAD_POLL_MS = 30000
 const FIRST_RUN_TUTORIAL_KEY = 'zonechat-first-run-tutorial-v1'
 
 function playNotificationBeep() {
@@ -373,8 +374,8 @@ async function resolveAvatarUrl(value) {
   // Tenta assinar o valor como veio primeiro — é assim que a Comunidade e o
   // Chat resolvem avatar e funciona pra eles, então evita depender de o
   // caminho começar exatamente com "avatars/".
-  const direct = await supabase.storage.from('media').createSignedUrl(value, 3600)
-  if (direct.data?.signedUrl) return direct.data.signedUrl
+  const direct = await getCachedSignedUrl(supabase, 'media', value)
+  if (direct) return direct
 
   // Se falhou, pode ser que "value" seja uma URL completa (já assinada antes,
   // ou pública) em vez de um caminho cru — extrai só o caminho dentro do
@@ -390,9 +391,7 @@ async function resolveAvatarUrl(value) {
   }
   if (normalized === value) return null
 
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(normalized, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+  return getCachedSignedUrl(supabase, 'media', normalized)
 }
 
 // Muita gente nunca define um "avatar" propriamente, só sobe fotos em
@@ -412,9 +411,7 @@ async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
       .limit(1)
       .maybeSingle()
     if (!data?.storage_path) return null
-    const { data: signed, error } = await supabase.storage.from('media').createSignedUrl(data.storage_path, 3600)
-    if (error) return null
-    return signed?.signedUrl || null
+    return getCachedSignedUrl(supabase, 'media', data.storage_path)
   } catch (err) {
     if (!String(err?.message || '').includes('profile_photos')) {
       console.error('resolveDisplayAvatarUrl:', err)
@@ -611,8 +608,7 @@ export default function App() {
     if (!profile) return
     setNotificationPrefs(getNotificationPrefs(profile))
     fetchUnread()
-    const u = setInterval(fetchUnread, UNREAD_POLL_MS)
-    return () => { clearInterval(u) }
+    return startVisiblePolling(fetchUnread, UNREAD_POLL_MS)
   }, [profile])
 
   useEffect(() => {

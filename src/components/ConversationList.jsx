@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MessageCircle, ArrowLeft, RefreshCw, Bell, BellOff, Star, VolumeX, Users, Trash2, CheckSquare2, Square, Search } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { startVisiblePolling } from '../lib/polling'
 import { toast } from 'sonner'
 import {
   getFavoriteConversationIds,
@@ -23,8 +24,22 @@ import {
   toggleStoryLike,
 } from '../lib/stories'
 
-const POLL_INTERVAL = 10000
+const POLL_INTERVAL = 30000
 const inboxCache = new Map()
+
+// Se o RPC get_conversation_summaries ainda nao existe no banco, cai no caminho antigo.
+let summaryRpcMissing = false
+
+// Evita regerar signed URL do mesmo avatar a cada poll.
+const avatarUrlCache = new Map()
+async function resolveAvatarCached(value) {
+  if (!value) return null
+  const hit = avatarUrlCache.get(value)
+  if (hit && hit.expiresAt > Date.now()) return hit.url
+  const url = await resolveAvatarUrl(value)
+  if (url) avatarUrlCache.set(value, { url, expiresAt: Date.now() + 50 * 60 * 1000 })
+  return url
+}
 
 function getMessagePreview(lastMsg) {
   if (!lastMsg) return 'Nenhuma mensagem ainda'
@@ -381,14 +396,15 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   }, [profile?.id])
 
   function startPolling() {
-    pollRef.current = setInterval(() => {
+    stopPolling()
+    pollRef.current = startVisiblePolling(() => {
       if (mountedRef.current) fetchItems(true)
     }, POLL_INTERVAL)
   }
 
   function stopPolling() {
     if (pollRef.current) {
-      clearInterval(pollRef.current)
+      pollRef.current()
       pollRef.current = null
     }
   }
@@ -413,40 +429,70 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
 
       if (error || !convData || !mountedRef.current) return
 
+      // Perfis de todos os outros usuarios em 1 query (em vez de 1 por conversa)
+      const otherIds = [...new Set(convData.map((conv) => (conv.user_a === profile.id ? conv.user_b : conv.user_a)))]
+      const profileById = {}
+      if (otherIds.length > 0) {
+        const { data: otherProfiles } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_color, avatar_url, gender, last_seen_at')
+          .in('id', otherIds)
+        for (const p of otherProfiles || []) profileById[p.id] = p
+      }
+
+      // Ultima mensagem + nao lidas de todas as conversas em 1 RPC (fallback: queries por conversa)
+      const summaryByConv = {}
+      let summariesOk = false
+      if (convData.length > 0 && !summaryRpcMissing) {
+        const { data: summaries, error: summaryError } = await supabase.rpc('get_conversation_summaries')
+        if (summaryError) {
+          summaryRpcMissing = true
+        } else {
+          summariesOk = true
+          for (const row of summaries || []) summaryByConv[row.conversation_id] = row
+        }
+      }
+
       const conversationEntries = await Promise.all(
         convData.map(async (conv) => {
           const otherId = conv.user_a === profile.id ? conv.user_b : conv.user_a
-          const { data: otherProfile } = await supabase
-            .from('profiles')
-            .select('id, username, avatar_color, avatar_url, gender, last_seen_at')
-            .eq('id', otherId)
-            .single()
+          const otherProfile = profileById[otherId] || null
 
-          const { data: lastMsgs } = await supabase
-            .from('messages')
-            .select('id, content, type, created_at, sender_id, read_by')
-            .eq('conversation_id', conv.id)
-            .order('created_at', { ascending: false })
-            .limit(1)
+          let lastMsg = null
+          let unreadCount = 0
+          if (summariesOk) {
+            const summary = summaryByConv[conv.id]
+            lastMsg = summary?.last_message || null
+            unreadCount = summary?.unread_count || 0
+          } else {
+            const { data: lastMsgs } = await supabase
+              .from('messages')
+              .select('id, content, type, created_at, sender_id, read_by')
+              .eq('conversation_id', conv.id)
+              .order('created_at', { ascending: false })
+              .limit(1)
+            lastMsg = lastMsgs?.[0] || null
 
-          const { count } = await supabase
-            .from('messages')
-            .select('id', { count: 'exact', head: true })
-            .eq('conversation_id', conv.id)
-            .neq('sender_id', profile.id)
-            .not('read_by', 'cs', `{"${profile.id}"}`)
+            const { count } = await supabase
+              .from('messages')
+              .select('id', { count: 'exact', head: true })
+              .eq('conversation_id', conv.id)
+              .neq('sender_id', profile.id)
+              .not('read_by', 'cs', `{"${profile.id}"}`)
+            unreadCount = count || 0
+          }
 
           return {
             ...conv,
             type: 'conversation',
             other_profile: otherProfile ? {
               ...otherProfile,
-              avatar_signed_url: await resolveAvatarUrl(otherProfile.avatar_url),
+              avatar_signed_url: await resolveAvatarCached(otherProfile.avatar_url),
               intent: conv.intent || 'normal',
             } : otherProfile,
-            last_message: lastMsgs?.[0] || null,
-            unread_count: count || 0,
-            sort_time: lastMsgs?.[0]?.created_at || conv.created_at,
+            last_message: lastMsg,
+            unread_count: unreadCount,
+            sort_time: lastMsg?.created_at || conv.created_at,
           }
         })
       )

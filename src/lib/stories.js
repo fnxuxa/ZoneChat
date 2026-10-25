@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { getCachedSignedUrl } from './polling'
 
 const SYSTEM_MESSAGE_TYPES = new Set(['system', 'adult_request', 'adult_response'])
 
@@ -18,16 +19,14 @@ function normalizeAvatarStoragePath(value) {
 
 export async function getSignedStoryUrl(storagePath, ttl = 3600) {
   if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, ttl)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+  return getCachedSignedUrl(supabase, 'media', storagePath, ttl)
 }
 
 export async function resolveAvatarUrl(value) {
   if (!value) return null
   const normalized = normalizeAvatarStoragePath(value)
   if (!normalized?.startsWith('avatars/')) return normalized
-  return getSignedStoryUrl(normalized)
+  return getSignedStoryUrl(normalized, 12 * 3600)
 }
 
 function groupAudienceRows(rows, profileMap) {

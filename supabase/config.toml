@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.admin-list-community-posts]
 verify_jwt = false
+
+[functions.cleanup-expired-media]
+verify_jwt = false

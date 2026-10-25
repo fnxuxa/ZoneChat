@@ -16,6 +16,7 @@ import { X, ImagePlus, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { MAP_SLOT_RADIUS_OPTIONS_M, distanceMeters, neighboringCellKeys, findCollidingSlot, indexCellKey } from '../lib/geo'
+import { compressImageFile } from '../lib/imageCompress'
 
 const MIN_CHANGE_INTERVAL_MS = 60 * 60 * 1000 // 1h — protege a fila de moderação, não é mecânica de engajamento
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp']
@@ -103,9 +104,10 @@ export default function ClaimMapSlotPhotoModal({ profile, lat, lng, onClose, onC
         return
       }
 
-      const ext = file.name?.split('.').pop() || 'jpg'
+      const upPhoto = await compressImageFile(file)
+      const ext = upPhoto.name?.split('.').pop() || 'jpg'
       const storagePath = `map-slots/${profile.id}/${Date.now()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('media').upload(storagePath, file, { contentType: file.type })
+      const { error: upErr } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
       if (upErr) throw upErr
 
       const { error: insertError } = await supabase.from('map_slot_photos').insert({

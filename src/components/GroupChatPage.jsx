@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle, Flag, Camera, Pin, Lock, Check, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { compressImageFile } from '../lib/imageCompress'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
 import { sendPushNotification } from '../lib/pushNotifications'
@@ -10,7 +11,7 @@ const GROUP_SCALE_COLORS = {
   bairro: '#00d4aa', cidade: '#6c63ff', estado: '#ffa94d',
   país: '#ff6b6b', continente: '#f06595', mundo: '#888780', unknown: '#7a7a9a',
 }
-const MAX_FILE_MB = 50
+const MAX_FILE_MB = 20
 const TOPIC_LABELS = {
   geral: 'Geral',
   eventos: 'Eventos',
@@ -407,9 +408,10 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
     setUploadingCover(true)
     try {
-      const ext = file.name?.split('.').pop() || 'jpg'
+      const upFile = await compressImageFile(file)
+      const ext = upFile.name?.split('.').pop() || 'jpg'
       const storagePath = `group-covers/${group.id}/${Date.now()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('media').upload(storagePath, file, { contentType: file.type })
+      const { error: upErr } = await supabase.storage.from('media').upload(storagePath, upFile, { contentType: upFile.type, cacheControl: '31536000' })
       if (upErr) throw upErr
       const { error } = await supabase.from('region_groups').update({ cover_photo_path: storagePath }).eq('id', group.id)
       if (error) throw error
@@ -572,12 +574,13 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
 
     setUploading(true)
     try {
+      if (isImage) file = await compressImageFile(file)
       const ext = file.name?.split('.').pop() || 'webm'
       const storagePath = `groups/${group.id}/${Date.now()}.${ext}`
 
       const { error: upErr } = await supabase.storage
         .from('media')
-        .upload(storagePath, file, { contentType: file.type })
+        .upload(storagePath, file, { contentType: file.type, cacheControl: '31536000' })
       if (upErr) throw upErr
 
       const type = isImage ? 'image' : isVideo ? 'video' : 'audio'

@@ -12,6 +12,7 @@ import PollWidget from './PollWidget.jsx'
 import MapSlotPhotoLayer from './MapSlotPhotoLayer.jsx'
 import ClaimMapSlotPhotoModal from './ClaimMapSlotPhotoModal.jsx'
 import MapEventsLayer from './MapEventsLayer.jsx'
+import { startVisiblePolling } from '../lib/polling'
 import CreateMapEventModal from './CreateMapEventModal.jsx'
 import EditMapEventModal from './EditMapEventModal.jsx'
 import SponsoredEventModal from './SponsoredEventModal.jsx'
@@ -22,7 +23,9 @@ const INITIAL_MAP_CENTER = [15, 0]
 const INITIAL_MAP_ZOOM = 3
 const WORLD_BOUNDS = [[-85.05112878, -180], [85.05112878, 180]]
 const HEATMAP_CELL_DEG = 18
-const HEATMAP_REFRESH_MS = 45000
+const HEATMAP_REFRESH_MS = 5 * 60 * 1000
+// Vira true se o RPC get_heatmap_cells nao existir no banco (usa a query antiga).
+let heatmapRpcMissing = false
 const MIN_ZONE_KM2 = 2
 const FREE_MAX_ZONE_KM2 = 650000
 const PREMIUM_MAX_ZONE_KM2 = 2500000
@@ -39,7 +42,7 @@ const FREE_ACTIVE_GROUP_LIMIT = 1
 const PREMIUM_ACTIVE_GROUP_LIMIT = 5
 const ADMIN_MAX_GROUP_KM2 = 20000000
 const ADMIN_ACTIVE_GROUP_LIMIT = 50
-const AREA_ALERT_POLL_MS = 60000
+const AREA_ALERT_POLL_MS = 120000
 const AREA_TUTORIAL_KEY = 'zonechat-map-tutorial-v2'
 const AREA_ALERT_KEY_PREFIX = 'zonechat-area-alert'
 const ZONE_MODES = {
@@ -796,10 +799,9 @@ function MyZoneLayer({ zone, mode = 'normal' }) {
   return <Rectangle bounds={[[zone.south, zone.west], [zone.north, zone.east]]} pathOptions={{ color: meta.color, weight: 2, dashArray: '6 3', fillColor: meta.color, fillOpacity: mode === 'adult' ? 0.12 : 0.08 }} />
 }
 
-function HeatmapLayer({ zones }) {
-  if (!zones.length) return null
-
-  const cells = zones.reduce((acc, zone) => {
+// Agrega zonas em celulas da grade grossa (usado so no fallback sem RPC).
+function zonesToHeatmapCells(zones) {
+  return Object.values(zones.reduce((acc, zone) => {
     const bounds = zone.bounds
     if (!bounds) return acc
     const lat = (bounds.north + bounds.south) / 2
@@ -810,7 +812,13 @@ function HeatmapLayer({ zones }) {
     acc[key] = acc[key] || { lat: cellLat, lng: cellLng, count: 0 }
     acc[key].count += 1
     return acc
-  }, {})
+  }, {}))
+}
+
+function HeatmapLayer({ cells: cellList }) {
+  if (!cellList.length) return null
+
+  const cells = cellList
 
   const maxCount = Math.max(...Object.values(cells).map(cell => cell.count))
 
@@ -1133,7 +1141,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   const [pickingSponsorPoint, setPickingSponsorPoint] = useState(false) // modo "toque no mapa pra anunciar"
   const [sponsoringAt, setSponsoringAt] = useState(null) // { lat, lng } | null — ponto escolhido, abre o checkout
   const [editingEvent, setEditingEvent] = useState(null) // evento sendo editado pelo dono | null
-  const [heatmapZones, setHeatmapZones] = useState([])
+  const [heatmapCells, setHeatmapCells] = useState([])
   const [myZoneExpiresAt, setMyZoneExpiresAt] = useState(null)
   const [myZoneStartedAt, setMyZoneStartedAt] = useState(null)
   const [freeChangesLeft, setFreeChangesLeft] = useState(FREE_ZONE_CHANGES_START)
@@ -1250,16 +1258,10 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   }, [profile?.id, myZone, zoneMode])
 
   useEffect(() => {
+    // Sem realtime em `zones`: cada mudanca de zona de qualquer usuario fazia todos os
+    // clientes baixarem o heatmap de novo. Polling lento + pausa com a aba oculta basta.
     loadHeatmapZones()
-    const interval = setInterval(loadHeatmapZones, HEATMAP_REFRESH_MS)
-    const channel = supabase
-      .channel('map:zones-heatmap')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'zones' }, loadHeatmapZones)
-      .subscribe()
-    return () => {
-      clearInterval(interval)
-      channel.unsubscribe()
-    }
+    return startVisiblePolling(loadHeatmapZones, HEATMAP_REFRESH_MS)
   }, [])
 
   useEffect(() => {
@@ -1303,10 +1305,9 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
 
   useEffect(() => {
     if (!myZone || !areaAlertEnabled) return
-    const interval = setInterval(() => {
+    return startVisiblePolling(() => {
       checkAreaAlert(myZone)
     }, AREA_ALERT_POLL_MS)
-    return () => clearInterval(interval)
   }, [myZone, areaAlertEnabled, zoneMode, profile?.id])
 
   async function loadMyZone() {
@@ -1390,6 +1391,15 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
   }
 
   async function loadHeatmapZones() {
+    // Agregacao no servidor: devolve so as celulas (poucos KB). Fallback abaixo se o RPC nao existir.
+    if (!heatmapRpcMissing) {
+      const { data: cells, error: rpcError } = await supabase.rpc('get_heatmap_cells', { cell_deg: HEATMAP_CELL_DEG })
+      if (!rpcError && Array.isArray(cells)) {
+        setHeatmapCells(cells)
+        return
+      }
+      heatmapRpcMissing = true
+    }
     let { data, error } = await supabase
       .from('zones')
       .select('user_id, bounds, expires_at, is_active, zone_mode')
@@ -1400,7 +1410,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         .select('user_id, bounds, is_active')
         .eq('is_active', true))
     }
-    if (data) setHeatmapZones(data.filter(isActiveRecord))
+    if (data) setHeatmapCells(zonesToHeatmapCells(data.filter(isActiveRecord)))
   }
 
   async function handleSelectionDone(bounds, options = {}) {
@@ -1923,7 +1933,7 @@ export default function MapPage({ profile, myZone, setMyZone, setMyZoneMode, set
         <MapFit />
         <MapSearchFocus target={searchTarget} />
         <NavGuard active={mapMode === 'navigate' && !pickingSlotPoint && !pickingEventPoint && !pickingSponsorPoint} />
-        <HeatmapLayer zones={heatmapZones} />
+        <HeatmapLayer cells={heatmapCells} />
         <MapSlotPhotoLayer />
         <MapEventsLayer profile={profile} onOpenGroup={onOpenGroup} onEditEvent={setEditingEvent} />
         <ClaimSlotClickCatcher

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { compressImageFile, AVATAR_COMPRESS } from '../lib/imageCompress'
 import { motion } from 'framer-motion'
 import {
   Camera,
@@ -417,10 +418,11 @@ export default function ProfilePage({
 
     setUploadingAvatar(true)
     try {
-      const ext = file.name.split('.').pop()
+      const upFile = await compressImageFile(file, AVATAR_COMPRESS)
+      const ext = upFile.name.split('.').pop()
       const path = `avatars/${profile.id}.${ext}`
-      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
-        contentType: file.type,
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, upFile, {
+        contentType: upFile.type,
         upsert: true,
       })
       if (uploadError) throw uploadError
@@ -461,12 +463,14 @@ export default function ProfilePage({
     setUploadingSlot(position)
     try {
       const previousPhoto = profilePhotos.find((photo) => photo.position === position)
-      const ext = file.name.split('.').pop()
+      const upFile = await compressImageFile(file)
+      const ext = upFile.name.split('.').pop()
       const path = `profile_photos/${profile.id}/${position}-${Date.now()}-${crypto.randomUUID()}.${ext}`
 
-      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
-        contentType: file.type,
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, upFile, {
+        contentType: upFile.type,
         upsert: false,
+        cacheControl: '31536000',
       })
       if (uploadError) throw uploadError
 
@@ -618,10 +622,12 @@ export default function ProfilePage({
     if (!storyFile || submittingStory) return
     setSubmittingStory(true)
     try {
-      const ext = storyFile.name.split('.').pop() || 'jpg'
+      const upStory = await compressImageFile(storyFile)
+      const ext = upStory.name.split('.').pop() || 'jpg'
       const path = `stories/${profile.id}/${Date.now()}_${sanitizeStoryFileName(storyFile.name)}.${ext}`
-      const { error: uploadError } = await supabase.storage.from('media').upload(path, storyFile, {
-        contentType: storyFile.type,
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, upStory, {
+        contentType: upStory.type,
+        cacheControl: '31536000',
         upsert: false,
       })
       if (uploadError) throw uploadError

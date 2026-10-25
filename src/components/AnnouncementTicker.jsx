@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import { startVisiblePolling } from '../lib/polling'
 
-const REFRESH_MS = 5 * 60 * 1000
+const REFRESH_MS = 10 * 60 * 1000
 const MAX_SESSION_LOOPS = 3
 const DISPLAY_MS = 8000
 
@@ -104,11 +105,11 @@ export default function AnnouncementTicker({ compact = false }) {
     }
 
     load()
-    const interval = setInterval(load, REFRESH_MS)
+    const stopPolling = startVisiblePolling(load, REFRESH_MS)
 
     return () => {
       cancelled = true
-      clearInterval(interval)
+      stopPolling()
     }
   }, [])
 

@@ -14,6 +14,7 @@ import { X, Star, ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
+import { compressImageFile } from '../lib/imageCompress'
 
 // Mesmos IDs/preços/dias da edge function create-sponsored-event-payment —
 // se mudar um lado, muda o outro também. Ajuste os valores de 7 e 30 dias
@@ -60,9 +61,10 @@ export default function SponsoredEventModal({ profile, lat, lng, onClose, onCrea
     if (!photoFile) return null
     setUploadingPhoto(true)
     try {
-      const ext = photoFile.name?.split('.').pop() || 'jpg'
+      const upPhoto = await compressImageFile(photoFile)
+          const ext = upPhoto.name?.split('.').pop() || 'jpg'
       const storagePath = `map-events/${profile.id}/sponsor-${Date.now()}.${ext}`
-      const { error } = await supabase.storage.from('media').upload(storagePath, photoFile, { contentType: photoFile.type })
+      const { error } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
       if (error) throw error
       return storagePath
     } finally {

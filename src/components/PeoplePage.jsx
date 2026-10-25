@@ -5,17 +5,17 @@ import { supabase } from '../lib/supabaseClient'
 import { toast } from 'sonner'
 import PublicProfileModal from './PublicProfileModal.jsx'
 import RandomMatchCard from './RandomMatchCard.jsx'
+import { getCachedSignedUrl } from '../lib/polling'
 
 async function resolveCoverUrl(storagePath) {
   if (!storagePath) return null
-  const { data } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  return data?.signedUrl || null
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
   if (avatarUrlValue) {
-    const { data } = await supabase.storage.from('media').createSignedUrl(avatarUrlValue, 3600)
-    if (data?.signedUrl) return data.signedUrl
+    const signedUrl = await getCachedSignedUrl(supabase, 'media', avatarUrlValue)
+    if (signedUrl) return signedUrl
   }
   if (!userId) return null
   try {
@@ -28,8 +28,7 @@ async function resolveDisplayAvatarUrl(userId, avatarUrlValue) {
       .limit(1)
       .maybeSingle()
     if (!photo?.storage_path) return null
-    const { data: signed } = await supabase.storage.from('media').createSignedUrl(photo.storage_path, 3600)
-    return signed?.signedUrl || null
+    return getCachedSignedUrl(supabase, 'media', photo.storage_path)
   } catch {
     return null
   }

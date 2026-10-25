@@ -14,8 +14,9 @@ import { Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { startVisiblePolling } from '../lib/polling'
 
-const REFRESH_MS = 30000
+const REFRESH_MS = 120000
 const INTERESTED_PREVIEW_LIMIT = 6
 
 function timeLabel(iso) {
@@ -122,8 +123,8 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
     }
 
     load()
-    const interval = setInterval(load, REFRESH_MS)
-    return () => { cancelled = true; clearInterval(interval) }
+    const stopPolling = startVisiblePolling(load, REFRESH_MS)
+    return () => { cancelled = true; stopPolling() }
   }, [viewBounds, profile?.id])
 
   async function toggleInterest(eventId) {

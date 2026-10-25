@@ -14,8 +14,9 @@ import { ImageOverlay, Marker, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { supabase } from '../lib/supabaseClient'
 import { photoLifeFraction } from '../lib/geo'
+import { startVisiblePolling } from '../lib/polling'
 
-const REFRESH_MS = 60000
+const REFRESH_MS = 180000
 
 // Abaixo desse zoom, a foto vira só uma bolinha marcando "tem foto aqui" —
 // mostrar o ImageOverlay real de longe é inútil, o raio geográfico dela vira
@@ -126,10 +127,10 @@ export default function MapSlotPhotoLayer() {
     }
 
     load()
-    const interval = setInterval(load, REFRESH_MS)
+    const stopPolling = startVisiblePolling(load, REFRESH_MS)
     return () => {
       cancelled = true
-      clearInterval(interval)
+      stopPolling()
     }
   }, [viewBounds])
 

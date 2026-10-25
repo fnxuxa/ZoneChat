@@ -4,6 +4,7 @@ import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban,
 import GiftPicker from './GiftPicker.jsx'
 import { getGiftById } from '../lib/giftsCatalog'
 import { supabase } from '../lib/supabaseClient'
+import { compressImageFile } from '../lib/imageCompress'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
 import {
@@ -27,7 +28,7 @@ import {
 } from '../lib/stories'
 import { sendPushNotification } from '../lib/pushNotifications'
 
-const MAX_FILE_MB = 50
+const MAX_FILE_MB = 20
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
 const SIGNED_URL_TTL = 3600 // 1 hora em segundos
@@ -992,13 +993,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     setUploading(true)
     try {
       markConversationEngaged(profile.id, target.id)
+      if (isImage) file = await compressImageFile(file)
       const ext = file.name?.split('.').pop() || 'webm'
-     
+
       const storagePath = `chats/${conversationId}/${Date.now()}.${ext}`
 
       const { error: upErr } = await supabase.storage
         .from('media')
-        .upload(storagePath, file, { contentType: file.type })
+        .upload(storagePath, file, { contentType: file.type, cacheControl: '31536000' })
       if (upErr) throw upErr
 
       const type = isImage ? 'image' : isVideo ? 'video' : 'audio'

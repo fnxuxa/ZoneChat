@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Flag, Heart, Image as ImageIcon, MessageCircle, BadgeCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { compressImageFile } from '../lib/imageCompress'
+import { isLikelyNsfw } from '../lib/nsfwCheck'
 import PublicProfileModal from './PublicProfileModal.jsx'
+import { startVisiblePolling, getCachedSignedUrl } from '../lib/polling'
 
 const COMMUNITY_ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const COMMUNITY_MAX_IMAGE_SIZE = 5 * 1024 * 1024
+const POST_COLUMNS = 'id, user_id, content, city, likes, created_at, image_url, is_nsfw'
 
 function sanitizeFileName(name) {
   const safe = String(name || 'imagem')
@@ -115,6 +119,10 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
   const [city, setCity] = useState('')
   const [imageFile, setImageFile] = useState(null)
   const [imagePreview, setImagePreview] = useState('')
+  const [imageNsfw, setImageNsfw] = useState(false)
+  const [nsfwLocked, setNsfwLocked] = useState(false)
+  const [checkingImage, setCheckingImage] = useState(false)
+  const [revealedIds, setRevealedIds] = useState(() => new Set())
   const [submitting, setSubmitting] = useState(false)
   const [likedIds, setLikedIds] = useState(() => new Set())
   const [ranking, setRanking] = useState([])
@@ -170,11 +178,9 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
   }, [])
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    return startVisiblePolling(() => {
       fetchPosts(1, false, true)
-    }, 30000)
-
-    return () => clearInterval(interval)
+    }, 3 * 60 * 1000)
   }, [])
 
   useEffect(() => {
@@ -196,8 +202,7 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
 
   useEffect(() => {
     fetchRanking()
-    const interval = setInterval(fetchRanking, 60000)
-    return () => clearInterval(interval)
+    return startVisiblePolling(fetchRanking, 5 * 60 * 1000)
   }, [])
 
   useEffect(() => {
@@ -224,10 +229,8 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
     const resolvedAuthors = await Promise.all(
       (authors || []).map(async (author) => {
         if (author.avatar_url) {
-          const { data } = await supabase.storage
-            .from('media')
-            .createSignedUrl(author.avatar_url, 3600)
-          if (data?.signedUrl) return { ...author, avatar_signed_url: data.signedUrl }
+          const signedUrl = await getCachedSignedUrl(supabase, 'media', author.avatar_url)
+          if (signedUrl) return { ...author, avatar_signed_url: signedUrl }
         }
 
         try {
@@ -240,8 +243,8 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
             .limit(1)
             .maybeSingle()
           if (!photo?.storage_path) return author
-          const { data: signed } = await supabase.storage.from('media').createSignedUrl(photo.storage_path, 3600)
-          return { ...author, avatar_signed_url: signed?.signedUrl || null }
+          const signedUrl = await getCachedSignedUrl(supabase, 'media', photo.storage_path)
+          return { ...author, avatar_signed_url: signedUrl || null }
         } catch {
           return author
         }
@@ -258,12 +261,16 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
   async function fetchPosts(nextPage = 1, append = false, silent = false) {
     if (!append && !silent) setLoadingPosts(true)
     try {
-      const { data, error } = await supabase
+      const runQuery = (cols) => supabase
         .from('community_posts')
-        .select('id, user_id, content, city, likes, created_at, image_url')
+        .select(cols)
         .eq('is_visible', true)
         .order('created_at', { ascending: false })
         .range((nextPage - 1) * 10, nextPage * 10 - 1)
+      let { data, error } = await runQuery(POST_COLUMNS)
+      if (error && String(error.message || '').includes('is_nsfw')) {
+        ;({ data, error } = await runQuery('id, user_id, content, city, likes, created_at, image_url'))
+      }
 
       if (error) throw error
 
@@ -349,8 +356,9 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
 
       let uploadedUrl = null
       if (imageFile) {
-        const filePath = `posts/${postUserId}/${Date.now()}_${sanitizeFileName(imageFile.name)}`
-        const { error: uploadError } = await supabase.storage.from('community-images').upload(filePath, imageFile, { upsert: false })
+        const upImage = await compressImageFile(imageFile)
+        const filePath = `posts/${postUserId}/${Date.now()}_${sanitizeFileName(upImage.name)}`
+        const { error: uploadError } = await supabase.storage.from('community-images').upload(filePath, upImage, { upsert: false, cacheControl: '31536000' })
         if (uploadError) throw uploadError
         const { data } = supabase.storage.from('community-images').getPublicUrl(filePath)
         uploadedUrl = data?.publicUrl || null
@@ -361,13 +369,22 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
         city: city.trim() || null,
         user_id: postUserId,
         image_url: uploadedUrl,
+        is_nsfw: Boolean(uploadedUrl && imageNsfw),
       }
 
-      const { data: insertedPost, error } = await supabase
+      let { data: insertedPost, error } = await supabase
         .from('community_posts')
         .insert(payload)
-        .select('id, user_id, content, city, likes, created_at, image_url')
+        .select(POST_COLUMNS)
         .single()
+      if (error && String(error.message || '').includes('is_nsfw')) {
+        const { is_nsfw: _ignored, ...legacyPayload } = payload
+        ;({ data: insertedPost, error } = await supabase
+          .from('community_posts')
+          .insert(legacyPayload)
+          .select('id, user_id, content, city, likes, created_at, image_url')
+          .single())
+      }
       if (error) throw error
 
       if (insertedPost) {
@@ -378,6 +395,8 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
       setContent('')
       setCity('')
       setImageFile(null)
+      setImageNsfw(false)
+      setNsfwLocked(false)
       if (imagePreview) URL.revokeObjectURL(imagePreview)
       setImagePreview('')
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -531,6 +550,16 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
 
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
+    setImageNsfw(false)
+    setNsfwLocked(false)
+    setCheckingImage(true)
+    isLikelyNsfw(file).then((flagged) => {
+      if (flagged) {
+        setImageNsfw(true)
+        setNsfwLocked(true)
+        toast.info('Imagem sensível detectada: o post será publicado com aviso +18 e borrado.')
+      }
+    }).finally(() => setCheckingImage(false))
   }
 
   const rankingMax = ranking[0]?.count || 1
@@ -603,17 +632,23 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
                   <ImageIcon size={14} />
                   Imagem
                 </button>
-                <button type="button" onClick={handleSubmitPost} className="btn-primary text-sm" disabled={!content.trim() || submitting}>
-                  {submitting ? 'Publicando...' : 'Publicar'}
+                <button type="button" onClick={handleSubmitPost} className="btn-primary text-sm" disabled={!content.trim() || submitting || checkingImage}>
+                  {submitting ? 'Publicando...' : checkingImage ? 'Verificando imagem...' : 'Publicar'}
                 </button>
               </div>
               {imagePreview && (
                 <div style={{ marginTop: 10, position: 'relative', width: 'fit-content', maxWidth: '100%' }}>
-                  <img src={imagePreview} alt="preview" style={{ display: 'block', width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: 160, borderRadius: 10 }} />
+                  <img src={imagePreview} alt="preview" style={{ display: 'block', width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: 160, borderRadius: 10, filter: imageNsfw ? 'blur(14px)' : 'none' }} />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, color: imageNsfw ? '#ff7a7a' : '#7a7a9a', fontSize: 12, fontFamily: 'DM Sans, sans-serif' }}>
+                    <input type="checkbox" checked={imageNsfw} disabled={nsfwLocked} onChange={(event) => setImageNsfw(event.target.checked)} />
+                    {nsfwLocked ? 'Conteúdo +18 (detectado automaticamente)' : 'Marcar imagem como +18'}
+                  </label>
                   <button
                     type="button"
                     onClick={() => {
                       setImageFile(null)
+                      setImageNsfw(false)
+                      setNsfwLocked(false)
                       if (imagePreview) URL.revokeObjectURL(imagePreview)
                       setImagePreview('')
                       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -681,12 +716,22 @@ export default function CommunityPage({ profile, onNavigateToLogin, onOpenChat, 
                   </div>
                 )}
                 {post.image_url && (
-                  <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', background: '#0f0f18', border: '1px solid #242436' }}>
+                  <div style={{ marginTop: 10, borderRadius: 12, overflow: 'hidden', background: '#0f0f18', border: '1px solid #242436', position: 'relative' }}>
                     <img
                       src={post.image_url}
                       alt={post.city || 'post da comunidade'}
-                      style={{ display: 'block', width: '100%', maxWidth: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', background: '#0f0f18' }}
+                      style={{ display: 'block', width: '100%', maxWidth: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', background: '#0f0f18', filter: post.is_nsfw && !revealedIds.has(post.id) ? 'blur(28px)' : 'none', transform: post.is_nsfw && !revealedIds.has(post.id) ? 'scale(1.1)' : 'none' }}
                     />
+                    {post.is_nsfw && !revealedIds.has(post.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setRevealedIds((prev) => new Set(prev).add(post.id))}
+                        style={{ position: 'absolute', inset: 0, width: '100%', border: 0, background: 'rgba(10,10,15,0.45)', color: '#fff', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, fontFamily: 'DM Sans, sans-serif' }}
+                      >
+                        <span style={{ border: '2px solid #ff4d4d', color: '#ff4d4d', borderRadius: 8, padding: '2px 10px', fontWeight: 800, fontSize: 16 }}>+18</span>
+                        <span style={{ fontSize: 12 }}>Conteúdo sensível. Toque para ver (apenas maiores de 18).</span>
+                      </button>
+                    )}
                   </div>
                 )}
                 <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

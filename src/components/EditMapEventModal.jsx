@@ -12,6 +12,7 @@ import { X, CalendarClock, ImagePlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { EVENT_CATEGORIES, eventCategoryGlyphSvg } from '../lib/eventCategories'
+import { compressImageFile } from '../lib/imageCompress'
 
 const DURATION_OPTIONS = [
   { label: '1h', minutes: 60 },
@@ -82,9 +83,10 @@ export default function EditMapEventModal({ event, onClose, onUpdated }) {
     try {
       let nextPhotoPath = photoPath
       if (photoFile) {
-        const ext = photoFile.name?.split('.').pop() || 'jpg'
+        const upPhoto = await compressImageFile(photoFile)
+          const ext = upPhoto.name?.split('.').pop() || 'jpg'
         const storagePath = `map-events/${event.user_id}/${Date.now()}.${ext}`
-        const { error: upErr } = await supabase.storage.from('media').upload(storagePath, photoFile, { contentType: photoFile.type })
+        const { error: upErr } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
         if (upErr) throw upErr
         nextPhotoPath = storagePath
       }
