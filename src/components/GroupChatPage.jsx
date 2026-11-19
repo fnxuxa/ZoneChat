@@ -641,7 +641,7 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
   )
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-zone-bg">
+    <div className="h-[100dvh] w-full flex flex-col bg-zone-bg overflow-hidden" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
         <button onClick={onBack} className="p-1.5 text-zone-muted hover:text-zone-text transition-colors">
@@ -993,7 +993,7 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       </AnimatePresence>
 
       {isMember && (
-        <div className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0">
+        <div className="flex items-center gap-2 px-4 py-3 border-t border-zone-border bg-zone-bg flex-shrink-0" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}>
           {recording ? (
             <AudioRecorder onRecorded={handleAudioRecorded} onCancel={() => setRecording(false)} />
           ) : (

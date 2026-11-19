@@ -1678,3 +1678,68 @@
   border: 2px solid rgba(108, 99, 255, 0.85);
   box-shadow: 0 0 0 2px rgba(10, 10, 15, 0.6), 0 4px 10px rgba(0, 0, 0, 0.4);
 }
+
+/* ── Mobile: ergonomia de toque ─────────────────────────────
+   iOS da zoom na pagina ao focar campo com fonte < 16px; forcamos 16px
+   em telas pequenas. touch-action remove o atraso/zoom de duplo toque. */
+@media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Landing no celular: cards compactos e carrossel de casos de uso ── */
+@media (max-width: 560px) {
+  .landing-feature {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    padding: 14px;
+  }
+
+  .landing-feature svg {
+    grid-row: 1 / span 2;
+    margin-top: 1px;
+  }
+
+  .landing-feature h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+  }
+
+  .landing-feature p {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .landing-usecase-grid {
+    display: flex !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 12px !important;
+    margin-left: -18px;
+    margin-right: -18px;
+    padding: 0 18px 8px;
+    scroll-padding: 0 18px;
+    scrollbar-width: none;
+  }
+
+  .landing-usecase-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .landing-usecase-grid > * {
+    flex: 0 0 84%;
+    scroll-snap-align: center;
+  }
+}

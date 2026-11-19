@@ -1038,7 +1038,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     : null
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-zone-bg relative overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-zone-bg relative overflow-hidden" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-zone-border bg-zone-bg/95 backdrop-blur flex-shrink-0">
         <button onClick={onBack} className="p-1.5 text-zone-muted hover:text-zone-text transition-colors">

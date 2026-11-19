@@ -744,6 +744,7 @@ function UseCasesSection() {
         <h2>Do rolê de hoje à dica de quem mora aí</h2>
       </div>
       <div
+        className="landing-usecase-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',

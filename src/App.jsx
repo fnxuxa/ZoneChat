@@ -852,12 +852,12 @@ export default function App() {
 
       {/* ── Header fixo ── */}
       <div style={{
-        flexShrink: 0, height: 52,
+        flexShrink: 0, minHeight: 'calc(52px + env(safe-area-inset-top, 0px))', boxSizing: 'border-box',
         position: 'relative',
         display: 'grid',
         gridTemplateColumns: '1fr auto 1fr',
         alignItems: 'center',
-        padding: '0 16px',
+        padding: 'env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px))',
         background: 'rgba(10,10,15,0.95)',
         borderBottom: '1px solid #2a2a3d',
         zIndex: 50,
@@ -901,7 +901,8 @@ export default function App() {
           )}
           <button
             onClick={() => supabase.auth.signOut()}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', padding: 4, display: 'flex' }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a9a', width: 40, height: 40, marginRight: -10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            aria-label="Sair"
           >
             <LogOut size={16} />
           </button>
@@ -958,6 +959,7 @@ export default function App() {
         flexShrink: 0,
         display: 'flex', alignItems: 'stretch',
         borderTop: '1px solid #2a2a3d',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         background: 'rgba(10,10,15,0.95)',
       }}>
         {TABS.map(({ id, label, Icon }) => {
@@ -971,7 +973,7 @@ export default function App() {
               style={{
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center', gap: 4,
-                padding: '10px 0',
+                padding: '10px 0', minHeight: 56,
                 background: tutorialTarget ? 'rgba(108,99,255,0.12)' : 'none',
                 border: 'none',
                 borderRadius: 14,

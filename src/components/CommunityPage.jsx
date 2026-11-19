@@ -836,6 +836,13 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
     brasil: 'Brasil',
   }
 
+  // Texto do campo acompanha a aba: cidade, estado ou Brasil.
+  const composerPlaceholder = scope === 'brasil'
+    ? 'O que tá rolando no Brasil?'
+    : scope === 'state'
+      ? `O que tá rolando em ${baseState || 'seu estado'}?`
+      : `O que tá rolando em ${viewPlace?.city || myPlace?.city || 'sua cidade'}?`
+
   const composerHint = !postTarget
     ? 'Escolha sua cidade para postar'
     : scope === 'brasil'
@@ -958,7 +965,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
             </span>
           )}
           {!isMine && (
-            <button type="button" onClick={() => submitCommunityReport(post.id)} title="Denunciar" style={{ background: 'none', border: 0, color: reportedIds.has(post.id) ? '#ff6b6b' : '#5f5f7a', cursor: 'pointer', padding: 4, display: 'flex' }}>
+            <button type="button" onClick={() => submitCommunityReport(post.id)} title="Denunciar" aria-label="Denunciar post" style={{ background: 'none', border: 0, color: reportedIds.has(post.id) ? '#ff6b6b' : '#5f5f7a', cursor: 'pointer', width: 36, height: 36, margin: '-8px -8px -8px 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Flag size={13} />
             </button>
           )}
@@ -1002,9 +1009,9 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {tab === 'mural' && (
-          <div style={{ display: 'grid', gap: 12, maxWidth: 640, margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, maxWidth: 640, margin: '0 auto' }}>
             {/* Local + alcance */}
-            <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
               {touring ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid rgba(255,209,102,0.4)', background: 'rgba(255,209,102,0.08)', borderRadius: 14, padding: '10px 12px' }}>
                   <Plane size={18} color="#ffd166" style={{ flexShrink: 0 }} />
@@ -1117,7 +1124,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
               <textarea
                 value={content}
                 onChange={(event) => setContent(event.target.value.slice(0, 280))}
-                placeholder={postTarget ? `O que tá rolando em ${postTarget.city}?` : 'O que tá rolando aí?'}
+                placeholder={composerPlaceholder}
                 rows={3}
                 style={{ width: '100%', resize: 'vertical', border: '1px solid #2a2a3d', borderRadius: 12, background: '#0a0a0f', color: '#e8e8f0', padding: 12, fontFamily: 'DM Sans, sans-serif', fontSize: 14, outline: 'none' }}
               />
@@ -1190,7 +1197,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
         )}
 
         {tab === 'ranking' && (
-          <div style={{ display: 'grid', gap: 12, maxWidth: 640, margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, maxWidth: 640, margin: '0 auto' }}>
             {rankingLoading ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
@@ -1225,7 +1232,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
         )}
 
         {tab === 'polls' && (
-          <div style={{ display: 'grid', gap: 14, maxWidth: 640, margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, maxWidth: 640, margin: '0 auto' }}>
             {pollLoading ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <div className="w-7 h-7 border-2 border-zone-accent border-t-transparent rounded-full animate-spin" />
