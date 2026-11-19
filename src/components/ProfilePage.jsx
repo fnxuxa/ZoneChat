@@ -169,6 +169,26 @@ export default function ProfilePage({
     ? new Date(profile.premium_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : null
   const boostActive = Boolean(profile?.boost_until && new Date(profile.boost_until).getTime() > Date.now())
+  const [boostStats, setBoostStats] = useState(null)
+
+  // Resultado do boost: visitas vindas da faixa "Em destaque" nas ultimas 24h.
+  useEffect(() => {
+    if (!profile?.id) return undefined
+    let cancelled = false
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    const countBy = (source) => supabase
+      .from('profile_visits')
+      .select('id', { count: 'exact', head: true })
+      .eq('viewed_id', profile.id)
+      .eq('source', source)
+      .gt('created_at', since)
+    Promise.all([countBy('boost_strip'), countBy('boost_chat')])
+      .then(([views, chats]) => {
+        if (!cancelled) setBoostStats({ views: views.count || 0, chats: chats.count || 0 })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [profile?.id])
   const boostUntilLabel = boostActive
     ? new Date(profile.boost_until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
@@ -1415,7 +1435,7 @@ export default function ProfilePage({
                 Impulsionar perfil
               </p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Fica em primeiro na lista "Pessoas" da sua área agora, sem precisar assinar nada.
+                Seu perfil em 1º na Sala +18 e na faixa "Em destaque agora" do mural.
               </p>
             </div>
             {boostActive && (
@@ -1428,9 +1448,14 @@ export default function ProfilePage({
 
           <div className="rounded-xl border border-[#9f99ff]/25 bg-[#9f99ff]/[0.06] p-3 flex items-center justify-between gap-3">
             <div>
-              <p className="text-zone-text text-xs font-body font-semibold">Boost de 30 min</p>
+              <p className="text-zone-text text-xs font-body font-semibold">Destaque de 30 min</p>
               <p className="text-[#c4bfff] text-sm font-body font-bold mt-0.5">R$ 2,90</p>
               <p className="text-zone-muted text-[10px] font-body mt-1">Ideal pra picos de movimento (sexta à noite, fim de semana).</p>
+              {boostStats && (boostStats.views > 0 || boostStats.chats > 0 || boostActive) && (
+                <p className="text-[#c4bfff] text-[11px] font-body font-semibold mt-2">
+                  Últimas 24h pelo destaque: {boostStats.views} {boostStats.views === 1 ? 'pessoa viu' : 'pessoas viram'} seu perfil · {boostStats.chats} {boostStats.chats === 1 ? 'conversa' : 'conversas'}
+                </p>
+              )}
             </div>
             <button onClick={() => setShowBoostModal(true)} className="btn-primary flex-shrink-0 px-4">
               {boostActive ? 'Renovar' : 'Impulsionar'}

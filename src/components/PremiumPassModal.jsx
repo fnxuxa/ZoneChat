@@ -7,7 +7,7 @@ import CheckoutPanel from './CheckoutPanel.jsx'
 import { PASS_PRODUCTS, PREMIUM_BENEFITS, formatBRL } from '../lib/products'
 
 export default function PremiumPassModal({ profile, onClose, reason = '' }) {
-  const [productId, setProductId] = useState('pass_7d')
+  const [productId, setProductId] = useState('pass_24h')
   const [busy, setBusy] = useState(false)
   const product = PASS_PRODUCTS.find((item) => item.id === productId) || PASS_PRODUCTS[0]
 
@@ -45,7 +45,7 @@ export default function PremiumPassModal({ profile, onClose, reason = '' }) {
           </div>
         ))}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${PASS_PRODUCTS.length}, 1fr)`, gap: 8, marginTop: 18 }}>
           {PASS_PRODUCTS.map((item) => {
             const active = item.id === productId
             return (

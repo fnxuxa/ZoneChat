@@ -6,7 +6,9 @@ import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
 import ConversationList from './components/ConversationList.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
 import CommunityPage from './components/CommunityPage.jsx'
-import { LogOut, Users2 } from 'lucide-react'
+import Sala18Page from './components/Sala18Page.jsx'
+import AdultLandingPage from './components/AdultLandingPage.jsx'
+import { Flame, LogOut, Users2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
 import {
@@ -297,6 +299,9 @@ function IconChat({ active }) {
     </svg>
   )
 }
+function IconSala({ active }) {
+  return <Flame className="w-5 h-5" strokeWidth={active ? 2.2 : 1.6} color={active ? '#ff4d6d' : 'currentColor'} />
+}
 function IconCommunity({ active }) {
   return <Users2 className="w-5 h-5" strokeWidth={active ? 2 : 1.6} />
 }
@@ -309,6 +314,7 @@ function IconProfile({ active }) {
 }
 
 const TABS = [
+  { id: 'sala',      label: 'Sala +18',  Icon: IconSala },
   { id: 'community', label: 'Mural',     Icon: IconCommunity },
   { id: 'convs',     label: 'Mensagens', Icon: IconChat },
   { id: 'profile',   label: 'Perfil',    Icon: IconProfile },
@@ -376,7 +382,8 @@ export default function App() {
   const [profile, setProfile] = useState(null)
   const [chatTarget, setChatTarget] = useState(null)
   const [groupTarget, setGroupTarget] = useState(null)
-  const [tab, setTab] = useState('community')
+  // Quem chega pela /chat-18 (busca +18) abre direto na Sala +18.
+  const [tab, setTab] = useState(landingPage?.canonical === '/chat-18' ? 'sala' : 'community')
   const [tutorialStep, setTutorialStep] = useState(null)
 
   const [unreadCount, setUnreadCount] = useState(0)
@@ -394,6 +401,7 @@ export default function App() {
   const chatTargetRef = useRef(null)
   const groupTargetRef = useRef(null)
   const pushSenderNamesRef = useRef({})
+  const adultSignupRef = useRef(false)
 
   function finishFirstRunTutorial() {
     if (profile?.id) {
@@ -450,6 +458,15 @@ export default function App() {
   }
 
   useEffect(() => { profileRef.current = profile }, [profile])
+
+  // "Online agora": heartbeat barato (1 update a cada 3 min com o app aberto).
+  // Online = last_active_at nos ultimos ~4-10 min (Sala +18, chat, mural).
+  useEffect(() => {
+    if (!profile?.id) return undefined
+    const beat = () => { supabase.rpc('touch_active').then(() => {}, () => {}) }
+    beat()
+    return startVisiblePolling(beat, 3 * 60 * 1000)
+  }, [profile?.id])
   useEffect(() => { tabRef.current = tab }, [tab])
   useEffect(() => { notificationPrefsRef.current = notificationPrefs }, [notificationPrefs])
   useEffect(() => { modeRef.current = mode }, [mode])
@@ -646,35 +663,19 @@ export default function App() {
     }
   }, [tab, tutorialStep])
 
+  // Contador do topo: pessoas online na Sala +18 (RPC agregado, a cada 3 min).
+  // Substitui o canal de Presence global, que avisava cada entrada/saida a
+  // todos os conectados e era um dos maiores gastos de cota (PLANO.md).
   useEffect(() => {
-    if (!profile?.id) return
-    const channel = supabase.channel('presence:online', {
-      config: { presence: { key: profile.id } },
-    })
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const rawState = channel.presenceState()
-        const nextPresence = {}
-        Object.entries(rawState).forEach(([userId, entries]) => {
-          const latest = Array.isArray(entries) ? entries[entries.length - 1] : null
-          nextPresence[userId] = latest || { user_id: userId, online_at: new Date().toISOString() }
-        })
-        setPresenceMap(nextPresence)
-        setOnlineCount(Object.keys(nextPresence).length)
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: profile.id,
-            username: profile.username,
-            online_at: new Date().toISOString(),
-          })
-        }
-      })
-    return () => {
-      channel.untrack()
-      channel.unsubscribe()
+    if (!profile?.id) return undefined
+    const load = () => {
+      supabase.rpc('sala18_count').then(({ data }) => {
+        const row = Array.isArray(data) ? data[0] : data
+        if (row) setOnlineCount(row.online || 0)
+      }, () => {})
     }
+    load()
+    return startVisiblePolling(load, 3 * 60 * 1000)
   }, [profile?.id])
 
   useEffect(() => {
@@ -752,7 +753,8 @@ export default function App() {
       setProfile(data)
       setMode(isBannedProfile(data) ? 'banned' : 'app')
     }
-    else setMode('onboarding')
+    // Entrada rapida +18 em andamento: o perfil esta sendo criado agora.
+    else if (!adultSignupRef.current) setMode('onboarding')
   }
 
   async function touchGuestLastSeen(userId) {
@@ -840,6 +842,23 @@ export default function App() {
     return <StaffStatusScreen title="Preparando staff" message={`Estado atual: ${mode || 'desconhecido'}`} />
   }
   if (mode === 'banned') return <BannedScreen profile={profile} />
+  if (mode === 'landing' && landingPage?.canonical === '/chat-18') {
+    return (
+      <AdultLandingPage
+        page={landingPage}
+        onLogin={() => setMode('login')}
+        onSignupStart={() => { adultSignupRef.current = true }}
+        onSignupEnd={() => { adultSignupRef.current = false }}
+        onEnter={(prof) => {
+          try { localStorage.setItem(getTutorialStorageKey(prof.id), 'done') } catch { /* ignore */ }
+          adultSignupRef.current = false
+          setProfile(prof)
+          setTab('sala')
+          setMode('app')
+        }}
+      />
+    )
+  }
   if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
   if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} recoveryMode={authRecoveryMode} onRecoveryResolved={() => setAuthRecoveryMode(false)} />)
   if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
@@ -891,11 +910,11 @@ export default function App() {
 
         {/* Online + logout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifySelf: 'end' }}>
-          {tab === 'community' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          {(tab === 'community' || tab === 'sala') && onlineCount > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="Online agora na Sala +18">
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', animation: 'pulse 2s infinite' }} />
               <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#00d4aa', fontWeight: 500 }}>
-                {onlineCount} online
+                {onlineCount} na Sala +18
               </span>
             </div>
           )}
@@ -913,12 +932,20 @@ export default function App() {
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
         <Suspense fallback={<TabFallback />}>
 
+        {/* Sala +18 */}
+        {tab === 'sala' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <Sala18Page profile={profile} setProfile={setProfile} onOpenChat={openChat} />
+          </div>
+        )}
+
         {/* Mural */}
         {tab === 'community' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
             <CommunityPage
               profile={profile}
               setProfile={setProfile}
+              presenceMap={presenceMap}
               tutorialHighlightComposer={tutorialStep === 'community-post'}
               onNavigateToLogin={() => setMode('login')}
               onOpenChat={openChat}

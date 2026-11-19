@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.cleanup-expired-media]
 verify_jwt = false
+
+[functions.create-boost-payment]
+verify_jwt = false

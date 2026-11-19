@@ -7,11 +7,34 @@ export const supabaseConfigError = !SUPABASE_URL || !SUPABASE_ANON_KEY
   ? 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no ambiente do deploy.'
   : null
 
+// Detecta Supabase fora do ar (402 = projeto restrito por cota; 502-504/52x =
+// gateway). Dispara "zonechat-outage" para o App mostrar o aviso "voltamos ja".
+const OUTAGE_STATUS = new Set([402, 502, 503, 504, 520, 521, 522, 523, 524])
+let outageActive = false
+
+function emitOutage(active) {
+  if (outageActive === active || typeof window === 'undefined') return
+  outageActive = active
+  window.dispatchEvent(new CustomEvent('zonechat-outage', { detail: { active } }))
+}
+
+async function monitoredFetch(input, init) {
+  const url = typeof input === 'string' ? input : input?.url || ''
+  const watched = url.includes('/rest/v1/') || url.includes('/auth/v1/')
+  const response = await fetch(input, init)
+  if (watched) {
+    if (OUTAGE_STATUS.has(response.status)) emitOutage(true)
+    else if (response.ok) emitOutage(false)
+  }
+  return response
+}
+
 export const supabase = createClient(
   SUPABASE_URL || 'https://missing-env.supabase.co',
   SUPABASE_ANON_KEY || 'missing-anon-key',
   {
-  realtime: { params: { eventsPerSecond: 10 } },
+    realtime: { params: { eventsPerSecond: 10 } },
+    global: { fetch: monitoredFetch },
   },
 )
 

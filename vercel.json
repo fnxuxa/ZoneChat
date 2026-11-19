@@ -1,33 +1,81 @@
 {
   "rewrites": [
-    { "source": "/((?!robots.txt|sitemap.xml|manifest.webmanifest|sw.js|favicon.svg|pwa-icon.svg|pwa-maskable.svg|og-zonechat.svg|assets/.*).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!_vercel/|robots.txt|sitemap.xml|manifest.webmanifest|sw.js|favicon.svg|pwa-icon.svg|pwa-maskable.svg|og-zonechat.svg|og-zonechat.png|assets/.*).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/sitemap.xml",
       "headers": [
-        { "key": "Content-Type", "value": "application/xml; charset=utf-8" }
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        }
       ]
     },
     {
       "source": "/robots.txt",
       "headers": [
-        { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
       ]
     },
     {
       "source": "/manifest.webmanifest",
       "headers": [
-        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600" }
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
       ]
     },
     {
       "source": "/sw.js",
       "headers": [
-        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" },
-        { "key": "Cache-Control", "value": "no-cache" }
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/chat-adulto",
+      "destination": "/chat-18",
+      "permanent": true
+    },
+    {
+      "source": "/chat-adulto-anonimo",
+      "destination": "/chat-18",
+      "permanent": true
+    },
+    {
+      "source": "/chat-adulto-an%C3%B4nimo",
+      "destination": "/chat-18",
+      "permanent": true
+    },
+    {
+      "source": "/buzzr",
+      "destination": "/chat-anonimo",
+      "permanent": true
+    },
+    {
+      "source": "/alternativa-buzzr",
+      "destination": "/chat-anonimo",
+      "permanent": true
     }
   ]
 }

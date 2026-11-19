@@ -16,6 +16,7 @@ import {
   setConversationMuted,
 } from '../lib/chatPrefs'
 import StoryViewer from './StoryViewer.jsx'
+import PremiumPassModal from './PremiumPassModal.jsx'
 import PublicProfileModal from './PublicProfileModal.jsx'
 import {
   applyLikeToStoryGroup,
@@ -32,6 +33,9 @@ import { sendPushNotification } from '../lib/pushNotifications'
 const MAX_FILE_MB = 20
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
+// Presentes/moedas fora do ar (PLANO.md): zero vendas e risco de "pagar por atencao".
+const GIFTS_ENABLED = false
+
 const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
 
 function buildPushPreview(senderName, type, content = '') {
@@ -69,7 +73,8 @@ function formatPresence(target, presenceMap = {}) {
   if (target?.id && presenceMap[target.id]) return { label: 'online agora', color: '#00d4aa' }
   if (target?.last_seen_at) {
     const delta = Date.now() - new Date(target.last_seen_at).getTime()
-    if (delta <= 5 * 60 * 1000) return { label: 'ativo há 5 min', color: '#74c0fc' }
+    if (delta <= 4 * 60 * 1000) return { label: 'online agora', color: '#00d4aa' }
+    if (delta <= 10 * 60 * 1000) return { label: 'ativo há poucos min', color: '#74c0fc' }
     const minutes = Math.max(1, Math.round(delta / 60000))
     if (minutes < 60) return { label: `visto por último há ${minutes} min`, color: '#7a7a9a' }
     const hours = Math.round(minutes / 60)
@@ -432,6 +437,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
   const [adultBusy, setAdultBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [limitPaywall, setLimitPaywall] = useState(false)
   const [recording, setRecording] = useState(false)
   const [showActions, setShowActions] = useState(false)
   const [showGiftPicker, setShowGiftPicker] = useState(false)
@@ -587,8 +593,9 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
       setConversationId(conv.id)
       updateConversationState(conv)
       await loadBlockState()
-      const { data: targetProfile } = await supabase.from('profiles').select('last_seen_at').eq('id', target.id).maybeSingle()
-      if (targetProfile?.last_seen_at) setTargetLastSeenAt(targetProfile.last_seen_at)
+      const { data: targetProfile } = await supabase.from('profiles').select('last_seen_at, last_active_at').eq('id', target.id).maybeSingle()
+      const seen = [targetProfile?.last_active_at, targetProfile?.last_seen_at].filter(Boolean).sort().pop()
+      if (seen) setTargetLastSeenAt(seen)
       await loadMessages(conv.id)
       await markAllRead(conv.id)
       subscribeRealtime(conv.id)
@@ -933,7 +940,12 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     })
     if (error) {
       setMessages(prev => prev.filter(m => m.id !== opt.id))
-      toast.error('Erro ao enviar')
+      if (String(error.message || '').includes('daily_new_chat_limit')) {
+        setText(content)
+        setLimitPaywall(true)
+      } else {
+        toast.error('Erro ao enviar')
+      }
     } else {
       sendPushNotification({
         recipientIds: [target.id],
@@ -965,6 +977,10 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
     const isVideo = ACCEPTED_VIDEO.includes(file.type)
     const isAudio = file.type.startsWith('audio/')
     if (!isImage && !isVideo && !isAudio) { toast.error('Tipo não suportado'); return }
+    if (profile.is_guest && conversationIntent === 'adult' && (isImage || isVideo)) {
+      toast.info('Convidados não enviam fotos ou vídeos no +18. Crie sua conta no Perfil para liberar.')
+      return
+    }
 
     setUploading(true)
     try {
@@ -1329,6 +1345,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             >
               <Mic className="w-5 h-5" />
             </button>
+            {GIFTS_ENABLED && (
             <button
               onClick={() => setShowGiftPicker(true)}
               disabled={uploading || !conversationId}
@@ -1337,6 +1354,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             >
               <Gift className="w-5 h-5" />
             </button>
+            )}
             <form onSubmit={sendText} className="flex items-center gap-2 flex-1">
               <input
                 ref={inputRef}
@@ -1424,6 +1442,14 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
             if (error) throw error
             toast.success('Denúncia enviada')
           }}
+        />
+      )}
+
+      {limitPaywall && (
+        <PremiumPassModal
+          profile={profile}
+          reason="Você usou as 5 conversas novas grátis de hoje. Com o Passe você chama quantas pessoas quiser."
+          onClose={() => setLimitPaywall(false)}
         />
       )}
     </div>

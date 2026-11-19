@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /staff
 
-Sitemap: https://zonechat.com.br/sitemap.xml
+Sitemap: https://www.zonechat.com.br/sitemap.xml

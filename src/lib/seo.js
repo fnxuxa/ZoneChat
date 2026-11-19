@@ -1,4 +1,4 @@
-const SITE_URL = 'https://zonechat.com.br'
+const SITE_URL = 'https://www.zonechat.com.br'
 
 export const landingPages = {
   '/': {
@@ -34,9 +34,9 @@ export const landingPages = {
     canonical: "/chat-com-desconhecidos",
   },
   '/chat-18': {
-    title: "Chat +18 com consentimento | ZoneChat",
-    description: "Chat +18 com consentimento no ZoneChat. A conversa só muda para +18 quando as duas pessoas aceitam dentro do chat. Posts +18 no mural ficam separados e borrados.",
-    h1: "Chat +18 com consentimento",
+    title: "Chat +18 anônimo e grátis, online agora | ZoneChat",
+    description: "Chat +18 anônimo e grátis: entre sem e-mail, veja quem está online agora procurando +18 e converse no privado. Só maiores de 18, com consentimento e denúncia a 1 toque.",
+    h1: "Chat +18 anônimo com quem está online agora",
     eyebrow: "Conversas adultas com aceite dos dois",
     intro: "No ZoneChat, o chat +18 precisa ser solicitado e aceito pelas duas pessoas. Se alguém recusar, conteúdo adulto fora desse modo pode ser denunciado.",
     canonical: "/chat-18",
@@ -64,22 +64,6 @@ export const landingPages = {
     eyebrow: "Chat anônimo com contexto local",
     intro: "Em vez de cair em qualquer conversa, veja o que a sua cidade está postando e chame no privado quem fizer sentido pra você.",
     canonical: "/alternativa-omegle",
-  },
-  '/buzzr': {
-    title: "Alternativa ao Buzzr para chat online | ZoneChat",
-    description: "Conheça o ZoneChat, uma alternativa ao Buzzr para conversar online com desconhecidos a partir de um mural por cidade, estado e Brasil.",
-    h1: "Alternativa ao Buzzr com mural local",
-    eyebrow: "Não afiliado ao Buzzr",
-    intro: "O ZoneChat aposta num mural por cidade com chat privado para deixar a conversa com desconhecidos mais contextual e menos aleatória.",
-    canonical: "/buzzr",
-  },
-  '/alternativa-buzzr': {
-    title: "Alternativa ao Buzzr para chat anônimo | ZoneChat",
-    description: "Chat anônimo por cidade para quem procura alternativas ao Buzzr. Poste no mural da sua cidade, responda e converse no privado em tempo real.",
-    h1: "Chat anônimo parecido com Buzzr",
-    eyebrow: "Conversas por cidade",
-    intro: "Uma experiência de chat online com estranhos, mas organizada por cidade, estado e Brasil, com respostas nos posts e chat privado.",
-    canonical: "/alternativa-buzzr",
   },
 }
 
@@ -123,13 +107,13 @@ export function applySeo(page) {
   upsertMeta('meta[name="description"]', { name: 'description', content: page.description })
   upsertMeta('meta[name="keywords"]', {
     name: 'keywords',
-    content: 'chat anônimo, chat anonimo, chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, omegle, buzzr, alternativa omegle, alternativa buzzr, mural da cidade, chat por cidade',
+    content: 'chat anônimo, chat anonimo, chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, mural da cidade, chat por cidade',
   })
   upsertMeta('meta[property="og:title"]', { property: 'og:title', content: page.title })
   upsertMeta('meta[property="og:description"]', { property: 'og:description', content: page.description })
   upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonicalUrl })
   upsertMeta('meta[property="og:type"]', { property: 'og:type', content: 'website' })
-  upsertMeta('meta[property="og:image"]', { property: 'og:image', content: absoluteUrl('/og-zonechat.svg') })
+  upsertMeta('meta[property="og:image"]', { property: 'og:image', content: absoluteUrl('/og-zonechat.png') })
   upsertMeta('meta[name="twitter:card"]', { name: 'twitter:card', content: 'summary_large_image' })
 
   let canonical = document.head.querySelector('link[rel="canonical"]')

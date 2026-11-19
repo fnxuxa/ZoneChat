@@ -10,11 +10,13 @@ import { isLikelyNsfw } from '../lib/nsfwCheck'
 import { startVisiblePolling, getCachedSignedUrl } from '../lib/polling'
 import { sendPushNotification } from '../lib/pushNotifications'
 import { formatPlace } from '../lib/brLocations'
-import { isPremiumActive } from '../lib/products'
+import { isPremiumActive, POST_PRODUCTS } from '../lib/products'
 import PublicProfileModal from './PublicProfileModal.jsx'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import PostBoostModal from './PostBoostModal.jsx'
 import { CityPickerModal } from './CityPicker.jsx'
+import BoostedStrip from './BoostedStrip.jsx'
+import ProfileBoostModal from './ProfileBoostModal.jsx'
 
 const COMMUNITY_ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const COMMUNITY_MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -226,7 +228,7 @@ function RepliesSection({ post, state, draft, onDraftChange, onSubmit, onOpenPro
   )
 }
 
-export default function CommunityPage({ profile, setProfile, onNavigateToLogin, onOpenChat, tutorialHighlightComposer = false }) {
+export default function CommunityPage({ profile, setProfile, presenceMap = {}, onNavigateToLogin, onOpenChat, tutorialHighlightComposer = false }) {
   const myPlace = profile?.city ? { city: profile.city, state: profile.state || '' } : null
   const premium = isPremiumActive(profile)
 
@@ -267,6 +269,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
   const [savingCity, setSavingCity] = useState(false)
   const [premiumReason, setPremiumReason] = useState(null)
   const [boostTarget, setBoostTarget] = useState(null)
+  const [showProfileBoost, setShowProfileBoost] = useState(false)
   const fileInputRef = useRef(null)
   const fetchSeqRef = useRef(0)
 
@@ -466,15 +469,18 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
     return () => { cancelled = true }
   }, [activeUserId])
 
+  // Enquetes e ranking estao fora da tela (PLANO.md): so carregam se a aba existir.
   useEffect(() => {
+    if (tab !== 'ranking') return undefined
     fetchRanking()
     return startVisiblePolling(fetchRanking, 5 * 60 * 1000)
-  }, [])
+  }, [tab])
 
   useEffect(() => {
+    if (tab !== 'polls') return
     fetchPolls()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id])
+  }, [profile?.id, tab])
 
   async function fetchRanking() {
     setRankingLoading(true)
@@ -670,6 +676,16 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
       avatar_signed_url: author.avatar_signed_url,
       is_guest: author.is_guest,
     }, 'community_post')
+  }
+
+  // Toque na faixa de destaque: registra a visita (vira o "resultado do
+  // boost" no perfil de quem pagou) e abre o perfil publico.
+  function openBoostedProfile(person) {
+    if (activeUserId && person?.id && person.id !== activeUserId) {
+      supabase.from('profile_visits').insert({ viewer_id: activeUserId, viewed_id: person.id, source: 'boost_strip' })
+        .then(({ error }) => { if (error) console.error('boost visit:', error) })
+    }
+    setProfileViewTarget({ ...person, _fromBoost: true })
   }
 
   function updatePostEverywhere(postId, updater) {
@@ -947,7 +963,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
               Chamar no privado
             </button>
           )}
-          {isMine && !legacySchema && (
+          {isMine && !legacySchema && POST_PRODUCTS.length > 0 && (
             <button
               type="button"
               onClick={() => setBoostTarget(post)}
@@ -990,7 +1006,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
     <div style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', background: '#0a0a0f' }}>
       <div className="px-4 pt-3 border-b border-zone-border bg-zone-surface/60" style={{ flexShrink: 0 }}>
         <div className="flex gap-4">
-          {[['mural', 'Mural'], ['polls', 'Enquetes'], ['ranking', 'Ranking']].map(([id, label]) => (
+          {[['mural', 'Mural']].map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -1099,6 +1115,17 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
                 </div>
               )}
             </div>
+
+            {!legacySchema && (
+              <BoostedStrip
+                scope={scope}
+                place={scope === 'brasil' ? null : (viewPlace || myPlace)}
+                profile={profile}
+                presenceMap={presenceMap}
+                onBoost={() => setShowProfileBoost(true)}
+                onOpenProfile={openBoostedProfile}
+              />
+            )}
 
             {!myPlace && !legacySchema && (
               <button
@@ -1282,7 +1309,11 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
           viewerId={activeUserId}
           fallback={profileViewTarget}
           onClose={() => setProfileViewTarget(null)}
-          onOpenChat={(person) => { setProfileViewTarget(null); onOpenChat?.(person, 'community_post') }}
+          onOpenChat={(person) => {
+            const source = profileViewTarget?._fromBoost ? 'boost_chat' : 'community_post'
+            setProfileViewTarget(null)
+            onOpenChat?.(person, source)
+          }}
         />
       )}
 
@@ -1304,6 +1335,10 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
 
       {premiumReason && (
         <PremiumPassModal profile={profile} reason={premiumReason} onClose={() => setPremiumReason(null)} />
+      )}
+
+      {showProfileBoost && (
+        <ProfileBoostModal profile={profile} onClose={() => setShowProfileBoost(false)} />
       )}
 
       {boostTarget && (

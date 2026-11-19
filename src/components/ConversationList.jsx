@@ -114,9 +114,11 @@ function syncInboxCache(profileId, items, lastPoll) {
 
 function formatPresence(other, presenceMap = {}) {
   if (other?.id && presenceMap[other.id]) return { label: 'online agora', color: '#00d4aa' }
-  if (other?.last_seen_at) {
-    const delta = Date.now() - new Date(other.last_seen_at).getTime()
-    if (delta <= 5 * 60 * 1000) return { label: 'ativo há 5 min', color: '#74c0fc' }
+  const seen = [other?.last_active_at, other?.last_seen_at].filter(Boolean).sort().pop()
+  if (seen) {
+    const delta = Date.now() - new Date(seen).getTime()
+    if (delta <= 4 * 60 * 1000) return { label: 'online agora', color: '#00d4aa' }
+    if (delta <= 10 * 60 * 1000) return { label: 'ativo há poucos min', color: '#74c0fc' }
   }
   return { label: 'offline', color: '#7a7a9a' }
 }
@@ -445,7 +447,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
       if (missingIds.length > 0) {
         const { data: otherProfiles } = await supabase
           .from('profiles')
-          .select('id, username, avatar_color, avatar_url, gender, last_seen_at')
+          .select('id, username, avatar_color, avatar_url, gender, last_seen_at, last_active_at')
           .in('id', missingIds)
         for (const p of otherProfiles || []) profileById[p.id] = p
       }

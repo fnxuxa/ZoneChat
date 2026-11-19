@@ -24,6 +24,7 @@ Deno.serve(async (req) => {
   const formData = body?.formData || body
   const product = getProduct(body?.productId || DEFAULT_PRODUCT_ID)
   if (!product) return jsonResponse({ error: 'invalid_product' }, 400)
+  if (product.sellable === false) return jsonResponse({ error: 'product_unavailable' }, 400)
 
   let targetId: string | null = null
   if (productNeedsTarget(product)) {

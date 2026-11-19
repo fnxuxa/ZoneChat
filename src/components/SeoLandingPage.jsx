@@ -32,7 +32,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react'
 import { applySeo, absoluteUrl } from '../lib/seo'
-import { PASS_PRODUCTS, POST_PRODUCTS, PREMIUM_BENEFITS, formatBRL } from '../lib/products'
+import { BOOST_PLANS, PASS_PRODUCTS, PREMIUM_BENEFITS, formatBRL } from '../lib/products'
 import { supabase } from '../lib/supabaseClient'
 
 const SPLINE_HERO_URL = 'https://my.spline.design/followmaskcopycopy-I4rJ9ttBQrmI9DpJ2CedMBEP-kEf/'
@@ -146,16 +146,6 @@ const ABOUT_SECTIONS = {
     title: 'Uma alternativa ao Omegle com foco na sua cidade',
     body: 'Para quem quer algo no espírito do Omegle, mas com mais contexto, o ZoneChat junta um mural por cidade com chat privado. Você vê quem está por perto e chama quem fizer sentido.',
   },
-  '/buzzr': {
-    eyebrow: 'Sobre esta alternativa',
-    title: 'Uma alternativa ao Buzzr com mural local',
-    body: 'O ZoneChat segue a ideia de conversar com desconhecidos online, mas adiciona um recorte regional. Em vez de trocar de conversa até achar algo interessante, você escolhe pelo que a pessoa postou.',
-  },
-  '/alternativa-buzzr': {
-    eyebrow: 'Sobre esta alternativa',
-    title: 'Chat anônimo com mais direção do que o Buzzr',
-    body: 'Quem procura uma alternativa ao Buzzr encontra aqui uma proposta mais contextual: murais por cidade, estado e Brasil, respostas e chat privado, mantendo o formato leve e anônimo.',
-  },
 }
 
 function useDeferredSpline(delay = 700) {
@@ -188,21 +178,20 @@ function useDeferredSpline(delay = 700) {
 function useOnlineCount() {
   const [count, setCount] = useState(null)
 
+  // Numero agregado da Sala +18 via RPC (barato). Antes era um canal de
+  // Presence por visitante anonimo, que gastava cota do Supabase.
   useEffect(() => {
-    // Apenas se inscreve no canal de presença — sem track, pois o usuário não está logado.
-    // O presenceState() reflete exatamente os mesmos usuários que o App conta em onlineCount.
-    const channel = supabase.channel('presence:online')
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState()
-        setCount(Object.keys(state).length)
-      })
-      .subscribe()
-
-    return () => {
-      channel.unsubscribe()
+    let cancelled = false
+    async function load() {
+      try {
+        const { data } = await supabase.rpc('sala18_count')
+        const row = Array.isArray(data) ? data[0] : data
+        if (!cancelled && row) setCount(row.online)
+      } catch { /* sem contador */ }
     }
+    load()
+    const timer = setInterval(() => { if (!document.hidden) load() }, 2 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(timer) }
   }, [])
 
   return count
@@ -224,7 +213,7 @@ function useNewProfilesCount(days = 7) {
 }
 
 function OnlineCounter({ count }) {
-  if (count === null) return null
+  if (!count) return null
 
   return (
     <>
@@ -257,8 +246,10 @@ function OnlineCounter({ count }) {
         fontWeight: 600,
         color: '#00d4aa',
       }}>
-        <strong style={{ fontFamily: 'DM Mono, monospace' }}>{count}</strong>
-        {' '}pessoa{count !== 1 ? 's' : ''} online agora
+        <a href="/chat-18" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <strong style={{ fontFamily: 'DM Mono, monospace' }}>{count}</strong>
+          {' '}online agora na Sala +18 →
+        </a>
       </span>
     </motion.div>
     </>
@@ -706,21 +697,21 @@ function PricingSection({ onStart }) {
 
         <div style={{ background: '#12121a', border: '1px solid rgba(108,99,255,0.25)', borderRadius: 20, padding: 20 }}>
           <p style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 7, fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, color: '#9f99ff' }}>
-            <Rocket size={15} /> Impulsionar um post
+            <Rocket size={15} /> Perfil em destaque
           </p>
           <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-            {POST_PRODUCTS.map((item) => (
-              <div key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 12, border: '1px solid #2a2a3d', background: 'rgba(255,255,255,0.02)' }}>
+            {BOOST_PLANS.map((item) => (
+              <div key={item.minutes} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 12, border: '1px solid #2a2a3d', background: 'rgba(255,255,255,0.02)' }}>
                 <div style={{ minWidth: 0 }}>
-                  <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12.5, fontWeight: 700, color: '#e8e8f0' }}>{item.label}</p>
-                  <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 11, color: '#8a8aa5', lineHeight: 1.4 }}>{item.description}</p>
+                  <p style={{ margin: 0, fontFamily: 'DM Sans, sans-serif', fontSize: 12.5, fontWeight: 700, color: '#e8e8f0' }}>Destaque por {item.label}</p>
+                  <p style={{ margin: '2px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 11, color: '#8a8aa5', lineHeight: 1.4 }}>Seu perfil em 1º na Sala +18 e no topo do mural.</p>
                 </div>
                 <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 700, color: '#9f99ff', whiteSpace: 'nowrap' }}>{formatBRL(item.price)}</span>
               </div>
             ))}
           </div>
           <p style={{ margin: '12px 0 0', fontFamily: 'DM Sans, sans-serif', fontSize: 11, color: '#7a7a9a' }}>
-            Posts impulsionados aparecem com o selo “Destaque”, pra ninguém confundir com resultado normal.
+            Perfis em destaque aparecem com selo, pra ninguém confundir com resultado normal.
           </p>
         </div>
       </div>
@@ -846,7 +837,7 @@ export default function SeoLandingPage({ page, onStart }) {
               <button onClick={onStart} className="landing-primary">
                 Começar agora <ArrowRight size={17} />
               </button>
-              <a href="/chat-online" className="landing-secondary">Ver como funciona</a>
+              <a href="/chat-18" className="landing-secondary" style={{ borderColor: 'rgba(255,77,109,0.5)', color: '#ffb3c1' }}>Entrar na Sala +18</a>
             </motion.div>
             <OnlineCounter count={onlineNow} />
             <div className="landing-keywords" aria-label="Tópicos">

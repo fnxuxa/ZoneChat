@@ -173,7 +173,7 @@ export default function LegalPage({ page }) {
 
     const canonical = document.head.querySelector('link[rel="canonical"]') || document.createElement('link')
     canonical.rel = 'canonical'
-    canonical.href = `https://zonechat.com.br${window.location.pathname}`
+    canonical.href = `https://www.zonechat.com.br${window.location.pathname}`
     if (!canonical.parentNode) document.head.appendChild(canonical)
   }, [page])
 

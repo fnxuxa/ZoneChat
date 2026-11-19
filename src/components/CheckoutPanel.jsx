@@ -18,7 +18,8 @@ async function readFunctionError(err, label) {
 // Checkout do Mercado Pago (Payment Brick + Pix) para qualquer produto do
 // catalogo. O preco real e definido no servidor a partir de productId.
 // Use key={productId} no pai para remontar o Brick ao trocar de produto.
-export default function CheckoutPanel({ productId, targetId = null, amount, email = '', onApproved, onBusyChange }) {
+export default function CheckoutPanel({ productId, targetId = null, amount, email = '', onApproved, onBusyChange, endpoint = 'create-premium-payment', extraBody = null }) {
+  const extraKey = JSON.stringify(extraBody || {})
   const [busy, setBusy] = useState(false)
   const [brickReady, setBrickReady] = useState(false)
   const [paymentResult, setPaymentResult] = useState(null)
@@ -71,8 +72,8 @@ export default function CheckoutPanel({ productId, targetId = null, amount, emai
             onReady: () => setBrickReady(true),
             onSubmit: ({ formData }) => {
               setBusy(true)
-              return supabase.functions.invoke('create-premium-payment', {
-                body: { formData, productId, targetId },
+              return supabase.functions.invoke(endpoint, {
+                body: { ...(extraBody || {}), formData, productId, targetId },
               }).then(({ data, error }) => {
                 if (error) throw error
                 handleResult(data)
@@ -98,7 +99,7 @@ export default function CheckoutPanel({ productId, targetId = null, amount, emai
       brickRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brickId, productId, targetId, amount])
+  }, [brickId, productId, targetId, amount, endpoint, extraKey])
 
   async function createPixPayment() {
     const value = pixEmail.trim()
@@ -108,8 +109,9 @@ export default function CheckoutPanel({ productId, targetId = null, amount, emai
     }
     setBusy(true)
     try {
-      const { data, error } = await supabase.functions.invoke('create-premium-payment', {
+      const { data, error } = await supabase.functions.invoke(endpoint, {
         body: {
+          ...(extraBody || {}),
           productId,
           targetId,
           formData: { payment_method_id: 'pix', payer: { email: value } },

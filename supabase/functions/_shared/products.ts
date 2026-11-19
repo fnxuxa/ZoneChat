@@ -9,15 +9,17 @@ export type Product = {
   title: string
   price: number
   hours: number
+  // false = fora do catalogo (nao vende mais), mas pedidos antigos continuam validos
+  sellable?: boolean
 }
 
 export const PRODUCTS: Record<string, Product> = {
   pass_24h: { id: 'pass_24h', kind: 'pass', title: 'ZoneChat Premium 24h', price: 4.9, hours: 24 },
   pass_7d: { id: 'pass_7d', kind: 'pass', title: 'ZoneChat Premium 7 dias', price: 14.9, hours: 24 * 7 },
-  pass_30d: { id: 'pass_30d', kind: 'pass', title: 'ZoneChat Premium 30 dias', price: 29.9, hours: 24 * 30 },
-  boost_city: { id: 'boost_city', kind: 'boost_city', title: 'Destaque do post na cidade (1h)', price: 1.99, hours: 1 },
-  boost_national: { id: 'boost_national', kind: 'boost_national', title: 'Post no topo do Brasil (2h)', price: 3.99, hours: 2 },
-  revive_post: { id: 'revive_post', kind: 'revive_post', title: 'Reviver post (+24h)', price: 0.99, hours: 24 },
+  pass_30d: { id: 'pass_30d', kind: 'pass', title: 'ZoneChat Premium 30 dias', price: 29.9, hours: 24 * 30, sellable: false },
+  boost_city: { id: 'boost_city', kind: 'boost_city', title: 'Destaque do post na cidade (1h)', price: 1.99, hours: 1, sellable: false },
+  boost_national: { id: 'boost_national', kind: 'boost_national', title: 'Post no topo do Brasil (2h)', price: 3.99, hours: 2, sellable: false },
+  revive_post: { id: 'revive_post', kind: 'revive_post', title: 'Reviver post (+24h)', price: 0.99, hours: 24, sellable: false },
 }
 
 export const DEFAULT_PRODUCT_ID = 'pass_24h'
