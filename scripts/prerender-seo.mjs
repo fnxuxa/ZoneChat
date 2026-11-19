@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { landingPages, absoluteUrl } from '../src/lib/seo.js'
+import { landingPages, staticSeoPages, absoluteUrl } from '../src/lib/seo.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -60,7 +60,7 @@ const rewriteSources = new Set((vercel.rewrites || []).map((r) => r.source))
 const missing = []
 let count = 0
 
-for (const [route, page] of Object.entries(landingPages)) {
+for (const [route, page] of Object.entries({ ...landingPages, ...staticSeoPages })) {
   const html = render(route, page)
   if (route === '/') {
     writeFileSync(join(dist, 'index.html'), html)

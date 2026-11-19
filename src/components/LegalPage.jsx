@@ -6,7 +6,7 @@ const updatedAt = '21 de abril de 2026'
 const pages = {
   '/politica-de-privacidade': {
     title: 'Política de Privacidade | ZoneChat',
-    description: 'Política de Privacidade do ZoneChat, chat anônimo online baseado em regiões no mapa.',
+    description: 'Política de Privacidade do ZoneChat: quais dados usamos, por quanto tempo guardamos e como pedir exclusão.',
     eyebrow: 'Privacidade',
     heading: 'Política de Privacidade',
     icon: Shield,
@@ -78,7 +78,7 @@ const pages = {
   },
   '/termos-de-uso': {
     title: 'Termos de Uso | ZoneChat',
-    description: 'Termos de Uso do ZoneChat, chat anônimo online por mapa e regiões.',
+    description: 'Termos de Uso do ZoneChat: regras de convivência, conteúdo +18 com consentimento, denúncias e banimentos.',
     eyebrow: 'Regras do app',
     heading: 'Termos de Uso',
     icon: FileText,

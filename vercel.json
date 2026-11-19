@@ -29,7 +29,15 @@
       "destination": "/alternativa-omegle.html"
     },
     {
-      "source": "/((?!_vercel/|robots.txt|sitemap.xml|manifest.webmanifest|sw.js|favicon.svg|pwa-icon.svg|pwa-maskable.svg|og-zonechat.svg|og-zonechat.png|assets/.*).*)",
+      "source": "/termos-de-uso",
+      "destination": "/termos-de-uso.html"
+    },
+    {
+      "source": "/politica-de-privacidade",
+      "destination": "/politica-de-privacidade.html"
+    },
+    {
+      "source": "/staff",
       "destination": "/index.html"
     }
   ],
@@ -103,6 +111,16 @@
     {
       "source": "/alternativa-buzzr",
       "destination": "/chat-anonimo",
+      "permanent": true
+    },
+    {
+      "source": "/chat-an%C3%B4nimo",
+      "destination": "/chat-anonimo",
+      "permanent": true
+    },
+    {
+      "source": "/conversar-com-desconhecidos",
+      "destination": "/chat-com-desconhecidos",
       "permanent": true
     }
   ]

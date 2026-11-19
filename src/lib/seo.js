@@ -67,6 +67,25 @@ export const landingPages = {
   },
 }
 
+// Paginas fora do SPA de landing (Termos/Privacidade): usadas so pelo
+// scripts/prerender-seo.mjs para o HTML inicial ja ter titulo/canonical certos.
+export const staticSeoPages = {
+  '/termos-de-uso': {
+    title: 'Termos de Uso | ZoneChat',
+    description: 'Termos de Uso do ZoneChat: regras de convivência, conteúdo +18 com consentimento, denúncias e banimentos.',
+    h1: 'Termos de Uso',
+    intro: 'Regras para usar o ZoneChat: mural por cidade, chat privado e Sala +18 somente para maiores de 18 anos.',
+    canonical: '/termos-de-uso',
+  },
+  '/politica-de-privacidade': {
+    title: 'Política de Privacidade | ZoneChat',
+    description: 'Política de Privacidade do ZoneChat: quais dados usamos, por quanto tempo guardamos e como pedir exclusão.',
+    h1: 'Política de Privacidade',
+    intro: 'Como o ZoneChat trata seus dados: apelido, cidade escolhida, data de nascimento para confirmar 18+, mensagens apagadas em 48 horas.',
+    canonical: '/politica-de-privacidade',
+  },
+}
+
 export const seoPathAliases = {
   '/chat-anônimo': '/chat-anonimo',
   '/conversar-com-desconhecidos': '/chat-com-desconhecidos',
