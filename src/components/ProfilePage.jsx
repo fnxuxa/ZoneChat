@@ -25,6 +25,7 @@ import { getCachedSignedUrl } from '../lib/polling'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import ProfileBoostModal from './ProfileBoostModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
+import CityPrivacyCard from './CityPrivacyCard.jsx'
 import StoryViewer from './StoryViewer.jsx'
 import { isPushSupported } from '../lib/pushNotifications'
 import {
@@ -1349,6 +1350,8 @@ export default function ProfilePage({
             </span>
           </div>
         </motion.div>
+
+        <CityPrivacyCard profile={profile} setProfile={setProfile} />
 
         <motion.div layout className="card p-4 space-y-4">
           <div className="flex items-start justify-between gap-3">

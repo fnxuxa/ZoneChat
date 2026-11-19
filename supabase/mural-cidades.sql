@@ -248,3 +248,7 @@ begin
   alter publication supabase_realtime add table public.community_replies;
 exception when duplicate_object then null;
 end $$;
+
+-- ── Privacidade: esconder cidade nos posts (migration 20261119010000) ──
+alter table public.profiles
+  add column if not exists hide_city boolean not null default false;

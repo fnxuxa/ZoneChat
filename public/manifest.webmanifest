@@ -1,7 +1,7 @@
 {
-  "name": "ZoneChat - Chat por mapa",
+  "name": "ZoneChat - Mural da sua cidade",
   "short_name": "ZoneChat",
-  "description": "Chat anônimo online por mapa para conversar com desconhecidos por regiões.",
+  "description": "Mural por cidade e chat anônimo para conversar com desconhecidos.",
   "lang": "pt-BR",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -26,16 +26,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Abrir mapa",
-      "short_name": "Mapa",
-      "description": "Entrar no mapa do ZoneChat.",
+      "name": "Abrir mural",
+      "short_name": "Mural",
+      "description": "Abrir o mural da sua cidade.",
       "url": "/?source=pwa-shortcut",
       "icons": [{ "src": "/pwa-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     },
     {
       "name": "Chat com desconhecidos",
       "short_name": "Desconhecidos",
-      "description": "Conheça o chat com desconhecidos por mapa.",
+      "description": "Conheça o chat com desconhecidos por cidade.",
       "url": "/chat-com-desconhecidos?source=pwa-shortcut",
       "icons": [{ "src": "/pwa-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     }

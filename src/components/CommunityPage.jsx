@@ -32,11 +32,7 @@ export const POST_TAGS = [
 ]
 const TAG_LABEL = Object.fromEntries(POST_TAGS.map((tag) => [tag.id, tag.label]))
 
-const SCOPES = [
-  { id: 'city', label: 'Cidade' },
-  { id: 'state', label: 'Estado' },
-  { id: 'brasil', label: 'Brasil' },
-]
+const SCOPES = [{ id: 'city' }, { id: 'state' }, { id: 'brasil' }]
 
 function sanitizeFileName(name) {
   const safe = String(name || 'imagem')
@@ -275,7 +271,10 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
   const fetchSeqRef = useRef(0)
 
   const activeUserId = authUserId || profile?.id || null
-  const visiting = scope === 'city' && viewPlace && myPlace && !samePlace(viewPlace, myPlace)
+  // Modo turista vale para Cidade e Estado: o lugar visitado continua sendo a
+  // base do feed ate a pessoa voltar pra cidade dela.
+  const touring = Boolean(viewPlace && (!myPlace || !samePlace(viewPlace, myPlace)))
+  const touringFeed = touring && scope !== 'brasil'
 
   useEffect(() => {
     let cancelled = false
@@ -304,7 +303,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
 
     const { data: authors, error } = await supabase
       .from('profiles')
-      .select('id, username, is_guest, role, avatar_color, avatar_url, is_verified, premium_until')
+      .select('id, username, is_guest, role, avatar_color, avatar_url, is_verified, premium_until, hide_city')
       .in('id', authorIds)
     if (error) {
       console.error('community authors:', error)
@@ -561,8 +560,14 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
     setCityPickerMode(null)
   }
 
+  // Para onde vai o post:
+  // - aba Brasil: gratis para todos. Leva a cidade da pessoa (para tambem
+  //   aparecer no mural local), ou nenhuma cidade se ela nao escolheu uma.
+  // - Cidade/Estado em modo turista: cidade visitada (Premium).
+  // - Cidade/Estado normal: cidade da pessoa (gratis).
   function resolvePostTarget() {
-    if (scope === 'city' && viewPlace?.city) return viewPlace
+    if (scope === 'brasil') return myPlace || { city: null, state: null }
+    if (touring) return viewPlace
     return myPlace
   }
 
@@ -574,7 +579,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
       toast.info('Escolha sua cidade para postar')
       return
     }
-    if (!legacySchema && target && myPlace && !samePlace(target, myPlace) && !premium) {
+    if (!legacySchema && target?.city && !(myPlace && samePlace(target, myPlace)) && !premium) {
       setPremiumReason(`Postar em ${formatPlace(target.city, target.state)} é Premium. Na sua cidade é sempre grátis.`)
       return
     }
@@ -824,13 +829,31 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
 
   const rankingMax = ranking[0]?.count || 1
   const postTarget = resolvePostTarget()
-  const placeLabel = scope === 'brasil'
-    ? 'Brasil inteiro'
-    : scope === 'state'
-      ? `Estado: ${viewPlace?.state || myPlace?.state || '—'}`
-      : viewPlace ? formatPlace(viewPlace.city, viewPlace.state) : 'Escolha uma cidade'
+  const baseState = viewPlace?.state || myPlace?.state || ''
+  const scopeLabels = {
+    city: viewPlace?.city || myPlace?.city || 'Cidade',
+    state: baseState || 'Estado',
+    brasil: 'Brasil',
+  }
+
+  const composerHint = !postTarget
+    ? 'Escolha sua cidade para postar'
+    : scope === 'brasil'
+      ? `Posta no Brasil · aparece só ${postTarget.state || 'sem local'}`
+      : touringFeed
+        ? `Posta em ${formatPlace(postTarget.city, postTarget.state)}${premium ? '' : ' · Premium'}`
+        : `Posta em ${formatPlace(postTarget.city, postTarget.state)}${profile?.hide_city ? ' · cidade oculta' : ''}`
+
+  // Privacidade: no feed Brasil, e para quem escolheu esconder a cidade,
+  // o post mostra so o estado (UF), nunca a cidade.
+  function postPlaceLabel(post) {
+    const hideCity = scope === 'brasil' || post.author?.hide_city
+    if (hideCity) return post.state || ''
+    return post.city ? formatPlace(post.city, post.state) : (post.state || '')
+  }
 
   function renderPost(post, { pinned = false } = {}) {
+    const placeText = postPlaceLabel(post)
     const isMine = post.user_id && post.user_id === activeUserId
     const authorPremium = isPremiumActive(post.author)
     const showDestaque = pinned || isFuture(scope === 'brasil' ? post.national_until : post.boosted_until)
@@ -863,7 +886,7 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
               </p>
               <p style={{ margin: 0, color: '#7a7a9a', fontSize: 11 }}>
                 {timeAgo(post.created_at)}
-                {post.city && <> · <MapPin size={10} style={{ display: 'inline', verticalAlign: '-1px' }} /> {formatPlace(post.city, post.state)}</>}
+                {placeText && <> · <MapPin size={10} style={{ display: 'inline', verticalAlign: '-1px' }} /> {placeText}</>}
               </p>
             </div>
           </div>
@@ -982,26 +1005,53 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
           <div style={{ display: 'grid', gap: 12, maxWidth: 640, margin: '0 auto' }}>
             {/* Local + alcance */}
             <div style={{ display: 'grid', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setCityPickerMode(myPlace ? 'visit' : 'mine')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, background: 'none', border: 0, padding: 0, cursor: 'pointer', color: '#f4f4fb', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 18 }}
-                >
-                  {visiting ? <Plane size={16} color="#ffd166" /> : <MapPin size={16} color="#6c63ff" />}
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{placeLabel}</span>
-                  <ChevronDown size={16} color="#7a7a9a" />
-                </button>
-                {visiting ? (
-                  <button type="button" onClick={() => visitPlace(myPlace)} className="text-xs" style={{ flexShrink: 0, background: 'none', border: 0, color: '#9f99ff', fontWeight: 700, cursor: 'pointer' }}>
-                    Voltar pra {myPlace.city}
+              {touring ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid rgba(255,209,102,0.4)', background: 'rgba(255,209,102,0.08)', borderRadius: 14, padding: '10px 12px' }}>
+                  <Plane size={18} color="#ffd166" style={{ flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: 0, color: '#ffd166', fontSize: 10, fontWeight: 800, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: 'DM Sans, sans-serif' }}>Modo turista</p>
+                    <button
+                      type="button"
+                      onClick={() => setCityPickerMode('visit')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: '#f4f4fb', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 16 }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{formatPlace(viewPlace.city, viewPlace.state)}</span>
+                      <ChevronDown size={14} color="#7a7a9a" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => (myPlace ? visitPlace(myPlace) : setCityPickerMode('mine'))}
+                    className="text-xs"
+                    style={{ flexShrink: 0, border: '1px solid #2a2a3d', background: '#12121a', color: '#e8e8f0', borderRadius: 999, padding: '6px 10px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {myPlace ? `Voltar pra ${myPlace.city}` : 'Definir minha cidade'}
                   </button>
-                ) : myPlace && (
-                  <button type="button" onClick={() => setCityPickerMode('mine')} className="text-xs" style={{ flexShrink: 0, background: 'none', border: 0, color: '#7a7a9a', fontWeight: 600, cursor: 'pointer' }}>
-                    Mudar minha cidade
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setCityPickerMode('mine')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, background: 'none', border: 0, padding: 0, cursor: 'pointer', color: '#f4f4fb', fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 18 }}
+                  >
+                    <MapPin size={16} color="#6c63ff" />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {myPlace ? formatPlace(myPlace.city, myPlace.state) : 'Escolha sua cidade'}
+                    </span>
+                    <ChevronDown size={16} color="#7a7a9a" />
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setCityPickerMode('visit')}
+                    className="text-xs"
+                    style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid rgba(255,209,102,0.35)', background: 'rgba(255,209,102,0.08)', color: '#ffd166', borderRadius: 999, padding: '6px 10px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    <Plane size={12} />
+                    Modo turista
+                  </button>
+                </div>
+              )}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, padding: 4, background: '#12121a', border: '1px solid #2a2a3d', borderRadius: 12 }}>
                 {SCOPES.map((item) => {
@@ -1013,17 +1063,18 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
                       type="button"
                       disabled={disabled}
                       onClick={() => {
-                        if (item.id === 'city' && !viewPlace) setViewPlace(myPlace)
+                        if (item.id !== 'brasil' && !viewPlace) setViewPlace(myPlace)
                         setScope(item.id)
                       }}
                       style={{
-                        border: 0, borderRadius: 9, padding: '8px 0',
-                        background: active ? '#6c63ff' : 'transparent',
+                        minWidth: 0, border: 0, borderRadius: 9, padding: '8px 6px',
+                        background: active ? (touringFeed ? '#b8902f' : '#6c63ff') : 'transparent',
                         color: active ? '#fff' : disabled ? '#3a3a55' : '#9a9ab0',
                         fontFamily: 'DM Sans, sans-serif', fontSize: 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}
                     >
-                      {item.label}
+                      {scopeLabels[item.id]}
                     </button>
                   )
                 })}
@@ -1082,10 +1133,8 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
                 <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-ghost" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', padding: '8px 10px' }}>
                   <ImageIcon size={14} />
                 </button>
-                <span style={{ flex: 1, minWidth: 0, color: visiting && !premium ? '#ffd166' : '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {postTarget
-                    ? <>Posta em {formatPlace(postTarget.city, postTarget.state)}{visiting && !premium ? ' · Premium' : ''}</>
-                    : 'Escolha sua cidade para postar'}
+                <span style={{ flex: 1, minWidth: 0, color: touringFeed && !premium ? '#ffd166' : '#7a7a9a', fontSize: 11, fontFamily: 'DM Sans, sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {composerHint}
                 </span>
                 <span style={{ color: '#5f5f7a', fontSize: 11, fontFamily: 'DM Mono, monospace' }}>{280 - content.length}</span>
                 <button type="button" onClick={handleSubmitPost} className="btn-primary text-sm" disabled={!content.trim() || submitting || checkingImage}>
@@ -1233,10 +1282,10 @@ export default function CommunityPage({ profile, setProfile, onNavigateToLogin, 
       {cityPickerMode && (
         <CityPickerModal
           key={cityPickerMode}
-          title={cityPickerMode === 'mine' ? 'Sua cidade' : 'Visitar outra cidade'}
+          title={cityPickerMode === 'mine' ? 'Sua cidade' : 'Modo turista'}
           subtitle={cityPickerMode === 'mine'
             ? 'Você posta grátis no mural da sua cidade. Pode trocar 1x a cada 7 dias.'
-            : 'Veja o mural de qualquer cidade. Postar lá é Premium.'}
+            : 'Veja o mural de qualquer cidade, e do estado dela. Ler é grátis; postar lá é Premium.'}
           initialState={(cityPickerMode === 'mine' ? myPlace?.state : viewPlace?.state) || ''}
           initialCity={cityPickerMode === 'mine' ? myPlace?.city || '' : ''}
           confirmLabel={cityPickerMode === 'mine' ? 'Salvar' : 'Ver mural'}

@@ -1,6 +1,20 @@
 # AGENTS.md
 
-## Projeto
+## Estado atual (nov/2026) — LEIA PRIMEIRO
+
+O produto foi refeito: **nao existe mais mapa/zona no app**. ZoneChat agora e um **mural por cidade + chat privado**.
+
+- Abas: `community` (Mural, tela inicial), `convs` (Mensagens), `profile` (Perfil). `MapPage`, `PeoplePage`, `RandomMatchCard`, eventos/pins no mapa e grupos por area nao sao mais importados (arquivos legados, podem ser removidos).
+- `CommunityPage.jsx`: mural com alcance Cidade/Estado/Brasil, modo turista (ver outra cidade), tags, Em alta, respostas (`community_replies`), posts impulsionados e "Chamar no privado".
+- Cidade: `profiles.city/state` (lista IBGE via `src/lib/brLocations.js`), escolhida no onboarding ou no card `CityPrivacyCard` do perfil. Troca gratis 1x/7 dias (trigger). `profiles.hide_city` mostra so a UF nos posts; no feed Brasil nunca aparece cidade.
+- Posts: expiram em 24h (72h premium), decidido no servidor por trigger. Postar na propria cidade e no Brasil e gratis; postar em outra cidade exige premium (RLS).
+- Monetizacao: catalogo em `supabase/functions/_shared/products.ts` (preco real) e `src/lib/products.js` (exibicao). Passes `pass_24h/7d/30d`, boosts `boost_city`, `boost_national`, `revive_post`. `create-premium-payment` + `mercadopago-webhook` usam `grantOrder` (idempotente). `premium_until` e a fonte de verdade do premium.
+- Banco: mudancas novas vao em `supabase/migrations/` e sao aplicadas com `supabase db push --linked` (projeto `wscbykptsmzsemoxrzui`).
+- Deploy do site: push na `main` de `github.com/fnxuxa/ZoneChat` (Vercel publica sozinha).
+
+O restante deste arquivo descreve a versao antiga com mapa e serve so como historico.
+
+## Projeto (versao antiga, com mapa)
 
 ZoneChat e um app React + Supabase de chat baseado em regioes no mapa. O usuario seleciona uma area no Leaflet, encontra pessoas com zonas sobrepostas, abre conversas 1:1 e tambem pode criar/entrar em grupos regionais.
 
