@@ -49,7 +49,7 @@ o que vende é **ser visto e ser respondido**, não recursos abstratos.
 - [x] **A6. Tela "voltamos já"** quando o Supabase responder 402/5xx (em vez de cadastro falhando sem explicação).
 - [x] **A7. Corrigir função `create-boost-payment`** (hoje aceita qualquer duração por R$ 2,90). Código pronto, deploy pendente de autorização (`verify_jwt`).
 
-### Fase B — Foco +18 (o coração do plano) — ✅ feito em 19/nov (falta teste ponta a ponta com conta de teste)
+### Fase B — Foco +18 (o coração do plano) — ✅ feito e testado em 19/nov
 
 **B1. Nova página `/chat-18` (landing)**
 - Hero direto: "Chat +18 anônimo. Entre em 1 toque." + número real "**X pessoas online procurando +18 agora**" (vindo do banco com cache, não Presence).
@@ -83,7 +83,7 @@ o que vende é **ser visto e ser respondido**, não recursos abstratos.
 - Mulheres não pagam nada (são quem faz a sala ter valor).
 
 ### Fase C — Retenção e medição
-- [ ] **C1. Ligar Vercel Web Analytics** (grátis no Hobby).
+- [x] **C1. Ligar Vercel Web Analytics** (grátis no Hobby).
 - [ ] **C2. Tabela `events`**: landing_view, guest_signup, sala_view, first_message, first_reply_received (por gênero), paywall_view, checkout_start, purchase.
 - [ ] **C3. Push "alguém te respondeu"**, pedindo permissão logo após a 1ª mensagem enviada.
 - [ ] **C4. Prerender das landing pages** (HTML estático por rota).
@@ -106,7 +106,9 @@ o que vende é **ser visto e ser respondido**, não recursos abstratos.
 - Banco: migrations `20261119050000_sala_18` (birthdate, adult_enabled, seeking, last_active_at, RPCs `sala18_online`/`sala18_count`/`touch_active`, limite de 5 conversas novas sem resposta/24h, convidado sem foto/vídeo no +18), `..051000` (grants), `..052000` (ordem boost > premium).
 - Funções publicadas: `create-boost-payment` (preço por duração no servidor; só 30 min), `create-premium-payment` + `mercadopago-webhook` (produtos fora do catálogo marcados `sellable:false`).
 - Front: `/chat-18` nova (`AdultLandingPage`), entrada 1 toque (`AdultEntryForm` + `lib/adult.js`), aba **Sala +18** (`Sala18Page`), paywall no limite (ChatPage), aviso de instabilidade (`OutageBanner`).
-- A5 parcial: Presence global do app logado (`presence:online` em App.jsx) ainda existe — trocar por contagem via RPC é o próximo corte de egress.
+- Presence global removida: "online" agora = `last_active_at` (heartbeat de 3 min via `touch_active`) e contador do topo = `sala18_count`.
+- Teste ponta a ponta feito com convidado de teste `zona_1901` (gênero "Outro"), que saiu da sala ao final.
+- Publicado no commit `97dcc38`; Vercel Web Analytics ligado (plano Hobby, grátis).
 
 ## 5. Metas para medir o sucesso
 - Uptime: zero dias fora do ar.

@@ -1,6 +1,34 @@
 {
   "rewrites": [
     {
+      "source": "/chat-anonimo",
+      "destination": "/chat-anonimo.html"
+    },
+    {
+      "source": "/chat-com-estranhos",
+      "destination": "/chat-com-estranhos.html"
+    },
+    {
+      "source": "/chat-com-desconhecidos",
+      "destination": "/chat-com-desconhecidos.html"
+    },
+    {
+      "source": "/chat-18",
+      "destination": "/chat-18.html"
+    },
+    {
+      "source": "/chat-online",
+      "destination": "/chat-online.html"
+    },
+    {
+      "source": "/omegle",
+      "destination": "/omegle.html"
+    },
+    {
+      "source": "/alternativa-omegle",
+      "destination": "/alternativa-omegle.html"
+    },
+    {
       "source": "/((?!_vercel/|robots.txt|sitemap.xml|manifest.webmanifest|sw.js|favicon.svg|pwa-icon.svg|pwa-maskable.svg|og-zonechat.svg|og-zonechat.png|assets/.*).*)",
       "destination": "/index.html"
     }
