@@ -14,7 +14,7 @@ import { X, Star, ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { getMercadoPagoPublicKey, loadMercadoPagoSdk } from '../lib/mercadoPago'
-import { compressImageFile } from '../lib/imageCompress'
+import { compressImageFile, MAP_PHOTO_COMPRESS } from '../lib/imageCompress'
 
 // Mesmos IDs/preços/dias da edge function create-sponsored-event-payment —
 // se mudar um lado, muda o outro também. Ajuste os valores de 7 e 30 dias
@@ -61,7 +61,7 @@ export default function SponsoredEventModal({ profile, lat, lng, onClose, onCrea
     if (!photoFile) return null
     setUploadingPhoto(true)
     try {
-      const upPhoto = await compressImageFile(photoFile)
+      const upPhoto = await compressImageFile(photoFile, MAP_PHOTO_COMPRESS)
           const ext = upPhoto.name?.split('.').pop() || 'jpg'
       const storagePath = `map-events/${profile.id}/sponsor-${Date.now()}.${ext}`
       const { error } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
@@ -255,7 +255,7 @@ export default function SponsoredEventModal({ profile, lat, lng, onClose, onCrea
           }}
         >
           {photoPreview ? (
-            <img src={photoPreview} alt="prévia" style={{ width: '100%', maxHeight: 140, objectFit: 'cover', display: 'block' }} />
+            <img loading="lazy" decoding="async" src={photoPreview} alt="prévia" style={{ width: '100%', maxHeight: 140, objectFit: 'cover', display: 'block' }} />
           ) : (
             <>
               <ImagePlus size={20} color="#7a7a9a" />
@@ -308,7 +308,7 @@ export default function SponsoredEventModal({ profile, lat, lng, onClose, onCrea
         {pixQrCode && (
           <div ref={pixResultRef} style={{ marginBottom: 16, padding: 14, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
             <p style={{ margin: '0 0 8px', color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix gerado</p>
-            <img
+            <img loading="lazy" decoding="async"
               alt="QR Code Pix"
               src={`data:image/png;base64,${pixQrCode}`}
               style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}

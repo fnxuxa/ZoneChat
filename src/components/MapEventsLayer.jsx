@@ -14,7 +14,7 @@ import { Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
-import { startVisiblePolling } from '../lib/polling'
+import { startVisiblePolling, getCachedSignedUrl } from '../lib/polling'
 
 const REFRESH_MS = 120000
 const INTERESTED_PREVIEW_LIMIT = 6
@@ -175,9 +175,9 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
     if (!event.photo_path || photoLoadedRef.current.has(event.id)) return
     photoLoadedRef.current.add(event.id)
     try {
-      const { data, error } = await supabase.storage.from('media').createSignedUrl(event.photo_path, 3600)
-      if (error) throw error
-      if (data?.signedUrl) setPhotoUrls((prev) => ({ ...prev, [event.id]: data.signedUrl }))
+      const signedUrl = await getCachedSignedUrl(supabase, 'media', event.photo_path)
+      if (!signedUrl) throw new Error('sign failed')
+      setPhotoUrls((prev) => ({ ...prev, [event.id]: signedUrl }))
     } catch (err) {
       console.error('loadEventPhoto:', err)
       photoLoadedRef.current.delete(event.id)
@@ -235,7 +235,7 @@ export default function MapEventsLayer({ profile, onOpenGroup, onEditEvent }) {
                 {(photoUrls[event.id] || event.photo_path) && (
                   <div style={{ margin: '-12px -20px 8px', borderRadius: '4px 4px 0 0', overflow: 'hidden', height: 110, background: '#1a1a26' }}>
                     {photoUrls[event.id] ? (
-                      <img src={photoUrls[event.id]} alt={event.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      <img loading="lazy" decoding="async" src={photoUrls[event.id]} alt={event.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                     ) : (
                       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <div style={{ width: 16, height: 16, border: '2px solid rgba(255,255,255,0.2)', borderTopColor: '#fff', borderRadius: '50%' }} />

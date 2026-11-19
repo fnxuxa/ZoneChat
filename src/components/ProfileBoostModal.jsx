@@ -210,7 +210,7 @@ export default function ProfileBoostModal({ profile, onClose, onBoosted }) {
         {pixQrCode && (
           <div ref={pixResultRef} style={{ marginTop: 14, padding: 14, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid #2a2a3d' }}>
             <p style={{ margin: '0 0 8px', color: '#e8e8f0', fontSize: 12, fontFamily: 'DM Sans, sans-serif', fontWeight: 700 }}>Pix gerado</p>
-            <img
+            <img loading="lazy" decoding="async"
               alt="QR Code Pix"
               src={`data:image/png;base64,${pixQrCode}`}
               style={{ width: 160, height: 160, display: 'block', margin: '0 auto 10px', borderRadius: 8 }}

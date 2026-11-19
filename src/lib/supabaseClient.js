@@ -460,14 +460,21 @@ export const supabase = createClient(
 
   select cron.schedule(
     'expire-old-zones',
-    '0,10,20,30,40,50 * * * *',
+    '0 * * * *',
     $$ update zones set is_active = false where is_active = true and expires_at is not null and expires_at < now() $$
   );
 
   select cron.schedule(
     'expire-old-region-groups',
-    '0,10,20,30,40,50 * * * *',
+    '0,30 * * * *',
     $$ update region_groups set is_active = false where is_active = true and expires_at is not null and expires_at < now() $$
+  );
+
+  -- Mantem cron.job_run_details pequeno (cada execucao gera uma linha + log)
+  select cron.schedule(
+    'purge-cron-history',
+    '40 3 * * *',
+    $ delete from cron.job_run_details where end_time < now() - interval '7 days' $
   );
 
   select cron.schedule(

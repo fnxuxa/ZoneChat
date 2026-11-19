@@ -12,7 +12,7 @@ import { X, CalendarClock, ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
 import { EVENT_CATEGORIES, eventCategoryGlyphSvg } from '../lib/eventCategories'
-import { compressImageFile } from '../lib/imageCompress'
+import { compressImageFile, MAP_PHOTO_COMPRESS } from '../lib/imageCompress'
 
 const DURATION_OPTIONS = [
   { label: '1h', minutes: 60 },
@@ -132,7 +132,7 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
       let photoPath = null
       if (photoFile) {
         try {
-          const upPhoto = await compressImageFile(photoFile)
+          const upPhoto = await compressImageFile(photoFile, MAP_PHOTO_COMPRESS)
           const ext = upPhoto.name?.split('.').pop() || 'jpg'
           const storagePath = `map-events/${profile.id}/${Date.now()}.${ext}`
           const { error: photoError } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
@@ -309,7 +309,7 @@ export default function CreateMapEventModal({ profile, lat, lng, onClose, onCrea
               }}
             >
               {photoPreview ? (
-                <img src={photoPreview} alt="prévia do evento" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', display: 'block' }} />
+                <img loading="lazy" decoding="async" src={photoPreview} alt="prévia do evento" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', display: 'block' }} />
               ) : (
                 <>
                   <ImagePlus size={20} color="#7a7a9a" />

@@ -24,7 +24,9 @@ import {
   toggleStoryLike,
 } from '../lib/stories'
 
-const POLL_INTERVAL = 30000
+const POLL_INTERVAL = 45000
+// Stories, grupos e perfis mudam pouco: nos polls silenciosos so recarrega a cada 5 min.
+const HEAVY_REFRESH_MS = 5 * 60 * 1000
 const inboxCache = new Map()
 
 // Se o RPC get_conversation_summaries ainda nao existe no banco, cai no caminho antigo.
@@ -192,7 +194,7 @@ function ConvItem({
             style={{ background: other?.avatar_signed_url ? '#0a0a0f' : (other?.avatar_color || '#6c63ff') }}
           >
             {other?.avatar_signed_url ? (
-              <img src={other.avatar_signed_url} alt={other?.username || 'avatar'} className="w-full h-full object-cover rounded-full" />
+              <img loading="lazy" decoding="async" src={other.avatar_signed_url} alt={other?.username || 'avatar'} className="w-full h-full object-cover rounded-full" />
             ) : initials}
           </div>
         </div>
@@ -370,6 +372,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
   const [activeStoryOwnerId, setActiveStoryOwnerId] = useState(null)
   const pollRef = useRef(null)
   const mountedRef = useRef(true)
+  const heavyCacheRef = useRef({ at: 0, profileId: null, profileById: {}, storyMap: {}, groupEntries: [] })
 
   useEffect(() => {
     mountedRef.current = true
@@ -429,16 +432,24 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
 
       if (error || !convData || !mountedRef.current) return
 
+      const heavyCache = heavyCacheRef.current
+      if (heavyCache.profileId !== profile.id) {
+        heavyCacheRef.current = { at: 0, profileId: profile.id, profileById: {}, storyMap: {}, groupEntries: [] }
+      }
+      const heavy = !silent || Date.now() - heavyCacheRef.current.at > HEAVY_REFRESH_MS
+
       // Perfis de todos os outros usuarios em 1 query (em vez de 1 por conversa)
       const otherIds = [...new Set(convData.map((conv) => (conv.user_a === profile.id ? conv.user_b : conv.user_a)))]
-      const profileById = {}
-      if (otherIds.length > 0) {
+      const profileById = heavy ? {} : { ...heavyCacheRef.current.profileById }
+      const missingIds = otherIds.filter((id) => !profileById[id])
+      if (missingIds.length > 0) {
         const { data: otherProfiles } = await supabase
           .from('profiles')
           .select('id, username, avatar_color, avatar_url, gender, last_seen_at')
-          .in('id', otherIds)
+          .in('id', missingIds)
         for (const p of otherProfiles || []) profileById[p.id] = p
       }
+      heavyCacheRef.current.profileById = profileById
 
       // Ultima mensagem + nao lidas de todas as conversas em 1 RPC (fallback: queries por conversa)
       const summaryByConv = {}
@@ -497,7 +508,10 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         })
       )
 
-      const storyMap = await loadVisibleStoriesForOwners(
+      let storyMap = heavyCacheRef.current.storyMap
+      let groupEntries = heavyCacheRef.current.groupEntries
+      if (heavy) {
+      storyMap = await loadVisibleStoriesForOwners(
         profile.id,
         conversationEntries.map((entry) => entry.other_profile?.id).filter(Boolean),
       )
@@ -524,7 +538,7 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
         (group, index, arr) => group && arr.findIndex((item) => item.id === group.id) === index
       )
 
-      const groupEntries = await Promise.all(
+      groupEntries = await Promise.all(
         uniqueGroups.map(async (group) => {
           let lastMessage = null
           try {
@@ -550,6 +564,9 @@ export default function ConversationList({ profile, onOpenChat, onOpenGroup, onB
           }
         })
       )
+
+      heavyCacheRef.current = { ...heavyCacheRef.current, at: Date.now(), storyMap, groupEntries }
+      }
 
       if (!mountedRef.current) return
 

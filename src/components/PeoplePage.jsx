@@ -128,7 +128,7 @@ function PersonCard({ person, onChat, onInvite, onOpenProfile, presenceMap }) {
   style={{ background: person.avatar_signed_url ? '#0a0a0f' : (person.avatar_color || '#6c63ff') }}
 >
   {person.avatar_signed_url ? (
-    <img src={person.avatar_signed_url} alt={person.username} className="w-full h-full object-cover" />
+    <img loading="lazy" decoding="async" src={person.avatar_signed_url} alt={person.username} className="w-full h-full object-cover" />
   ) : initials}
 </div>
         <div
@@ -213,7 +213,7 @@ function GroupCard({ group, onOpenGroup }) {
         style={{ background: scaleColor + '20', border: `1px solid ${scaleColor}40` }}
       >
         {coverUrl ? (
-          <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+          <img loading="lazy" decoding="async" src={coverUrl} alt="" className="w-full h-full object-cover" />
         ) : (
           <Users className="w-5 h-5" style={{ color: scaleColor }} />
         )}

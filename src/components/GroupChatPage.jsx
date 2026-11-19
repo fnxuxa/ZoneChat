@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Send, Users, Crown, Image, Mic, X, Trash2, Play, Pause, Search, MessageCircle, Flag, Camera, Pin, Lock, Check, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
-import { compressImageFile } from '../lib/imageCompress'
+import { getCachedSignedUrl } from '../lib/polling'
+import { compressImageFile, MAP_PHOTO_COMPRESS } from '../lib/imageCompress'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
 import { sendPushNotification } from '../lib/pushNotifications'
@@ -22,8 +23,6 @@ const TOPIC_LABELS = {
 }
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
-const SIGNED_URL_TTL = 3600
-const signedUrlCache = new Map()
 
 function buildGroupPushPreview(senderName, type, content = '') {
   if (type === 'image') return 'enviou uma foto no grupo'
@@ -44,24 +43,8 @@ async function touchGroupActivity(groupId) {
   }
 }
 
-async function getSignedUrl(path) {
-  if (!path) return null
-  let storagePath = path
-  if (path.includes('/storage/v1/object/')) {
-    const match = path.match(/\/object\/(?:public|sign)\/media\/(.+?)(?:\?|$)/)
-    if (match) storagePath = match[1]
-  }
-  const cached = signedUrlCache.get(storagePath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now + 60000) return cached.url
-  try {
-    const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, SIGNED_URL_TTL)
-    if (error || !data?.signedUrl) return null
-    signedUrlCache.set(storagePath, { url: data.signedUrl, expiresAt: now + SIGNED_URL_TTL * 1000 })
-    return data.signedUrl
-  } catch {
-    return null
-  }
+function getSignedUrl(path) {
+  return getCachedSignedUrl(supabase, 'media', path)
 }
 
 function AudioPlayer({ url }) {
@@ -78,7 +61,7 @@ function AudioPlayer({ url }) {
 
   return (
     <div className="flex items-center gap-2 min-w-[160px]">
-      <audio
+      <audio preload="none"
         ref={audioRef}
         src={url}
         onTimeUpdate={() => {
@@ -124,7 +107,7 @@ function MediaContent({ msg }) {
 
   if (msg.type === 'image') {
     return (
-      <img
+      <img loading="lazy" decoding="async"
         src={signedUrl}
         alt="imagem"
         className="max-w-full max-h-64 object-cover cursor-pointer block"
@@ -133,7 +116,7 @@ function MediaContent({ msg }) {
     )
   }
 
-  if (msg.type === 'video') return <video src={signedUrl} controls className="max-w-full max-h-64 block" />
+  if (msg.type === 'video') return <video preload="none" playsInline src={signedUrl} controls className="max-w-full max-h-64 min-w-[200px] min-h-[140px] bg-black block" />
 
   if (msg.type === 'audio') {
     return (
@@ -323,9 +306,10 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
       .from('group_messages')
       .select('*')
       .eq('group_id', group.id)
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(100)
-    if (data) setMessages(data)
+    // Busca as 100 mais recentes e inverte para exibir em ordem cronologica.
+    if (data) setMessages([...data].reverse())
   }
 
   async function loadMembers() {
@@ -408,7 +392,7 @@ export default function GroupChatPage({ profile, group, onBack, onOpenChat }) {
     if (file.size / 1024 / 1024 > MAX_FILE_MB) { toast.error(`Máx ${MAX_FILE_MB}MB`); return }
     setUploadingCover(true)
     try {
-      const upFile = await compressImageFile(file)
+      const upFile = await compressImageFile(file, MAP_PHOTO_COMPRESS)
       const ext = upFile.name?.split('.').pop() || 'jpg'
       const storagePath = `group-covers/${group.id}/${Date.now()}.${ext}`
       const { error: upErr } = await supabase.storage.from('media').upload(storagePath, upFile, { contentType: upFile.type, cacheControl: '31536000' })

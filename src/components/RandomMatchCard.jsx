@@ -3,13 +3,14 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Shuffle, X, Loader2, PartyPopper } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 
 const STALE_AFTER_MS = 2 * 60 * 1000 // ignora gente esperando há mais de 2min (provavelmente já saiu)
 
 async function resolveAvatar(userId, avatarUrlValue) {
   if (avatarUrlValue) {
-    const { data } = await supabase.storage.from('media').createSignedUrl(avatarUrlValue, 3600)
-    if (data?.signedUrl) return data.signedUrl
+    const signed = await getCachedSignedUrl(supabase, 'media', avatarUrlValue)
+    if (signed) return signed
   }
   if (!userId) return null
   try {
@@ -22,8 +23,7 @@ async function resolveAvatar(userId, avatarUrlValue) {
       .limit(1)
       .maybeSingle()
     if (!photo?.storage_path) return null
-    const { data: signed } = await supabase.storage.from('media').createSignedUrl(photo.storage_path, 3600)
-    return signed?.signedUrl || null
+    return getCachedSignedUrl(supabase, 'media', photo.storage_path)
   } catch {
     return null
   }
@@ -220,7 +220,7 @@ export default function RandomMatchCard({ profile, onOpenChat }) {
                 style={{ background: matchedPerson.avatar_signed_url ? '#0a0a0f' : (matchedPerson.avatar_color || '#6c63ff') }}
               >
                 {matchedPerson.avatar_signed_url ? (
-                  <img src={matchedPerson.avatar_signed_url} alt={matchedPerson.username} className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={matchedPerson.avatar_signed_url} alt={matchedPerson.username} className="w-full h-full object-cover" />
                 ) : (matchedPerson.username || '??').slice(0, 2).toUpperCase()}
               </div>
               <p className="text-zone-text text-sm font-body font-semibold">Você caiu com {matchedPerson.username}!</p>

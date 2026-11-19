@@ -11,8 +11,9 @@ import { motion } from 'framer-motion'
 import { X, CalendarClock, ImagePlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 import { EVENT_CATEGORIES, eventCategoryGlyphSvg } from '../lib/eventCategories'
-import { compressImageFile } from '../lib/imageCompress'
+import { compressImageFile, MAP_PHOTO_COMPRESS } from '../lib/imageCompress'
 
 const DURATION_OPTIONS = [
   { label: '1h', minutes: 60 },
@@ -29,10 +30,8 @@ function toLocalInputValue(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-async function resolveEventPhotoUrl(path) {
-  if (!path) return null
-  const { data } = await supabase.storage.from('media').createSignedUrl(path, 3600)
-  return data?.signedUrl || null
+function resolveEventPhotoUrl(path) {
+  return getCachedSignedUrl(supabase, 'media', path)
 }
 
 export default function EditMapEventModal({ event, onClose, onUpdated }) {
@@ -83,7 +82,7 @@ export default function EditMapEventModal({ event, onClose, onUpdated }) {
     try {
       let nextPhotoPath = photoPath
       if (photoFile) {
-        const upPhoto = await compressImageFile(photoFile)
+        const upPhoto = await compressImageFile(photoFile, MAP_PHOTO_COMPRESS)
           const ext = upPhoto.name?.split('.').pop() || 'jpg'
         const storagePath = `map-events/${event.user_id}/${Date.now()}.${ext}`
         const { error: upErr } = await supabase.storage.from('media').upload(storagePath, upPhoto, { contentType: upPhoto.type, cacheControl: '31536000' })
@@ -212,7 +211,7 @@ export default function EditMapEventModal({ event, onClose, onUpdated }) {
           }}
         >
           {previewSrc ? (
-            <img src={previewSrc} alt="prévia do evento" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', display: 'block' }} />
+            <img loading="lazy" decoding="async" src={previewSrc} alt="prévia do evento" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', display: 'block' }} />
           ) : (
             <>
               <ImagePlus size={20} color="#7a7a9a" />

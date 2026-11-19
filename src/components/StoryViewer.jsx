@@ -166,7 +166,7 @@ export default function StoryViewer({
         </div>
 
         <div style={{ position: 'relative', background: '#0a0a0f' }}>
-          <img
+          <img loading="lazy" decoding="async"
             src={currentStory.signed_url}
             alt={currentStory.caption || 'story'}
             style={{
@@ -265,7 +265,7 @@ export default function StoryViewer({
                           flexShrink: 0,
                         }}
                       >
-                        {item.profile?.avatar_signed_url ? <img src={item.profile.avatar_signed_url} alt={item.profile?.username || 'viewer'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : String(item.profile?.username || '?').slice(0, 2).toUpperCase()}
+                        {item.profile?.avatar_signed_url ? <img loading="lazy" decoding="async" src={item.profile.avatar_signed_url} alt={item.profile?.username || 'viewer'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : String(item.profile?.username || '?').slice(0, 2).toUpperCase()}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ margin: 0, color: '#e8e8f0', fontSize: 13, fontWeight: 600 }}>{item.profile?.username || item.viewer_id}</p>

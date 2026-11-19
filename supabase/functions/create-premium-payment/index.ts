@@ -1,11 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { getUserFromAuthApi } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
-
-const PASS_ID = 'premium_6h'
-const PASS_TITLE = 'ZoneChat Premium 6h'
-const PASS_PRICE = 4.9
-const PASS_HOURS = 6
+import { DEFAULT_PRODUCT_ID, getProduct, grantOrder, productNeedsTarget } from '../_shared/products.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -26,21 +22,38 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}))
   const formData = body?.formData || body
+  const product = getProduct(body?.productId || DEFAULT_PRODUCT_ID)
+  if (!product) return jsonResponse({ error: 'invalid_product' }, 400)
+
+  let targetId: string | null = null
+  if (productNeedsTarget(product)) {
+    targetId = String(body?.targetId || '')
+    if (!targetId) return jsonResponse({ error: 'missing_target' }, 400)
+    const { data: post } = await admin
+      .from('community_posts')
+      .select('id, user_id, is_visible')
+      .eq('id', targetId)
+      .maybeSingle()
+    if (!post || post.user_id !== user.id) return jsonResponse({ error: 'invalid_target' }, 403)
+    if (post.is_visible === false) return jsonResponse({ error: 'post_hidden' }, 400)
+  }
+
   const paymentMethodId = formData.payment_method_id || formData.paymentMethodId
   const payerEmail = formData.payer?.email || user.email
   const orderId = crypto.randomUUID()
-  const externalReference = `${user.id}:${orderId}:${PASS_ID}`
+  const externalReference = `${user.id}:${orderId}:${product.id}`
 
   const { error: orderError } = await admin.from('premium_orders').insert({
     id: orderId,
     user_id: user.id,
     provider: 'mercadopago',
-    product_id: PASS_ID,
-    hours: PASS_HOURS,
-    amount: PASS_PRICE,
+    product_id: product.id,
+    hours: product.hours,
+    amount: product.price,
     currency: 'BRL',
     status: 'created',
     external_reference: externalReference,
+    target_id: targetId,
   })
 
   if (orderError) {
@@ -49,8 +62,8 @@ Deno.serve(async (req) => {
   }
 
   const paymentBody = {
-    transaction_amount: PASS_PRICE,
-    description: PASS_TITLE,
+    transaction_amount: product.price,
+    description: product.title,
     payment_method_id: paymentMethodId,
     token: formData.token,
     installments: Number(formData.installments || 1),
@@ -64,18 +77,17 @@ Deno.serve(async (req) => {
     metadata: {
       user_id: user.id,
       order_id: orderId,
-      product_id: PASS_ID,
-      hours: PASS_HOURS,
+      product_id: product.id,
+      target_id: targetId,
     },
   }
 
-  const idempotencyKey = `${orderId}-${Date.now()}`
   const mpResponse = await fetch('https://api.mercadopago.com/v1/payments', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
-      'X-Idempotency-Key': idempotencyKey,
+      'X-Idempotency-Key': orderId,
     },
     body: JSON.stringify(paymentBody),
   })
@@ -93,23 +105,9 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'payment_create_failed', details: payment }, 400)
   }
 
+  let grant = null
   if (payment.status === 'approved') {
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('premium_until')
-      .eq('id', user.id)
-      .single()
-    const now = Date.now()
-    const currentUntil = profile?.premium_until ? new Date(profile.premium_until).getTime() : 0
-    const premiumUntil = new Date(Math.max(currentUntil, now) + PASS_HOURS * 60 * 60 * 1000).toISOString()
-    await admin
-      .from('profiles')
-      .update({ premium_until: premiumUntil, is_premium: true, plan: 'premium_pass' })
-      .eq('id', user.id)
-    await admin
-      .from('premium_orders')
-      .update({ granted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq('id', orderId)
+    grant = await grantOrder(admin, orderId)
   }
 
   return jsonResponse({
@@ -118,5 +116,7 @@ Deno.serve(async (req) => {
     status_detail: payment.status_detail,
     point_of_interaction: payment.point_of_interaction,
     payment_method_id: payment.payment_method_id,
+    product_id: product.id,
+    grant,
   })
 })

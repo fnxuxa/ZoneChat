@@ -345,23 +345,11 @@ create or replace function public.cleanup_expired_stories()
 returns void
 language plpgsql
 security definer
-set search_path = public, storage
-as $$
-declare
-  expired_paths text[];
+set search_path = public
+as $
 begin
-  select coalesce(array_agg(media_path), '{}'::text[])
-    into expired_paths
-  from public.stories
-  where expires_at <= now()
-     or is_visible = false;
-
-  if array_length(expired_paths, 1) is not null then
-    delete from storage.objects
-    where bucket_id = 'media'
-      and name = any(expired_paths);
-  end if;
-
+  -- Nao apague arquivos via storage.objects: o Supabase bloqueia (protect_delete)
+  -- e a funcao inteira falhava. Arquivos de story devem ser removidos pela Storage API.
   delete from public.stories
   where expires_at <= now()
      or is_visible = false;

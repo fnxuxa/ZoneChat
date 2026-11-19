@@ -3,12 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, ImageOff, Crown, Shield, Ban, Clock3, BadgeCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 
-async function getSignedUrl(storagePath) {
-  if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+function getSignedUrl(storagePath) {
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 function genderLabel(gender) {
@@ -185,7 +183,7 @@ export default function PublicProfileModal({ userId, viewerId, fallback, presenc
                     style={{ background: avatarUrl ? '#0a0a0f' : (display.avatar_color || '#6c63ff') }}
                   >
                     {avatarUrl ? (
-                      <img src={avatarUrl} alt={display.username} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={avatarUrl} alt={display.username} className="w-full h-full object-cover" />
                     ) : initials}
                   </div>
                   {online && (
@@ -265,7 +263,7 @@ export default function PublicProfileModal({ userId, viewerId, fallback, presenc
                   <div className="grid grid-cols-2 gap-2">
                     {photos.map((photo) => (
                       <div key={photo.id} className="aspect-[4/5] rounded-xl overflow-hidden bg-zone-surface border border-zone-border">
-                        <img src={photo.signed_url} alt={`foto de ${display.username}`} className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={photo.signed_url} alt={`foto de ${display.username}`} className="w-full h-full object-cover" />
                       </div>
                     ))}
                   </div>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { User, ArrowRight, Check } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { CityPicker } from './CityPicker.jsx'
 import { toast } from 'sonner'
 
 const AVATAR_COLORS = [
@@ -23,20 +24,33 @@ export default function OnboardingFlow({ session, onComplete }) {
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0])
   const [loading, setLoading] = useState(false)
 
-  async function handleFinish() {
+  function goToCityStep() {
+    if (!username.trim()) return toast.error('Escolha um nome de usuário')
+    if (username.trim().length < 3) return toast.error('Nome muito curto (mín. 3 caracteres)')
+    setStep(3)
+  }
+
+  async function handleFinish(place = null) {
     if (!username.trim()) return toast.error('Escolha um nome de usuário')
     if (username.trim().length < 3) return toast.error('Nome muito curto (mín. 3 caracteres)')
 
     setLoading(true)
     try {
-      const { error } = await supabase.from('profiles').upsert({
+      const basePayload = {
         id: session.user.id,
         username: username.trim().replace(/\s+/g, '_'),
         gender,
         age_confirmed: true,
         is_guest: session.user.is_anonymous || false,
         avatar_color: avatarColor,
-      })
+      }
+      let { error } = await supabase.from('profiles').upsert(
+        place ? { ...basePayload, city: place.city, state: place.state } : basePayload
+      )
+      // Banco ainda sem as colunas de cidade (mural-cidades.sql nao rodou).
+      if (error && place && /city|state/.test(String(error.message || ''))) {
+        ;({ error } = await supabase.from('profiles').upsert(basePayload))
+      }
       if (error) {
         if (error.code === '23505') throw new Error('Nome de usuário já está em uso')
         throw error
@@ -65,7 +79,7 @@ export default function OnboardingFlow({ session, onComplete }) {
       <div className="w-full max-w-sm relative z-10">
         {/* Progress dots — 2 passos: gênero e apelido */}
         <div className="flex justify-center gap-2 mb-8">
-          {[1, 2].map(i => (
+          {[1, 2, 3].map(i => (
             <div
               key={i}
               className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -186,18 +200,38 @@ export default function OnboardingFlow({ session, onComplete }) {
               )}
 
               <button
-                onClick={handleFinish}
+                onClick={goToCityStep}
                 disabled={loading || username.trim().length < 3}
                 className="btn-primary w-full flex items-center justify-center gap-2"
               >
-                {loading ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <>
-                    Entrar no ZoneChat
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
+                Continuar
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+
+          {step === 3 && (
+            <motion.div key="city" {...slide} className="card p-6">
+              <h2 className="font-display font-bold text-2xl text-zone-text mb-1">
+                Qual sua cidade?
+              </h2>
+              <p className="text-zone-muted text-sm font-body mb-6">
+                Você vai ver e postar no mural da sua cidade. Também dá pra ver o estado e o Brasil todo.
+              </p>
+
+              <CityPicker
+                confirmLabel="Entrar no ZoneChat"
+                busy={loading}
+                onConfirm={(place) => handleFinish(place)}
+              />
+
+              <button
+                type="button"
+                onClick={() => handleFinish(null)}
+                disabled={loading}
+                className="w-full mt-3 text-zone-muted hover:text-zone-text text-xs font-body py-2"
+              >
+                Pular por agora
               </button>
             </motion.div>
           )}

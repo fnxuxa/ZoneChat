@@ -3,16 +3,20 @@
 // Reduz fotos no cliente antes do upload (menos storage e, principalmente, menos egress
 // a cada vez que alguem baixa a imagem). Fotos de celular de 3-8MB viram ~100-300KB.
 
-const SKIP_BELOW_BYTES = 150 * 1024
+const SKIP_BELOW_BYTES = 100 * 1024
+// GIF animado ate esse tamanho e mantido; acima vira imagem estatica (1o frame).
+// Um GIF de 5MB visto por 100 pessoas = 500MB de egress.
+const GIF_KEEP_MAX_BYTES = 1024 * 1024
 
 // Redimensiona para caber em maxDim e converte para WebP (fallback JPEG).
 // Devolve o arquivo original se nao for imagem comprimivel, se ja for pequeno,
 // se falhar ou se o resultado nao ficar menor.
-export async function compressImageFile(file, { maxDim = 1280, quality = 0.8 } = {}) {
+export async function compressImageFile(file, { maxDim = 1080, quality = 0.75, flattenGif = false } = {}) {
   try {
     if (!file || !file.type?.startsWith('image/')) return file
-    if (file.type === 'image/gif' || file.type === 'image/svg+xml') return file
-    if (file.size < SKIP_BELOW_BYTES) return file
+    if (file.type === 'image/svg+xml') return file
+    if (file.type === 'image/gif' && !flattenGif && file.size <= GIF_KEEP_MAX_BYTES) return file
+    if (file.type !== 'image/gif' && file.size < SKIP_BELOW_BYTES) return file
 
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
@@ -41,4 +45,7 @@ export async function compressImageFile(file, { maxDim = 1280, quality = 0.8 } =
   }
 }
 
-export const AVATAR_COMPRESS = { maxDim: 512, quality: 0.8 }
+// Avatar aparece pequeno (lista, chat, header): 384px sobra ate em tela retina.
+export const AVATAR_COMPRESS = { maxDim: 384, quality: 0.78, flattenGif: true }
+// Foto de slot do mapa: vira miniatura de 26px ou overlay pequeno no mapa.
+export const MAP_PHOTO_COMPRESS = { maxDim: 720, quality: 0.72 }

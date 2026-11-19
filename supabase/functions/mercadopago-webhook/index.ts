@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { grantOrder } from '../_shared/products.ts'
 
 function parseNotificationUrl(req: Request, body: Record<string, unknown>) {
   const url = new URL(req.url)
@@ -105,51 +106,6 @@ Deno.serve(async (req) => {
     return jsonResponse({ received: true, status: payment.status })
   }
 
-  const { data: order, error: orderError } = await admin
-    .from('premium_orders')
-    .select('id, user_id, hours, granted_at')
-    .eq('id', ref.orderId)
-    .maybeSingle()
-
-  if (orderError || !order || order.granted_at) {
-    return jsonResponse({ received: true, already_processed: Boolean(order?.granted_at) })
-  }
-
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('premium_until')
-    .eq('id', order.user_id)
-    .single()
-
-  if (profileError) {
-    console.error('profile fetch error:', profileError)
-    return jsonResponse({ received: true, profile_fetch_failed: true })
-  }
-
-  const now = Date.now()
-  const currentUntil = profile.premium_until ? new Date(profile.premium_until).getTime() : 0
-  const base = Math.max(currentUntil, now)
-  const premiumUntil = new Date(base + Number(order.hours || 6) * 60 * 60 * 1000).toISOString()
-
-  const { error: updateError } = await admin
-    .from('profiles')
-    .update({
-      premium_until: premiumUntil,
-      is_premium: true,
-      plan: 'premium_pass',
-    })
-    .eq('id', order.user_id)
-
-  if (updateError) {
-    console.error('premium update error:', updateError)
-    return jsonResponse({ received: true, premium_update_failed: true })
-  }
-
-  await admin.from('premium_orders').update({
-    status: 'approved',
-    granted_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }).eq('id', order.id)
-
-  return jsonResponse({ received: true, granted: true, premium_until: premiumUntil })
+  const result = await grantOrder(admin, ref.orderId)
+  return jsonResponse({ received: true, ...result })
 })

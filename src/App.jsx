@@ -4,8 +4,6 @@ import { startVisiblePolling, getCachedSignedUrl } from './lib/polling'
 import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
 import ConversationList from './components/ConversationList.jsx'
-import MapPage from './components/MapPage.jsx'
-import PeoplePage from './components/PeoplePage.jsx'
 import ProfilePage from './components/ProfilePage.jsx'
 import CommunityPage from './components/CommunityPage.jsx'
 import { LogOut, Users2 } from 'lucide-react'
@@ -30,8 +28,7 @@ const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
 
-const OVERLAP_THRESHOLD = 0.25
-const UNREAD_POLL_MS = 30000
+const UNREAD_POLL_MS = 45000
 const FIRST_RUN_TUTORIAL_KEY = 'zonechat-first-run-tutorial-v1'
 
 function playNotificationBeep() {
@@ -202,25 +199,6 @@ function TutorialOverlay({ step, onSkip, onNext }) {
   )
 }
 
-function hasPremiumUser(record) {
-  return Boolean(
-    record?.is_premium ||
-    record?.plan === 'premium' ||
-    record?.plan === 'premium_pass' ||
-    record?.subscription_tier === 'premium' ||
-    (record?.premium_until && new Date(record.premium_until).getTime() > Date.now())
-  )
-}
-
-function sortNearbyPeopleList(list) {
-  return [...list].sort((a, b) => {
-    const aPremium = hasPremiumUser(a)
-    const bPremium = hasPremiumUser(b)
-    if (aPremium !== bPremium) return aPremium ? -1 : 1
-    return (b.overlap || 0) - (a.overlap || 0)
-  })
-}
-
 function PageFallback() {
   return (
     <div className="min-h-screen bg-zone-bg flex items-center justify-center">
@@ -241,26 +219,10 @@ function TabFallback() {
   )
 }
 
-function isActiveRecord(record) {
-  return record?.is_active !== false && (!record.expires_at || new Date(record.expires_at).getTime() > Date.now())
-}
-
 function isBannedProfile(record) {
   if (!record?.is_banned) return false
   if (!record.banned_until) return true
   return new Date(record.banned_until).getTime() > Date.now()
-}
-
-function calcOverlap(myB, oB) {
-  const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
-  const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
-  if (latN <= latS || lngE <= lngW) return 0
-  const inter = (latN - latS) * (lngE - lngW)
-  const myArea = (myB.north - myB.south) * (myB.east - myB.west)
-  const otherArea = (oB.north - oB.south) * (oB.east - oB.west)
-  const myCoverage = myArea > 0 ? inter / myArea : 0
-  const otherCoverage = otherArea > 0 ? inter / otherArea : 0
-  return Math.max(myCoverage, otherCoverage)
 }
 
 function BannedScreen({ profile }) {
@@ -328,20 +290,6 @@ class StaffErrorBoundary extends React.Component {
   }
 }
 
-function IconMap({ active }) {
-  return (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
-      <path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-    </svg>
-  )
-}
-function IconPeople({ active }) {
-  return (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
-      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100 8 4 4 0 000-8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-    </svg>
-  )
-}
 function IconChat({ active }) {
   return (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={active ? 2 : 1.6} viewBox="0 0 24 24">
@@ -361,11 +309,9 @@ function IconProfile({ active }) {
 }
 
 const TABS = [
-  { id: 'map',     label: 'Mapa',      Icon: IconMap },
-  { id: 'people',  label: 'Pessoas',   Icon: IconPeople },
-  { id: 'community', label: 'Comunidade', Icon: IconCommunity },
-  { id: 'convs',   label: 'Mensagens', Icon: IconChat },
-  { id: 'profile', label: 'Perfil',    Icon: IconProfile },
+  { id: 'community', label: 'Mural',     Icon: IconCommunity },
+  { id: 'convs',     label: 'Mensagens', Icon: IconChat },
+  { id: 'profile',   label: 'Perfil',    Icon: IconProfile },
 ]
 
 async function resolveAvatarUrl(value) {
@@ -430,15 +376,9 @@ export default function App() {
   const [profile, setProfile] = useState(null)
   const [chatTarget, setChatTarget] = useState(null)
   const [groupTarget, setGroupTarget] = useState(null)
-  const [tab, setTab] = useState('map')
+  const [tab, setTab] = useState('community')
   const [tutorialStep, setTutorialStep] = useState(null)
 
-  const [myZone, setMyZone] = useState(null)
-  const [myZoneMode, setMyZoneMode] = useState('normal')
-  const [nearbyPeople, setNearbyPeople] = useState([])
-  const [areaQueueCount, setAreaQueueCount] = useState(0)
-  const [peopleInitialTab, setPeopleInitialTab] = useState('people')
-  const [loadingPeople, setLoadingPeople] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
   const [presenceMap, setPresenceMap] = useState({})
@@ -446,7 +386,7 @@ export default function App() {
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(null)
 
   const profileRef = useRef(null)
-  const tabRef = useRef('map')
+  const tabRef = useRef('community')
   const unreadReadyRef = useRef(false)
   const lastUnreadRef = useRef(0)
   const notificationPrefsRef = useRef(notificationPrefs)
@@ -693,7 +633,7 @@ export default function App() {
     setTutorialStep((current) => {
       if (current) return current
       if (tab === 'profile') return 'profile-fields'
-      if (tab === 'community') return 'community-post'
+      if (tab === 'community') return 'community-post-intro'
       return 'community-nav-intro'
     })
   }, [profile?.id, mode])
@@ -761,15 +701,24 @@ export default function App() {
       const otherUserByConversation = Object.fromEntries(
         convs.map((conv) => [conv.id, conv.user_a === prof.id ? conv.user_b : conv.user_a])
       )
-      const { data: unreadRows, count } = await supabase
-        .from('messages').select('id, conversation_id, sender_id, type, content, created_at', { count: 'exact' })
-        .in('conversation_id', convs.map(c => c.id))
+      const convIds = convs.map(c => c.id)
+      // So a contagem (head: sem linhas no corpo) a cada poll; a mensagem mais nova
+      // so e buscada quando o numero sobe, que e quando o toast precisa dela.
+      const { count, error: countError } = await supabase
+        .from('messages').select('id', { count: 'exact', head: true })
+        .in('conversation_id', convIds)
         .neq('sender_id', prof.id)
         .not('read_by', 'cs', `{"${prof.id}"}`)
-        .order('created_at', { ascending: false })
-        .limit(10)
+      if (countError) return
       const nextCount = count || 0
       if (unreadReadyRef.current && nextCount > lastUnreadRef.current) {
+        const { data: unreadRows } = await supabase
+          .from('messages').select('id, conversation_id, sender_id, type, created_at')
+          .in('conversation_id', convIds)
+          .neq('sender_id', prof.id)
+          .not('read_by', 'cs', `{"${prof.id}"}`)
+          .order('created_at', { ascending: false })
+          .limit(1)
         const newest = unreadRows?.[0]
         const targetId = newest ? otherUserByConversation[newest.conversation_id] : null
         const favorite = targetId ? isConversationFavorited(prof.id, targetId) : false
@@ -855,80 +804,6 @@ export default function App() {
   }
   function closeChat() { setChatTarget(null); setMode('app'); setTimeout(fetchUnread, 800) }
   function closeGroup() { setGroupTarget(null); setMode('app') }
-
-  async function refreshPeople() {
-    if (!myZone || !profile) return
-    setLoadingPeople(true)
-    try {
-      const todayStart = new Date()
-      todayStart.setHours(0, 0, 0, 0)
-      let { data: zones, error } = await supabase
-        .from('zones')
-        .select('user_id, bounds, updated_at, expires_at, is_active, zone_mode')
-        .eq('is_active', true).eq('zone_mode', myZoneMode).neq('user_id', profile.id)
-      if (error && String(error.message || '').includes('expires_at')) {
-        ;({ data: zones } = await supabase
-          .from('zones')
-          .select('user_id, bounds, updated_at, is_active')
-          .eq('is_active', true).neq('user_id', profile.id))
-      } else if (error && String(error.message || '').includes('zone_mode')) {
-        ;({ data: zones } = await supabase
-          .from('zones')
-          .select('user_id, bounds, updated_at, expires_at, is_active')
-          .eq('is_active', true).neq('user_id', profile.id))
-      }
-      if (!zones) return
-
-      // Calcula overlap só com a geometria da zona (não depende de profiles ainda).
-      const scaleColors = { 'Bairro': '#00d4aa', 'Cidade': '#6c63ff', 'Estado': '#ffa94d', 'País': '#ff6b6b', 'Continente': '#f06595', 'Mundo': '#888780' }
-      const overlapping = zones
-        .filter(z => isActiveRecord(z) && z.bounds)
-        .map((z) => {
-          const myB = myZone, oB = z.bounds
-          const latN = Math.min(myB.north, oB.north), latS = Math.max(myB.south, oB.south)
-          const lngE = Math.min(myB.east, oB.east), lngW = Math.max(myB.west, oB.west)
-          if (latN <= latS || lngE <= lngW) return null
-          const overlap = calcOverlap(myB, oB)
-          if (overlap < OVERLAP_THRESHOLD) return null
-          const km2 = (oB.north - oB.south) * 111 * (oB.east - oB.west) * 111 * Math.cos(((oB.north + oB.south) / 2) * Math.PI / 180)
-          const scaleLabel = km2 < 50 ? 'Bairro' : km2 < 1000 ? 'Cidade' : km2 < 50000 ? 'Estado' : km2 < 1000000 ? 'País' : km2 < 10000000 ? 'Continente' : 'Mundo'
-          return { zone: z, overlap, scaleLabel, scaleColor: scaleColors[scaleLabel] }
-        })
-        .filter(Boolean)
-
-      if (!overlapping.length) { setNearbyPeople([]); return }
-
-      // Busca os perfis direto na tabela profiles (mesma técnica usada na
-      // Comunidade e no chat, que já mostram a foto certa) em vez de confiar
-      // no join aninhado zones→profiles, que estava voltando avatar_url
-      // desatualizado/nulo pra essa lista.
-      const userIds = [...new Set(overlapping.map((o) => o.zone.user_id))]
-      const { data: profilesData, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, username, avatar_color, avatar_url, gender, age, is_verified, last_seen_at, premium_until, is_premium, plan')
-        .in('id', userIds)
-      if (profilesError) throw profilesError
-      const profilesById = new Map((profilesData || []).map((p) => [p.id, p]))
-
-      const matched = await Promise.all(overlapping.map(async ({ zone: z, overlap, scaleLabel, scaleColor }) => {
-        const person = profilesById.get(z.user_id)
-        if (!person) return null
-        return {
-          ...person,
-          avatar_signed_url: await resolveDisplayAvatarUrl(person.id, person.avatar_url),
-          overlap,
-          intent: z.zone_mode || myZoneMode,
-          zone_mode: z.zone_mode || myZoneMode,
-          scaleLabel,
-          scaleColor,
-          passedHereToday: Boolean(z.updated_at && new Date(z.updated_at) >= todayStart),
-          isPremiumHighlight: hasPremiumUser(person),
-        }
-      }))
-      const finalMatched = matched.filter(Boolean)
-      setNearbyPeople(sortNearbyPeopleList(finalMatched))
-    } finally { setLoadingPeople(false) }
-  }
 
   // ── Telas fullscreen (sem header/nav) ─────────────────────
   if (mode === 'loading') {
@@ -1016,7 +891,7 @@ export default function App() {
 
         {/* Online + logout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifySelf: 'end' }}>
-          {tab === 'map' && (
+          {tab === 'community' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#00d4aa', animation: 'pulse 2s infinite' }} />
               <span style={{ fontSize: 11, fontFamily: 'DM Mono, monospace', color: '#00d4aa', fontWeight: 500 }}>
@@ -1037,43 +912,12 @@ export default function App() {
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', minHeight: 0 }}>
         <Suspense fallback={<TabFallback />}>
 
-        {/* Mapa — sempre montado, só esconde visualmente */}
-        <div style={{
-          position: 'absolute', inset: 0,
-          visibility: tab === 'map' ? 'visible' : 'hidden',
-          pointerEvents: tab === 'map' ? 'auto' : 'none',
-        }}>
-          <MapPage
-            profile={profile}
-            myZone={myZone}
-            setMyZone={setMyZone}
-            setMyZoneMode={setMyZoneMode}
-            setNearbyPeople={setNearbyPeople}
-            onAreaQueueCountChange={setAreaQueueCount}
-            onOpenPeople={(nextTab = 'people') => { setPeopleInitialTab(nextTab); setTab('people') }}
-            onOpenGroup={openGroup}
-            presenceMap={presenceMap}
-          />
-        </div>
-
-        {/* Pessoas */}
-        {tab === 'people' && (
-          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <PeoplePage
-              profile={profile} myZone={myZone} myZoneMode={myZoneMode}
-              nearbyPeople={nearbyPeople} loading={loadingPeople} todayAreaCount={areaQueueCount}
-              presenceMap={presenceMap}
-              initialTab={peopleInitialTab}
-              onOpenChat={openChat} onOpenGroup={openGroup} onRefresh={refreshPeople}
-            />
-          </div>
-        )}
-
-        {/* Mensagens */}
+        {/* Mural */}
         {tab === 'community' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
             <CommunityPage
               profile={profile}
+              setProfile={setProfile}
               tutorialHighlightComposer={tutorialStep === 'community-post'}
               onNavigateToLogin={() => setMode('login')}
               onOpenChat={openChat}
@@ -1084,7 +928,7 @@ export default function App() {
         {/* Mensagens */}
         {tab === 'convs' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <ConversationList profile={profile} presenceMap={presenceMap} onOpenChat={openChat} onOpenGroup={openGroup} onBack={() => setTab('map')} />
+            <ConversationList profile={profile} presenceMap={presenceMap} onOpenChat={openChat} onOpenGroup={openGroup} onBack={() => setTab('community')} />
           </div>
         )}
 
@@ -1098,7 +942,6 @@ export default function App() {
               tutorialHighlightIdentity={tutorialStep === 'profile-fields'}
               tutorialHighlightPhotos={tutorialStep === 'profile-fields'}
               onOpenChat={openChat}
-              myZone={myZone}
               onUpdateNotificationPrefs={(nextPrefs) => {
                 setNotificationPrefs(nextPrefs)
                 saveNotificationPrefs(profile.id, nextPrefs)
@@ -1119,12 +962,12 @@ export default function App() {
       }}>
         {TABS.map(({ id, label, Icon }) => {
           const active = tab === id
-          const badge = id === 'people' ? nearbyPeople.length : id === 'convs' ? unreadCount : 0
+          const badge = id === 'convs' ? unreadCount : 0
           const tutorialTarget = tutorialTargetTab(tutorialStep) === id
           return (
             <button
               key={id}
-              onClick={() => { setTab(id); if (id === 'people' && myZone) refreshPeople() }}
+              onClick={() => setTab(id)}
               style={{
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center', gap: 4,

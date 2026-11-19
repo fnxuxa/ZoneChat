@@ -14,7 +14,7 @@ import { ImageOverlay, Marker, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { supabase } from '../lib/supabaseClient'
 import { photoLifeFraction } from '../lib/geo'
-import { startVisiblePolling } from '../lib/polling'
+import { startVisiblePolling, getCachedSignedUrl } from '../lib/polling'
 
 const REFRESH_MS = 180000
 
@@ -36,11 +36,8 @@ function metersToLatLngBounds(lat, lng, radiusM) {
   ]
 }
 
-async function getSignedUrl(storagePath) {
-  if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+function getSignedUrl(storagePath) {
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 function BoundsWatcher({ onChange, onZoomChange }) {

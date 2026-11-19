@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 import PremiumPassModal from './PremiumPassModal.jsx'
 import ProfileBoostModal from './ProfileBoostModal.jsx'
 import ShareZoneButton from './ShareZoneButton.jsx'
@@ -75,11 +76,8 @@ function photoStatusMeta(status) {
   }
 }
 
-async function getSignedProfilePhotoUrl(storagePath) {
-  if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+function getSignedProfilePhotoUrl(storagePath) {
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 function normalizeAvatarStoragePath(value) {
@@ -420,12 +418,20 @@ export default function ProfilePage({
     try {
       const upFile = await compressImageFile(file, AVATAR_COMPRESS)
       const ext = upFile.name.split('.').pop()
-      const path = `avatars/${profile.id}.${ext}`
+      // Nome versionado: cada avatar novo tem URL nova, entao pode ter cache de 1 ano
+      // no navegador (sobrescrever o mesmo arquivo obrigaria cache curto = mais egress).
+      // A policy "media_avatars_insert" so olha o trecho antes do primeiro ".", que segue sendo o id.
+      const path = `avatars/${profile.id}.${Date.now()}.${ext}`
+      const previousAvatarPath = avatarStoragePath
       const { error: uploadError } = await supabase.storage.from('media').upload(path, upFile, {
         contentType: upFile.type,
         upsert: true,
+        cacheControl: '31536000',
       })
       if (uploadError) throw uploadError
+      if (previousAvatarPath?.startsWith('avatars/') && previousAvatarPath !== path) {
+        supabase.storage.from('media').remove([previousAvatarPath]).catch(() => {})
+      }
       const { data: updatedProfile, error: profileError } = await supabase
         .from('profiles')
         .update({ avatar_url: path })
@@ -520,12 +526,14 @@ export default function ProfilePage({
 
     setUploadingVerification(true)
     try {
-      const ext = file.name.split('.').pop()
+      const upSelfie = await compressImageFile(file)
+      const ext = upSelfie.name.split('.').pop()
       const path = `verification/${profile.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
 
-      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, {
-        contentType: file.type,
+      const { error: uploadError } = await supabase.storage.from('media').upload(path, upSelfie, {
+        contentType: upSelfie.type,
         upsert: false,
+        cacheControl: '31536000',
       })
       if (uploadError) throw uploadError
 
@@ -820,7 +828,7 @@ export default function ProfilePage({
                 className="w-24 h-24 rounded-full flex items-center justify-center text-2xl font-display font-bold text-white overflow-hidden"
                 style={{ background: avatarUrl ? '#0a0a0f' : avatarColor }}
               >
-                {avatarUrl ? <img src={avatarUrl} alt="avatar" className="w-full h-full object-cover" /> : initials}
+                {avatarUrl ? <img loading="lazy" decoding="async" src={avatarUrl} alt="avatar" className="w-full h-full object-cover" /> : initials}
               </div>
             </button>
             <button
@@ -1010,7 +1018,7 @@ export default function ProfilePage({
                   </label>
                   {storyPreview ? (
                     <div className="rounded-xl overflow-hidden border border-zone-border bg-zone-card">
-                      <img src={storyPreview} alt="preview story" className="w-full max-h-[320px] object-contain bg-zone-card" style={{ filter: storyAdultBlur ? 'blur(18px)' : 'none' }} />
+                      <img loading="lazy" decoding="async" src={storyPreview} alt="preview story" className="w-full max-h-[320px] object-contain bg-zone-card" style={{ filter: storyAdultBlur ? 'blur(18px)' : 'none' }} />
                     </div>
                   ) : (
                     <p className="text-zone-muted text-xs font-body">Escolha uma imagem para publicar.</p>
@@ -1207,7 +1215,7 @@ export default function ProfilePage({
                 <div key={position} className="rounded-2xl border border-zone-border bg-zone-surface p-2">
                   <div className="relative aspect-[4/5] lg:aspect-[3/4] overflow-hidden rounded-xl bg-zone-card border border-zone-border">
                     {photo?.signed_url ? (
-                      <img src={photo.signed_url} alt={`foto ${position}`} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={photo.signed_url} alt={`foto ${position}`} className="w-full h-full object-cover" />
                     ) : (
                       <button
                         onClick={() => galleryInputRefs.current[position]?.click()}
@@ -1350,7 +1358,7 @@ export default function ProfilePage({
                 Planos e passes
               </p>
               <p className="text-zone-muted text-xs font-body mt-1">
-                Compre seu passe premium quando quiser, sem depender do aviso de troca de zona.
+                Postar e conversar na sua cidade é sempre grátis. Premium libera alcance.
               </p>
             </div>
             <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-body font-semibold ${premiumProfile ? 'border-[#ffd166]/25 bg-[#ffd166]/10 text-[#ffd166]' : 'border-zone-border bg-zone-surface text-zone-muted'}`}>
@@ -1365,32 +1373,32 @@ export default function ProfilePage({
               <p className="text-zone-muted text-[11px] font-body mt-1">
                 {premiumProfile
                   ? `Seu passe está ativo até ${premiumUntilLabel}.`
-                  : 'Você está no plano gratuito, com limites menores de zona e sem destaque na descoberta.'}
+                  : 'Você está no plano gratuito: posta e conversa na sua cidade sem pagar nada.'}
               </p>
               <div className="mt-3 space-y-2 text-[10px] font-body text-zone-muted">
-                <p>• Zona grátis por 4h</p>
-                <p>• 1 grupo ativo</p>
-                <p>• Sem destaque na lista da zona</p>
+                <p>• Postar no mural da sua cidade</p>
+                <p>• Posts duram 24h</p>
+                <p>• Troca de cidade 1x por semana</p>
               </div>
             </div>
 
             <div className="rounded-xl border border-zone-amber/25 bg-[#ffd166]/[0.06] p-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-zone-text text-xs font-body font-semibold">Passe premium 6h</p>
-                  <p className="text-[#ffd166] text-sm font-body font-bold mt-1">R$ 4,90</p>
+                  <p className="text-zone-text text-xs font-body font-semibold">Passe premium</p>
+                  <p className="text-[#ffd166] text-sm font-body font-bold mt-1">a partir de R$ 4,90</p>
                 </div>
                 <div className="w-9 h-9 rounded-xl border border-[#ffd166]/25 bg-[#ffd166]/10 flex items-center justify-center text-[#ffd166]">
                   <Crown className="w-4 h-4" />
                 </div>
               </div>
               <div className="mt-3 space-y-2 text-[10px] font-body text-zone-text">
-                <p>• Troque de zona sem esperar o cooldown</p>
+                <p>• Poste no mural de qualquer cidade</p>
                 <p>• Veja quem visitou seu perfil</p>
-                <p>• Apareça em destaque na lista da sua zona</p>
+                <p>• Posts duram 72h + selo premium</p>
               </div>
               <button onClick={() => setShowPremiumModal(true)} className="btn-primary w-full mt-4">
-                {premiumProfile ? 'Comprar mais 6h' : 'Comprar passe agora'}
+                {premiumProfile ? 'Estender passe' : 'Ver planos'}
               </button>
             </div>
           </div>
@@ -1472,7 +1480,7 @@ export default function ProfilePage({
                     className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-sm font-display font-bold text-white"
                     style={{ background: visitor.avatar_signed_url ? 'transparent' : visitor.avatar_color || '#6c63ff' }}
                   >
-                    {visitor.avatar_signed_url ? <img src={visitor.avatar_signed_url} alt={visitor.username} className="w-full h-full object-cover" /> : visitor.username?.slice(0, 2).toUpperCase()}
+                    {visitor.avatar_signed_url ? <img loading="lazy" decoding="async" src={visitor.avatar_signed_url} alt={visitor.username} className="w-full h-full object-cover" /> : visitor.username?.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-zone-text text-sm font-body font-medium truncate">{visitor.username}</p>

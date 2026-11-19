@@ -4,6 +4,7 @@ import { ArrowLeft, Send, MapPin, MoreVertical, Image, Mic, X, Play, Pause, Ban,
 import GiftPicker from './GiftPicker.jsx'
 import { getGiftById } from '../lib/giftsCatalog'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 import { compressImageFile } from '../lib/imageCompress'
 import { toast } from 'sonner'
 import { REPORT_REASONS } from '../lib/reportReasons'
@@ -31,7 +32,6 @@ import { sendPushNotification } from '../lib/pushNotifications'
 const MAX_FILE_MB = 20
 const ACCEPTED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const ACCEPTED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime']
-const SIGNED_URL_TTL = 3600 // 1 hora em segundos
 const SYSTEM_TYPES = ['system', 'adult_request', 'adult_response']
 
 function buildPushPreview(senderName, type, content = '') {
@@ -99,33 +99,9 @@ function getReplyGate(messages, profileId, targetId) {
   }
 }
 
-// Cache de signed URLs para nao regenerar toda hora
-const signedUrlCache = new Map() // path â†’ { url, expiresAt }
-
-async function getSignedUrl(path) {
-  if (!path) return null
-
-  // Extrai o path relativo da URL completa se vier como URL pública antiga
-  let storagePath = path
-  if (path.includes('/storage/v1/object/')) {
-    const match = path.match(/\/object\/(?:public|sign)\/media\/(.+?)(?:\?|$)/)
-    if (match) storagePath = match[1]
-  }
-
-  const cached = signedUrlCache.get(storagePath)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now + 60000) return cached.url // ainda válida por > 1min
-
-  try {
-    const { data, error } = await supabase.storage
-      .from('media')
-      .createSignedUrl(storagePath, SIGNED_URL_TTL)
-    if (error || !data?.signedUrl) return null
-    signedUrlCache.set(storagePath, { url: data.signedUrl, expiresAt: now + SIGNED_URL_TTL * 1000 })
-    return data.signedUrl
-  } catch {
-    return null
-  }
+// Signed URLs estaveis e persistidas (ver lib/polling.js) = cache do navegador funciona.
+function getSignedUrl(path) {
+  return getCachedSignedUrl(supabase, 'media', path)
 }
 
 // â”€â”€â”€ Audio player â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -143,7 +119,7 @@ function AudioPlayer({ url }) {
 
   return (
     <div className="flex items-center gap-2 min-w-[160px]">
-      <audio
+      <audio preload="none"
         ref={audioRef}
         src={url}
         onTimeUpdate={() => {
@@ -193,7 +169,7 @@ function MediaContent({ msg, blurred = false, onReveal }) {
   if (msg.type === 'image') {
     return (
       <div className="relative">
-        <img
+        <img loading="lazy" decoding="async"
           src={signedUrl}
           alt="imagem"
           className={`max-w-full max-h-64 object-cover cursor-pointer block transition-all ${blurred ? 'blur-xl scale-105' : ''}`}
@@ -214,7 +190,7 @@ function MediaContent({ msg, blurred = false, onReveal }) {
   if (msg.type === 'video') {
     return (
       <div className="relative">
-        <video src={signedUrl} controls={!blurred} className={`max-w-full max-h-64 block ${blurred ? 'blur-xl scale-105 pointer-events-none' : ''}`} />
+        <video preload="none" playsInline src={signedUrl} controls={!blurred} className={`max-w-full max-h-64 min-w-[200px] min-h-[140px] bg-black block ${blurred ? 'blur-xl scale-105 pointer-events-none' : ''}`} />
         {blurred && (
           <button
             onClick={onReveal}
@@ -1093,7 +1069,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               style={{ background: targetAvatarSignedUrl ? '#0a0a0f' : (target.avatar_color || '#6c63ff') }}
             >
               {targetAvatarSignedUrl ? (
-                <img src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
+                <img loading="lazy" decoding="async" src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
               ) : initials}
             </div>
           </div>
@@ -1266,7 +1242,7 @@ export default function ChatPage({ profile, target, onBack, presenceMap = {} }) 
               style={{ background: targetAvatarSignedUrl ? '#0a0a0f' : (target.avatar_color || '#6c63ff') }}
             >
               {targetAvatarSignedUrl ? (
-                <img src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
+                <img loading="lazy" decoding="async" src={targetAvatarSignedUrl} alt={target.username} className="w-full h-full object-cover rounded-full" />
               ) : initials}
             </div>
             <p className="text-zone-text text-sm font-body font-medium flex items-center gap-1">

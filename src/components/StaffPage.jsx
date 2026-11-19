@@ -4,6 +4,7 @@ import { Circle, CircleMarker, MapContainer, Rectangle, TileLayer, useMapEvents 
 import { Activity, Ban, BadgeCheck, Check, Eye, Flame, ImagePlus, Map, MapPin, Megaphone, MessageCircle, RefreshCcw, Save, Search, ShieldAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 import { normalizePlaceQuery, normalizeSearchResults, queueNominatimSearch } from '../lib/placeSearch'
 import 'leaflet/dist/leaflet.css'
 import MapSlotPhotoReviewPanel from './MapSlotPhotoReviewPanel.jsx'
@@ -128,11 +129,8 @@ function photoStatusMeta(status) {
   }
 }
 
-async function getSignedMediaUrl(storagePath) {
-  if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+function getSignedMediaUrl(storagePath) {
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 function MiniHeatmap({ zones }) {
@@ -1676,7 +1674,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                 <h3>{post.city || 'Sem cidade'}</h3>
                 <p>{post.content}</p>
                 {post.image_url ? (
-                  <img src={post.image_url} alt={post.city || 'post da comunidade'} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 10, marginTop: 8 }} />
+                  <img loading="lazy" decoding="async" src={post.image_url} alt={post.city || 'post da comunidade'} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 10, marginTop: 8 }} />
                 ) : null}
                 <div className="staff-row" style={{ marginTop: 10 }}>
                   {post.user_id && (
@@ -2035,7 +2033,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                             <SwipeHint side="left" active={false} label="análise profunda" />
                             <SwipeHint side="right" active={false} label="aprovar" />
                             {photo.previewUrl ? (
-                              <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
+                              <img loading="lazy" decoding="async" src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
                             ) : (
                               <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
                                 sem preview
@@ -2121,7 +2119,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                         <div className="flex flex-col gap-4 md:flex-row">
                           <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
                             {photo.previewUrl ? (
-                              <img src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
+                              <img loading="lazy" decoding="async" src={photo.previewUrl} alt={`foto ${photo.position}`} className="w-full aspect-[4/5] object-cover" />
                             ) : (
                               <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
                                 sem preview
@@ -2216,7 +2214,7 @@ export default function StaffPage({ profile, onlineCount = 0, presenceMap = {}, 
                         <div className="flex flex-col gap-4 md:flex-row">
                           <div className="w-full max-w-[220px] rounded-xl overflow-hidden border border-zone-border bg-zone-surface">
                             {request.previewUrl ? (
-                              <img src={request.previewUrl} alt="selfie de verificação" className="w-full aspect-[4/5] object-cover" />
+                              <img loading="lazy" decoding="async" src={request.previewUrl} alt="selfie de verificação" className="w-full aspect-[4/5] object-cover" />
                             ) : (
                               <div className="w-full aspect-[4/5] grid place-items-center text-zone-muted text-xs font-body">
                                 sem preview

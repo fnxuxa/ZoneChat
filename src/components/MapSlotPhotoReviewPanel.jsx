@@ -10,12 +10,10 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { getCachedSignedUrl } from '../lib/polling'
 
-async function getSignedUrl(storagePath) {
-  if (!storagePath) return null
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storagePath, 3600)
-  if (error || !data?.signedUrl) return null
-  return data.signedUrl
+function getSignedUrl(storagePath) {
+  return getCachedSignedUrl(supabase, 'media', storagePath)
 }
 
 export default function MapSlotPhotoReviewPanel({ profile }) {
@@ -85,7 +83,7 @@ export default function MapSlotPhotoReviewPanel({ profile }) {
           {queue.map((photo) => (
             <div key={photo.id} style={{ border: '1px solid #2a2a3d', borderRadius: 14, overflow: 'hidden', background: '#151520' }}>
               {photo.signed_url && (
-                <img src={photo.signed_url} alt="foto pendente" style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
+                <img loading="lazy" decoding="async" src={photo.signed_url} alt="foto pendente" style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
               )}
               <div style={{ padding: 10 }}>
                 <p style={{ margin: 0, color: '#9a9ab0', fontSize: 11, fontFamily: 'DM Mono, monospace' }}>
