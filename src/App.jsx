@@ -1,13 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { supabase, supabaseConfigError } from './lib/supabaseClient'
 import { startVisiblePolling, getCachedSignedUrl } from './lib/polling'
-import SeoLandingPage from './components/SeoLandingPage.jsx'
 import LegalPage, { getLegalPage } from './components/LegalPage.jsx'
-import ConversationList from './components/ConversationList.jsx'
-import ProfilePage from './components/ProfilePage.jsx'
-import CommunityPage from './components/CommunityPage.jsx'
-import Sala18Page from './components/Sala18Page.jsx'
-import AdultLandingPage from './components/AdultLandingPage.jsx'
 import { Flame, LogOut, Users2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLandingPage, applySeo } from './lib/seo'
@@ -24,6 +18,14 @@ import {
   syncPushSubscription,
 } from './lib/pushNotifications'
 
+// Cada tela baixa so quando abre (94% do acesso e celular): quem chega pela
+// /chat-18 nao baixa mural, perfil, mensagens etc.
+const SeoLandingPage = lazy(() => import('./components/SeoLandingPage.jsx'))
+const AdultLandingPage = lazy(() => import('./components/AdultLandingPage.jsx'))
+const ConversationList = lazy(() => import('./components/ConversationList.jsx'))
+const ProfilePage = lazy(() => import('./components/ProfilePage.jsx'))
+const CommunityPage = lazy(() => import('./components/CommunityPage.jsx'))
+const Sala18Page = lazy(() => import('./components/Sala18Page.jsx'))
 const LoginPage = lazy(() => import('./components/LoginPage.jsx'))
 const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
@@ -843,7 +845,7 @@ export default function App() {
   }
   if (mode === 'banned') return <BannedScreen profile={profile} />
   if (mode === 'landing' && landingPage?.canonical === '/chat-18') {
-    return (
+    return withSuspense(
       <AdultLandingPage
         page={landingPage}
         onLogin={() => setMode('login')}
@@ -859,7 +861,7 @@ export default function App() {
       />
     )
   }
-  if (mode === 'landing' && landingPage) return <SeoLandingPage page={landingPage} onStart={() => setMode('login')} />
+  if (mode === 'landing' && landingPage) return withSuspense(<SeoLandingPage page={landingPage} onStart={() => setMode('login')} />)
   if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} recoveryMode={authRecoveryMode} onRecoveryResolved={() => setAuthRecoveryMode(false)} />)
   if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
   if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} presenceMap={presenceMap} onBack={closeChat} />)
