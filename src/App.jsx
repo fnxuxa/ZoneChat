@@ -31,6 +31,9 @@ const OnboardingFlow = lazy(() => import('./components/OnboardingFlow.jsx'))
 const ChatPage = lazy(() => import('./components/ChatPage.jsx'))
 const GroupChatPage = lazy(() => import('./components/GroupChatPage.jsx'))
 const StaffPage = lazy(() => import('./components/StaffPage.jsx'))
+const WelcomePage = lazy(() => import('./components/WelcomePage.jsx'))
+
+const WELCOME_PATH = '/bem-vindo'
 
 const UNREAD_POLL_MS = 45000
 const FIRST_RUN_TUTORIAL_KEY = 'zonechat-first-run-tutorial-v1'
@@ -387,6 +390,18 @@ export default function App() {
   // Quem chega pela /chat-18 (busca +18) abre direto na Sala +18.
   const [tab, setTab] = useState(landingPage?.canonical === '/chat-18' ? 'sala' : 'community')
   const [tutorialStep, setTutorialStep] = useState(null)
+  // Pagina de sucesso pos-cadastro (/bem-vindo), usada como conversao no Google Ads.
+  const [showWelcome, setShowWelcome] = useState(() => window.location.pathname === WELCOME_PATH)
+
+  function openWelcome() {
+    window.history.pushState({}, '', WELCOME_PATH)
+    setShowWelcome(true)
+  }
+
+  function closeWelcome() {
+    window.history.replaceState({}, '', '/')
+    setShowWelcome(false)
+  }
 
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
@@ -857,13 +872,15 @@ export default function App() {
           setProfile(prof)
           setTab('sala')
           setMode('app')
+          openWelcome()
         }}
       />
     )
   }
   if (mode === 'landing' && landingPage) return withSuspense(<SeoLandingPage page={landingPage} onStart={() => setMode('login')} />)
   if (mode === 'login') return withSuspense(<LoginPage onSuccess={() => setMode('loading')} recoveryMode={authRecoveryMode} onRecoveryResolved={() => setAuthRecoveryMode(false)} />)
-  if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app') }} />)
+  if (mode === 'onboarding') return withSuspense(<OnboardingFlow session={session} onComplete={(prof) => { setProfile(prof); setMode('app'); openWelcome() }} />)
+  if (mode === 'app' && showWelcome) return withSuspense(<WelcomePage profile={profile} onContinue={closeWelcome} />)
   if (mode === 'chat' && chatTarget) return withSuspense(<ChatPage profile={profile} target={chatTarget} presenceMap={presenceMap} onBack={closeChat} />)
   if (mode === 'group' && groupTarget) return withSuspense(<GroupChatPage profile={profile} group={groupTarget} onBack={closeGroup} onOpenChat={openChat} />)
 
