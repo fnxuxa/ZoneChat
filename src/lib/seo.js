@@ -2,9 +2,9 @@ const SITE_URL = 'https://www.zonechat.com.br'
 
 export const landingPages = {
   '/': {
-    title: "ZoneChat - Mural da sua cidade e chat anônimo online",
-    description: "Veja o que a sua cidade está postando, responda e chame no privado. Chat anônimo com mural por cidade, estado e Brasil, chat +18 com consentimento e sem expor sua localização.",
-    h1: "O mural da sua cidade",
+    title: "ZoneChat: chat anônimo com pessoas da sua cidade",
+    description: "Converse no anonimato com pessoas da sua cidade. Veja o mural local, responda posts e chame no privado. Grátis e sem expor sua localização.",
+    h1: "Chat anônimo com gente da sua cidade",
     eyebrow: "Chat anônimo por cidade",
     intro: "Escolha sua cidade, veja o que as pessoas de lá estão postando agora e chame no privado quem fizer sentido. Cidade quieta? Abra o mural do estado ou do Brasil inteiro.",
     canonical: "/",
@@ -40,6 +40,7 @@ export const landingPages = {
     eyebrow: "Conversas adultas com aceite dos dois",
     intro: "No ZoneChat, o chat +18 precisa ser solicitado e aceito pelas duas pessoas. Se alguém recusar, conteúdo adulto fora desse modo pode ser denunciado.",
     canonical: "/chat-18",
+    keywords: "chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat anônimo, chat com desconhecidos",
   },
   '/chat-online': {
     title: "Chat online por cidade, estado e Brasil | ZoneChat",
@@ -126,7 +127,7 @@ export function applySeo(page) {
   upsertMeta('meta[name="description"]', { name: 'description', content: page.description })
   upsertMeta('meta[name="keywords"]', {
     name: 'keywords',
-    content: 'chat anônimo, chat anonimo, chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, mural da cidade, chat por cidade',
+    content: page.keywords || 'chat anônimo, chat anonimo, chat por cidade, chat com pessoas da cidade, conversar com pessoas da minha cidade, chat com desconhecidos, chat online, mural da cidade, rede social local',
   })
   upsertMeta('meta[property="og:title"]', { property: 'og:title', content: page.title })
   upsertMeta('meta[property="og:description"]', { property: 'og:description', content: page.description })

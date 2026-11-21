@@ -1,7 +1,7 @@
 {
-  "name": "ZoneChat - Mural da sua cidade",
+  "name": "ZoneChat - Chat anônimo da sua cidade",
   "short_name": "ZoneChat",
-  "description": "Mural por cidade e chat anônimo para conversar com desconhecidos.",
+  "description": "Chat anônimo com pessoas da sua cidade: mural local, respostas e conversa no privado.",
   "lang": "pt-BR",
   "start_url": "/?source=pwa",
   "scope": "/",

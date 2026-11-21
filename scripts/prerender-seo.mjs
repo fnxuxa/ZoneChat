@@ -40,19 +40,27 @@ function render(route, page) {
   html = setTag(html, /<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`, 'og:url', route)
   html = setTag(html, /<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${esc(page.title)}" />`, 'twitter:title', route)
   html = setTag(html, /<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${esc(page.description)}" />`, 'twitter:description', route)
-  html = setTag(
-    html,
-    /<noscript>[\s\S]*?<\/noscript>/,
-    `<noscript>
-      <main style="font-family:Arial,sans-serif;background:#0a0a0f;color:#e8e8f0;min-height:100vh;padding:40px">
-        <h1>${esc(page.h1)}</h1>
-        <p>${esc(page.intro)}</p>
+  if (page.keywords) {
+    html = setTag(html, /<meta name="keywords" content="[^"]*"\s*\/?>/, `<meta name="keywords" content="${esc(page.keywords)}" />`, 'keywords', route)
+  }
+  // A home mantem o texto estatico completo do index.html; as outras rotas
+  // trocam pelo h1/intro proprios. O React substitui esse bloco ao carregar.
+  if (route !== '/') {
+    html = setTag(
+      html,
+      /<!--seo-static-->[\s\S]*?<!--\/seo-static-->/,
+      `<!--seo-static--><main style="font-family:Arial,sans-serif;background:#0a0a0f;color:#e8e8f0;min-height:100vh;margin:0;padding:40px 20px;box-sizing:border-box">
+      <div style="max-width:640px;margin:0 auto">
+        <h1 style="font-size:28px;line-height:1.2;margin:0 0 16px">${esc(page.h1)}</h1>
+        <p style="line-height:1.6;color:#c5c5d6">${esc(page.intro)}</p>
+        <p style="line-height:1.6;color:#c5c5d6">ZoneChat é um chat anônimo com pessoas da sua cidade: mural local, respostas e conversa no privado.</p>
         <p><a href="${esc(url)}" style="color:#ff4d6d">Entrar no ZoneChat</a></p>
-      </main>
-    </noscript>`,
-    'noscript',
-    route,
-  )
+      </div>
+    </main><!--/seo-static-->`,
+      'seo-static',
+      route,
+    )
+  }
   return html
 }
 

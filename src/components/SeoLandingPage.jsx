@@ -534,7 +534,7 @@ function ExtrasStrip() {
 
 const MOCK_POSTS = [
   { user: 'luana_m', color: '#f06595', place: 'Campinas - SP', time: 'há 12 min', tag: 'Rolê', text: 'alguém pra um chopp hoje no Cambuí? 🍻', likes: 8, replies: 5, boosted: true },
-  { user: 'rafa.dev', color: '#00d4aa', place: 'Campinas - SP', time: 'há 40 min', tag: 'Pergunta', text: 'onde tem academia 24h perto da Unicamp?', likes: 3, replies: 7 },
+  { user: 'rafa.dev', color: '#00d4aa', place: 'Campinas - SP', time: 'há 40 min', tag: 'Pergunta', text: 'alguém indica uma pizzaria boa perto da Unicamp?', likes: 3, replies: 7 },
   { user: 'bia', color: '#ffa94d', place: 'SP', time: 'há 1h', tag: 'Desabafo', text: 'primeira semana morando sozinha e já sinto falta da comida da minha mãe kkkk', likes: 21, replies: 12 },
 ]
 

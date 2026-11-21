@@ -6,9 +6,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/pwa-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>ZoneChat - Mural da sua cidade e chat anônimo online</title>
-    <meta name="description" content="Veja o que a sua cidade está postando, responda e chame no privado. Chat anônimo com mural por cidade, estado e Brasil, e chat +18 só com consentimento." />
-    <meta name="keywords" content="chat anônimo, chat anonimo, chat anônimo online, chat anonimo online, chat +18, chat adulto, chat adulto anônimo, chat com consentimento, chat com desconhecidos, conversar com desconhecidos, conversar online, conversar, chat com estranhos, chat online, mural da cidade, chat por cidade" />
+    <title>ZoneChat: chat anônimo com pessoas da sua cidade</title>
+    <meta name="description" content="Converse no anonimato com pessoas da sua cidade. Veja o mural local, responda posts e chame no privado. Grátis e sem expor sua localização." />
+    <meta name="keywords" content="chat anônimo, chat anonimo, chat por cidade, chat com pessoas da cidade, conversar com pessoas da minha cidade, chat com desconhecidos, chat online, mural da cidade, rede social local" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#0a0a0f" />
     <meta name="application-name" content="ZoneChat" />
@@ -19,26 +19,51 @@
     <link rel="canonical" href="https://www.zonechat.com.br" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ZoneChat" />
-    <meta property="og:title" content="ZoneChat - Mural da sua cidade e chat anônimo online" />
-    <meta property="og:description" content="Converse com pessoas da sua cidade, do seu estado ou do Brasil: mural local, respostas e chat privado anônimo." />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="ZoneChat: chat anônimo com pessoas da sua cidade" />
+    <meta property="og:description" content="Converse no anonimato com pessoas da sua cidade. Veja o mural local, responda posts e chame no privado. Grátis e sem expor sua localização." />
     <meta property="og:url" content="https://www.zonechat.com.br" />
     <meta property="og:image" content="https://www.zonechat.com.br/og-zonechat.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ZoneChat: chat anônimo com pessoas da sua cidade" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ZoneChat - Mural da sua cidade e chat anônimo online" />
-    <meta name="twitter:description" content="Mural por cidade, chat com desconhecidos e chat +18 com consentimento, sem expor sua localização." />
+    <meta name="twitter:title" content="ZoneChat: chat anônimo com pessoas da sua cidade" />
+    <meta name="twitter:description" content="Converse no anonimato com pessoas da sua cidade. Veja o mural local, responda posts e chame no privado. Grátis e sem expor sua localização." />
     <meta name="twitter:image" content="https://www.zonechat.com.br/og-zonechat.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "ZoneChat",
+        "url": "https://www.zonechat.com.br/",
+        "description": "Chat anônimo com pessoas da sua cidade: mural local com posts que somem em 24h, respostas e conversa no privado.",
+        "applicationCategory": "SocialNetworkingApplication",
+        "operatingSystem": "Web, Android, iOS",
+        "inLanguage": "pt-BR",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+      }
+    </script>
     <!-- Vercel Web Analytics (sem cookies) -->
     <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
     <script defer src="/_vercel/insights/script.js"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>
-      <main style="font-family:Arial,sans-serif;background:#0a0a0f;color:#e8e8f0;min-height:100vh;padding:40px">
-        <h1>ZoneChat - o mural da sua cidade e chat anônimo online</h1>
-        <p>Veja o que as pessoas da sua cidade estão postando, responda e converse no privado. O ZoneChat é uma alternativa para quem procura chat anônimo, conversar com desconhecidos, chat online, Omegle ou Buzzr, com mural por cidade, estado e Brasil e chat +18 apenas com consentimento.</p>
-      </main>
-    </noscript>
+    <!--
+      Conteudo estatico para robos sem JavaScript (Google Ads, previews de link).
+      O React substitui tudo dentro de #root quando carrega. O bloco entre os
+      marcadores seo-static e trocado por pagina em scripts/prerender-seo.mjs.
+    -->
+    <div id="root"><!--seo-static--><main style="font-family:Arial,sans-serif;background:#0a0a0f;color:#e8e8f0;min-height:100vh;margin:0;padding:40px 20px;box-sizing:border-box">
+      <div style="max-width:640px;margin:0 auto">
+        <h1 style="font-size:28px;line-height:1.2;margin:0 0 16px">ZoneChat: chat anônimo com pessoas da sua cidade</h1>
+        <p style="line-height:1.6;color:#c5c5d6">O ZoneChat é um chat anônimo para conversar com pessoas da sua cidade. Você entra só com um apelido, escolhe sua cidade e vê o mural local: posts curtos de quem mora perto, que somem em 24 horas.</p>
+        <p style="line-height:1.6;color:#c5c5d6">Respondeu um post e a conversa rendeu? Chame a pessoa no privado. Se a sua cidade estiver quieta, abra o mural do seu estado ou do Brasil inteiro.</p>
+        <p style="line-height:1.6;color:#c5c5d6">Sua localização exata nunca aparece: o app mostra só a cidade que você escolheu, e você pode esconder até ela. É grátis para usar no celular ou no computador.</p>
+        <p><a href="https://www.zonechat.com.br" style="color:#ff4d6d">Entrar no ZoneChat</a></p>
+      </div>
+    </main><!--/seo-static--></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
